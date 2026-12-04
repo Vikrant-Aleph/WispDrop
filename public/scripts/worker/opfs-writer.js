@@ -12,6 +12,26 @@ self.onmessage = async ({ data }) => {
                     throw new DOMException('Synchronous OPFS access is unavailable', 'NotSupportedError');
                 }
                 handle = await file.createSyncAccessHandle();
+                if (data.resumeOffset !== undefined) {
+                    try {
+                        if (!Number.isSafeInteger(data.resumeOffset) || data.resumeOffset < 0 ||
+                            typeof handle.getSize !== 'function' || typeof handle.truncate !== 'function' ||
+                            typeof handle.flush !== 'function') {
+                            throw new DOMException('Durable OPFS access is unavailable', 'NotSupportedError');
+                        }
+                        const size = await handle.getSize();
+                        if (size < data.resumeOffset) throw new DOMException('Missing resume data', 'DataError');
+                        if (size > data.resumeOffset) {
+                            await handle.truncate(data.resumeOffset);
+                            await handle.flush();
+                        }
+                        offset = data.resumeOffset;
+                    } catch (error) {
+                        await handle.close();
+                        handle = null;
+                        throw error;
+                    }
+                }
                 break;
             }
             case 'write': {
@@ -27,6 +47,9 @@ self.onmessage = async ({ data }) => {
                 }
                 break;
             }
+            case 'flush':
+                await handle.flush();
+                break;
             case 'close':
                 try {
                     await handle.flush();

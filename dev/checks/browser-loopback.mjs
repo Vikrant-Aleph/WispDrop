@@ -14,13 +14,14 @@ import { fileURLToPath } from 'node:url';
 import { createInflateRaw } from 'node:zlib';
 
 // Run with Node 24, existing project dependencies and locally installed Chromium:
-// node dev/checks/browser-loopback.mjs [--root <checkout>] [--browser <binary>] [--guard] [--stream] [--integrity]
-const options = { root: fileURLToPath(new URL('../..', import.meta.url)), browser: process.env.BROWSER_BIN, guard: false, stream: false, integrity: false };
+// node dev/checks/browser-loopback.mjs [--root <checkout>] [--browser <binary>] [--guard] [--stream] [--integrity] [--resume]
+const options = { root: fileURLToPath(new URL('../..', import.meta.url)), browser: process.env.BROWSER_BIN, guard: false, stream: false, integrity: false, resume: false };
 for (let i = 2; i < process.argv.length; i++) {
     const arg = process.argv[i];
     if (arg === '--guard') options.guard = true;
     else if (arg === '--stream') options.stream = true;
     else if (arg === '--integrity') options.integrity = true;
+    else if (arg === '--resume') options.resume = true;
     else if ((arg === '--root' || arg === '--browser') && process.argv[i + 1] && !process.argv[i + 1].startsWith('--')) {
         options[arg.slice(2)] = process.argv[++i];
     } else throw new Error(`Unknown or incomplete option: ${arg}`);
@@ -670,6 +671,178 @@ async function integrityPortion(a, b) {
     assert.equal(await selectLocale('en'), 'en');
 }
 
+function installResumeProbe(disablePicker) {
+    if (disablePicker) Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined });
+    const probe = window.__resumeProbe = { frames: [], notices: [], binaryBytes: 0, pauseAt: Infinity, paused: false };
+    window.addEventListener('notify-user', event => {
+        const text = typeof event.detail === 'string' ? event.detail : event.detail?.message;
+        if (typeof text === 'string') probe.notices.push(text);
+    });
+    const nativeSend = RTCDataChannel.prototype.send;
+    RTCDataChannel.prototype.send = function (frame) {
+        const result = Reflect.apply(nativeSend, this, arguments);
+        if (typeof frame === 'string') {
+            const message = JSON.parse(frame);
+            if (['request', 'files-transfer-response', 'file-offer', 'file-accept', 'header', 'file-transfer-done',
+                'file-transfer-complete'].includes(message.type)) probe.frames.push(message);
+        } else {
+            probe.binaryBytes += frame.byteLength ?? frame.size;
+        }
+        return result;
+    };
+}
+
+function readResumeCheckpoints() {
+    // Read only; do not initialize a database which the product has not created.
+    const name = 'pairdrop_resume_store';
+    return indexedDB.databases().then(databases => {
+        if (!databases.some(database => database.name === name)) return [];
+        return new Promise((resolve, reject) => {
+            const opening = indexedDB.open(name);
+            opening.onupgradeneeded = () => opening.transaction.abort();
+            opening.onerror = () => reject(opening.error);
+            opening.onsuccess = () => {
+                const db = opening.result;
+                if (!db.objectStoreNames.contains('checkpoints')) {
+                    db.close();
+                    resolve([]);
+                    return;
+                }
+                const query = db.transaction('checkpoints', 'readonly').objectStore('checkpoints').getAll();
+                query.onerror = () => { db.close(); reject(query.error); };
+                query.onsuccess = () => {
+                    db.close();
+                    resolve(query.result.map(({ fingerprint, offset, fileName, prefix, size }) => ({ fingerprint, offset, fileName, prefix, size })));
+                };
+            };
+        });
+    });
+}
+
+async function resumePortion(a, b) {
+    phase = 'resume prepare a 500 MiB fixture and midpoint pause';
+    if (await b.cdp.eval(`!!document.querySelector('#receive-file-dialog[show]')`)) await closeFileDialog(b);
+    const fixture = await generateFixture('wispdrop-resume-500MiB.bin', 500 * MiB);
+    const pauseAt = fixture.size / 2;
+    const resumeVersion = 'opfs-resume-v1';
+    const readCheckpoints = () => b.cdp.eval(`(${readResumeCheckpoints})()`);
+    const sample = context => context.cdp.eval(`(() => {
+        const { binaryBytes, frames, notices, paused } = window.__resumeProbe;
+        return { binaryBytes, frames, notices, paused };
+    })()`);
+    const oneFrame = (stream, type, filter = () => true) => {
+        const matches = stream.frames.filter(frame => frame.type === type && filter(frame));
+        assert.equal(matches.length, 1, `Expected one ${type} control frame`);
+        return matches[0];
+    };
+    await a.cdp.eval(`(${installResumeProbe})(false)`);
+    await b.cdp.eval(`(${installResumeProbe})(true)`);
+    await b.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${installResumeProbe})(true)` });
+    const beforeDownloads = await readdir(b.downloads);
+    assert.deepEqual(await readCheckpoints(), []);
+    await a.cdp.eval(`(() => {
+        const peer = Object.values(pairDrop.peers.peers).find(candidate => candidate._channel?.readyState === 'open');
+        const probe = window.__resumeProbe;
+        probe.initialChannel = peer._channel;
+        probe.pauseAt = ${pauseAt};
+        const waitForBuffer = peer._waitForFileBuffer;
+        // Pause before the next synthetic fixture read, not by dropping frames.
+        // Abort with the transfer when the receiving tab closes its live channel.
+        peer._waitForFileBuffer = function (bytes, state) {
+            if (probe.binaryBytes < probe.pauseAt) return Reflect.apply(waitForBuffer, this, arguments);
+            probe.paused = true;
+            const signal = state.controller.signal;
+            if (signal.aborted) return Promise.reject(signal.reason);
+            return new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true }));
+        };
+    })()`);
+
+    phase = 'resume initial transfer and real durable midpoint';
+    await sendFiles(a, b, [fixture.path], { waitForDialog: false });
+    await waitFor('sender to pause at the midpoint of real RTC bytes', async () => (await sample(a)).paused, streamTimeout);
+    const first = await sample(a);
+    const initialReceive = await sample(b);
+    assert.equal(oneFrame(first, 'request').resume, resumeVersion);
+    assert.equal(oneFrame(initialReceive, 'files-transfer-response', frame => frame.accepted).resume, resumeVersion);
+    const firstOffer = oneFrame(first, 'file-offer');
+    const firstAccept = oneFrame(initialReceive, 'file-accept');
+    assert.equal(firstAccept.fileId, firstOffer.fileId);
+    assert.equal(firstAccept.offset, 0);
+    assert.match(firstOffer.fileFingerprint, /^[0-9a-f]{64}$/);
+    assert(first.binaryBytes >= pauseAt && first.binaryBytes <= pauseAt + 65_536, 'First RTC attempt must actually stop near halfway');
+    const midpoint = await waitFor('an IndexedDB checkpoint near the halfway interruption', async () => {
+        const records = await readCheckpoints();
+        return records.find(record => record.fingerprint === firstOffer.fileFingerprint && record.offset >= fixture.size * 0.45);
+    }, streamTimeout);
+    assert.equal(midpoint.size, fixture.size);
+    assert(midpoint.offset <= first.binaryBytes);
+
+    phase = 'resume receiver reload and persisted OPFS checkpoint';
+    await b.cdp.eval('void (window.__resumeBeforeReload = true)');
+    b.cdp.on('Page.javascriptDialogOpening', event => {
+        if (event.type === 'beforeunload') void b.cdp.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {});
+    });
+    await b.cdp.send('Page.reload');
+    await waitFor('receiver page to reload, reconnect and recover a fresh RTC channel', () => b.cdp.eval(`(() => {
+        if (window.__resumeBeforeReload || !window.__resumeProbe || typeof pairDrop === 'undefined') return false;
+        return !!navigator.serviceWorker.controller && Object.values(pairDrop.peers?.peers ?? {}).some(peer => peer._channel?.readyState === 'open');
+    })()`).catch(error => {
+        if (/context (was destroyed|with specified id)/i.test(error.message)) return false;
+        throw error;
+    }), streamTimeout);
+    await waitFor('sender to reconnect with a fresh RTC channel and no old in-flight transfer', () => a.cdp.eval(`
+        Object.values(pairDrop.peers.peers).some(peer => !peer._fileTransfer && peer._channel?.readyState === 'open' &&
+            peer._channel !== window.__resumeProbe.initialChannel)`), streamTimeout);
+    const recordsAfterReload = await readCheckpoints();
+    const saved = recordsAfterReload.find(record => record.fingerprint === firstOffer.fileFingerprint);
+    assert(saved && saved.offset >= midpoint.offset && saved.offset <= first.binaryBytes, 'Durable checkpoint must survive the receiving profile reload');
+    assert.equal(saved.fileName, `${saved.fingerprint}.part`);
+    assert.equal(saved.size, fixture.size);
+    const partialPath = `/.wispdrop-transfer-resume-v1/${saved.fileName}`;
+    const partial = (await opfsSnapshot(b)).find(file => file.path === partialPath);
+    assert(partial && partial.size >= saved.offset && partial.size <= first.binaryBytes, 'Reloaded OPFS file must contain the committed prefix');
+    const prefix = await digestStream(createReadStream(fixture.path, { start: 0, end: saved.offset - 1 }));
+    assert.deepEqual(prefix, { size: saved.offset, hash: saved.prefix });
+    assert.deepEqual((await readdir(b.downloads)).sort(), beforeDownloads.sort(), 'No partial file must download on interruption');
+    assert.equal(await b.cdp.eval(`typeof showSaveFilePicker`), 'undefined');
+    console.log(`PASS: receiver reload retained OPFS ${partial.size} B and IDB checkpoint ${saved.offset} B / ${fixture.size} B; first RTC attempt sent ${first.binaryBytes} B`);
+
+    phase = 'resume positive offset, actual RTC tail, verified download';
+    await a.cdp.eval(`void Object.assign(window.__resumeProbe, { frames: [], binaryBytes: 0, pauseAt: Infinity, paused: false })`);
+    await sendFiles(a, b, [fixture.path], { timeout: streamTimeout });
+    const downloaded = await waitForDownload(b, name => name === fixture.name, streamTimeout);
+    await waitFor('resumed sender completion acknowledgement', () => a.cdp.eval(`Object.values(pairDrop.peers.peers).every(peer => !peer._fileTransfer)`));
+    const second = await sample(a);
+    const resumedReceiver = await sample(b);
+    assert.equal(oneFrame(second, 'request').resume, resumeVersion);
+    assert.equal(oneFrame(resumedReceiver, 'files-transfer-response', frame => frame.accepted).resume, resumeVersion);
+    const secondOffer = oneFrame(second, 'file-offer');
+    const secondAccept = oneFrame(resumedReceiver, 'file-accept');
+    assert.deepEqual({ name: secondOffer.name, size: secondOffer.size, fingerprint: secondOffer.fileFingerprint },
+        { name: fixture.name, size: fixture.size, fingerprint: saved.fingerprint });
+    assert.deepEqual({ fileId: secondAccept.fileId, offset: secondAccept.offset, prefix: secondAccept.prefixSha256 },
+        { fileId: secondOffer.fileId, offset: saved.offset, prefix: saved.prefix });
+    const header = oneFrame(second, 'header');
+    assert.equal(header.fileId, secondOffer.fileId);
+    assert.equal(header.offset, saved.offset);
+    assert.equal(second.binaryBytes, fixture.size - saved.offset, 'Actual WebRTC binary byte count must contain only the remaining tail');
+    const progress = Math.floor(saved.offset * 100 / fixture.size);
+    assert(resumedReceiver.notices.includes(`Resuming the unfinished transfer from ${progress}%…`));
+    assert.equal(oneFrame(second, 'file-transfer-done').sha256, fixture.hash);
+    assert.equal(oneFrame(resumedReceiver, 'file-transfer-complete').fileId, secondOffer.fileId);
+    assert.deepEqual(await digestStream(createReadStream(downloaded)), { size: fixture.size, hash: fixture.hash });
+    assert.deepEqual(await readCheckpoints(), [], 'Completed download must not leave a resumable IDB checkpoint');
+    assert.equal((await opfsSnapshot(b)).find(file => file.path === partialPath)?.size, fixture.size,
+        'Completed OPFS backing must remain while its download dialog can retry');
+    console.log(`PASS: accepted offset ${saved.offset} B; actual RTC retry tail ${second.binaryBytes} B; downloaded ${fixture.size} B SHA-256 ${fixture.hash}; IDB checkpoint cleared`);
+
+    phase = 'resume OPFS download backing lease cleanup';
+    await closeFileDialog(b);
+    await waitFor('completed OPFS backing cleanup after the download lease', async () =>
+        !(await opfsSnapshot(b)).some(file => file.path === partialPath), 75_000);
+    console.log('PASS: completed OPFS backing removed after the download lease');
+}
+
 async function guardPortion(port, proxyPort) {
     phase = 'embedded-browser guard';
     for (const [name, token] of [['wechat', 'MicroMessenger/8.0.50'], ['qq', 'QQ/9.1.0']]) {
@@ -725,6 +898,7 @@ try {
     await normalPortion(a, b, port);
     if (options.stream) await streamPortion(a, b);
     if (options.integrity) await integrityPortion(a, b);
+    if (options.resume) await resumePortion(a, b);
     if (options.guard) await guardPortion(port, proxyPort);
     console.log(`PASS: browser loopback smoke (${((Date.now() - started) / 1000).toFixed(1)} s)`);
 } catch (error) {

@@ -6,12 +6,13 @@ import vm from 'node:vm';
 import test from 'node:test';
 
 const source = readFileSync(new URL('../../public/scripts/network.js', import.meta.url), 'utf8');
-function setup(storage = {}) {
+function setup(storage = {}, resume) {
     const events = [];
     const context = vm.createContext({
         AbortController, ArrayBuffer, Uint8Array, clearTimeout, setTimeout,
         crypto: {getRandomValues: (...args) => webcrypto.getRandomValues(...args)},
         TransferStorage: {limit: 50 * 1024 * 1024, modeFor: () => 'memory', ...storage},
+        TransferResume: resume,
         Localization: {getTranslation: key => key},
         Events: {fire: (type, detail) => events.push({type, detail})}
     });
@@ -253,4 +254,97 @@ test('old RTC peers receive the original response shape and the upgraded receive
     assert.deepEqual(out, [{type: 'files-transfer-response', accepted: true}, {type: 'file-transfer-complete'}]);
     assert(events.some(event => event.detail === 'notifications.file-integrity-unsupported'));
     assert.equal(events.find(event => event.type === 'files-received').detail.integrityVerified, false);
+});
+
+for (const kind of ['authentic prefix', 'different prefix', 'invalid offset']) {
+    test(`resumable RTC negotiates a ${kind} without reusing unverified bytes`, async t => {
+        const fingerprint = 'f'.repeat(64);
+        const data = Uint8Array.of(11, 22, 33, 44, 55);
+        const prefix = kind === 'different prefix' ? Uint8Array.of(12, 22) : data.slice(0, 2);
+        const offers = [], accepts = [], sentLengths = [], checkpoints = [];
+        let discarded = 0;
+        const resume = {
+            available: () => true,
+            fingerprint: async () => fingerprint,
+            async hashPrefix(file, offset) {
+                const bytes = new Uint8Array(await file.slice(0, offset).arrayBuffer());
+                return {hash: env.sha256.create().update(bytes), digest: createHash('sha256').update(bytes).digest('hex')};
+            },
+            async prepare(meta, {restart}) {
+                assert.equal(meta.fingerprint, fingerprint);
+                const parts = restart ? [] : [prefix];
+                return {
+                    offset: restart ? 0 : prefix.length,
+                    prefix: restart ? null : createHash('sha256').update(prefix).digest('hex'),
+                    hash: restart ? null : env.sha256.create().update(prefix),
+                    writer: {
+                        async write(chunk) { parts.push(chunk); },
+                        async close() { return {file: new File(parts, 'sample.bin')}; },
+                        async abort() { discarded++; }
+                    },
+                    async checkpoint(offset) { checkpoints.push(offset); },
+                    async keep() { assert.fail('completed transfers should not hold a checkpoint'); }
+                };
+            }
+        };
+        const env = setup({modeFor: () => 'opfs'}, resume);
+        const {peer: sender} = mockPeer(t, env.Peer.prototype);
+        const {peer: receiver} = mockPeer(t, env.Peer.prototype);
+        sender.rtcSupported = receiver.rtcSupported = true;
+        sender._send = message => {
+            if (typeof message !== 'string') sentLengths.push(message.byteLength);
+            else {
+                const frame = JSON.parse(message);
+                if (frame.type === 'file-offer') offers.push(frame);
+            }
+            queueMicrotask(() => receiver._onMessage(message));
+        };
+        receiver._send = message => {
+            const frame = JSON.parse(message);
+            if (frame.type === 'file-accept') {
+                accepts.push(frame);
+                if (kind === 'invalid offset' && accepts.length === 1) message = JSON.stringify({...frame, offset: 9999});
+            }
+            queueMicrotask(() => sender._onMessage(message));
+        };
+        await sender.requestFileTransfer([new File([data], 'sample.bin', {lastModified: 42})]);
+        assert.equal(offers.length, 0, 'no file offer before consent');
+        await receiver._respondToFileTransferRequest(true);
+        for (let i = 0; sender._busy && i < 30; i++) await nextTurn();
+        assert.equal(sender._busy, false);
+        const valid = kind === 'authentic prefix';
+        assert.equal(discarded, valid ? 0 : 1);
+        assert.deepEqual(offers.map(offer => offer.restart), valid ? [false] : [false, true]);
+        assert.deepEqual(accepts.map(frame => frame.offset), valid ? [2] : [2, 0]);
+        assert.deepEqual(sentLengths, valid ? [data.length - 2] : [data.length]);
+        assert.deepEqual(checkpoints, [data.length]);
+        const received = env.events.find(event => event.type === 'files-received')?.detail;
+        assert.equal(received?.integrityVerified, true);
+        assert.deepEqual(new Uint8Array(await received.files[0].arrayBuffer()), data);
+    });
+}
+
+test('transport interruption retains a durable session, while explicit failure discards it', async t => {
+    for (const preserve of [false, true]) {
+        let kept = 0, deleted = 0;
+        const resume = {
+            available: () => true,
+            async prepare() { return {offset: 0, writer: {async abort() { deleted++; }}, async keep() { kept++; }}; }
+        };
+        const {Peer, RTCPeer} = setup({modeFor: () => 'opfs'}, resume);
+        const {peer} = mockPeer(t, preserve ? RTCPeer.prototype : Peer.prototype);
+        peer.rtcSupported = true;
+        const transferId = '4'.repeat(32);
+        const meta = {name: 'test.bin', size: 20, mime: ''};
+        peer._onMessage(JSON.stringify({type: 'request', header: [meta], totalSize: meta.size,
+            integrity: 'sha256-v1', transferId, resume: 'opfs-resume-v1'}));
+        await peer._respondToFileTransferRequest(true);
+        peer._onMessage(JSON.stringify({type: 'file-offer', ...meta, fileId: `${transferId}:0`, fileFingerprint: '5'.repeat(64)}));
+        await peer._fileTransfer.queue;
+        if (preserve) peer._disconnect();
+        else peer._failFileTransfer(peer._fileTransfer, true);
+        await nextTurn();
+        assert.equal(kept, preserve ? 1 : 0);
+        assert.equal(deleted, preserve ? 0 : 1);
+    }
 });

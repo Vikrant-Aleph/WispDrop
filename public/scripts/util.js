@@ -410,7 +410,11 @@ const mime = (() => {
             // if filetype is empty guess via suffix otherwise leave unchanged
             for (let i = 0; i < files.length; i++) {
                 if (!files[i].type) {
-                    files[i] = new File([files[i]], files[i].name, {type: mime.guessMimeByFilename(files[i].name) || "application/octet-stream"});
+                    const file = files[i];
+                    files[i] = new File([file], file.name, {
+                        type: mime.guessMimeByFilename(file.name) || 'application/octet-stream',
+                        lastModified: file.lastModified
+                    });
                 }
             }
             return files;

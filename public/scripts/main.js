@@ -14,6 +14,7 @@ class PairDrop {
             "scripts/util.js",
             "scripts/network.js",
             "scripts/stream-writer.js",
+            "scripts/resume-manager.js",
             "scripts/ui.js",
             "scripts/libs/heic2any.min.js",
             "scripts/libs/no-sleep.min.js",
@@ -60,6 +61,7 @@ class PairDrop {
         console.log("Load deferred assets...");
         await this.loadDeferredAssets();
         void TransferStorage.cleanup().catch(() => {});
+        void TransferResume.cleanup().catch(() => {});
         console.log("Loading of deferred assets completed.");
 
         console.log("Hydrate UI...");

@@ -53,10 +53,10 @@ class TransferStorage {
         throw new TypeError('Unknown transfer storage mode');
     }
 
-    static _writer(mode, meta, sink, discard) {
+    static _writer(mode, meta, sink, discard, offset = 0) {
         let state = 'open';
         let writing = false;
-        let written = 0;
+        let written = offset;
         let closing;
         let aborting;
         return {
@@ -234,7 +234,7 @@ class TransferStorage {
         }
     }
 
-    static async _openWorker(directory, name) {
+    static async _openWorker(directory, name, resumeOffset) {
         if (typeof Worker !== 'function') throw new Error('Writable browser storage is unavailable');
         const worker = new Worker('scripts/worker/opfs-writer.js');
         let pending;
@@ -271,12 +271,13 @@ class TransferStorage {
             return promise;
         };
         try {
-            await command({ type: 'open', directory, name });
+            await command({ type: 'open', directory, name, resumeOffset });
         } catch (error) {
             stop();
             throw error;
         }
         return {
+            flush: () => command({ type: 'flush' }),
             write: (bytes) => {
                 // Transfer only this bounded chunk; do not detach the caller's buffer.
                 const copy = bytes.slice().buffer;

@@ -1,4 +1,4 @@
-const cacheVersion = 'v1.11.3-wispdrop.3';
+const cacheVersion = 'v1.11.3-wispdrop.4';
 const cacheTitle = `pairdrop-cache-${cacheVersion}`;
 const relativePathsToCache = [
     './',
@@ -11,6 +11,7 @@ const relativePathsToCache = [
     'scripts/main.js',
     'scripts/network.js',
     'scripts/persistent-storage.js',
+    'scripts/resume-manager.js',
     'scripts/stream-writer.js',
     'scripts/ui.js',
     'scripts/ui-main.js',

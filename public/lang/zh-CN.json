@@ -144,6 +144,7 @@
         "file-saved-and-verified": "文件已保存到磁盘，校验通过。",
         "file-integrity-passed": "校验通过（SHA-256）",
         "file-integrity-failed": "文件校验失败",
+        "file-transfer-resuming": "检测到未完成的传输，正在从 {{progress}}% 续传…",
         "file-integrity-unsupported": "对端版本不支持完整性校验，本次文件传输未经校验。",
         "file-download-requested": "已请求下载。如果没有开始，请点击下载按钮。",
         "clipboard-content-incorrect": "剪贴板内容不正确",

@@ -9,7 +9,7 @@
 
 | 任务 ID | 名称 | 类型 | 生命周期 | 集成 / 发布 | 入口 | 负责角色 |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-0005 | 信令与大文件传输 | security + transfer | IN_PROGRESS | NOT_MERGED / NOT_RELEASED | [任务入口](T-0005-resilient-transfers/TASK.md) | 主开发 Agent |
+| T-0005 | 信令与大文件传输 | security + transfer | IN_REVIEW（待独立审查） | NOT_MERGED / NOT_RELEASED | [任务入口](T-0005-resilient-transfers/TASK.md) | 主开发 Agent |
 
 ## 历史任务（原地保留）
 

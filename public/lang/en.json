@@ -151,6 +151,7 @@
         "file-saved-and-verified": "File saved to disk. SHA-256 verification passed.",
         "file-integrity-passed": "SHA-256 verification passed.",
         "file-integrity-failed": "File integrity check failed.",
+        "file-transfer-resuming": "Resuming the unfinished transfer from {{progress}}%…",
         "file-integrity-unsupported": "The other device does not support SHA-256 verification. This transfer will not be verified.",
         "file-download-requested": "Download requested. If it didn't start, use the download button.",
         "clipboard-content-incorrect": "Clipboard content is incorrect",
