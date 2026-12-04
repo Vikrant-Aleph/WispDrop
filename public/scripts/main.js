@@ -238,4 +238,22 @@ class PairDrop {
     }
 }
 
-const pairDrop = new PairDrop();
+function blockEmbeddedBrowser() {
+    if (!/MicroMessenger|QQ\//i.test(navigator.userAgent)) return false;
+    let guard = document.getElementById('embedded-browser-guard');
+    if (!guard) {
+        // The HTML may still come from a prior PWA cache during an upgrade.
+        guard = document.createElement('section');
+        guard.id = 'embedded-browser-guard';
+        guard.lang = 'zh-CN';
+        guard.tabIndex = -1;
+        guard.textContent = '请点击右上角选择『在默认浏览器中打开』';
+        document.body.replaceChildren(guard);
+    }
+    document.documentElement.setAttribute('data-embedded-browser', '');
+    guard.hidden = false;
+    guard.focus();
+    return true;
+}
+
+const pairDrop = blockEmbeddedBrowser() ? null : new PairDrop();

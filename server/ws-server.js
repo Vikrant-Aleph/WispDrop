@@ -22,6 +22,8 @@ const MAX_ICE_USERNAME_FRAGMENT_LENGTH = 1024;
 const MAX_ICE_SDP_MLINE_INDEX = 65535;
 const MAX_SIGNAL_MESSAGE_LENGTH = 96 * 1024;
 const SDP_TYPES = new Set(['offer', 'answer', 'pranswer', 'rollback']);
+const PAIR_MISS_LIMIT = 5;
+const PAIR_MISS_CLOSE_CODE = 4008;
 
 const SECURITY_DEFAULTS = {
     pairKeyTtlMs: 5 * 60 * 1000,
@@ -84,6 +86,7 @@ export default class PairDropWsServer {
     }
 
     _onMessage(sender, message) {
+        if (sender.disconnected) return;
         // Try to parse message
         try {
             message = JSON.parse(message);
@@ -262,9 +265,12 @@ export default class PairDropWsServer {
         this._disconnect(sender);
     }
 
-    _disconnect(sender) {
+    _disconnect(sender, closeCode) {
+        if (sender.disconnected) return;
+        sender.disconnected = true;
         this._removePairKey(sender.pairKey);
         sender.pairKey = null;
+        sender.consecutivePairMisses = 0;
 
         this._cancelKeepAlive(sender);
         this._keepAliveTimers.delete(sender.id);
@@ -273,7 +279,8 @@ export default class PairDropWsServer {
         this._leaveAllSecretRooms(sender, true);
         this._leavePublicRoom(sender, true);
 
-        sender.socket.terminate();
+        if (closeCode === undefined) sender.socket.terminate();
+        else sender.socket.close(closeCode);
     }
 
     _onRoomSecrets(sender, message) {
@@ -376,17 +383,22 @@ export default class PairDropWsServer {
         }
 
         const entry = this._pairKeys.get(message.pairKey);
-        if (!entry || sender.id === entry.creator.id) {
+        if (entry?.creator.id === sender.id) {
             this._send(sender, {type: 'pair-device-join-key-invalid'});
             return;
         }
 
-        const consumed = this._pairKeys.consume(message.pairKey);
+        const consumed = entry && this._pairKeys.consume(message.pairKey);
         if (!consumed) {
-            this._send(sender, {type: 'pair-device-join-key-invalid'});
+            if (++sender.consecutivePairMisses >= PAIR_MISS_LIMIT) {
+                this._disconnect(sender, PAIR_MISS_CLOSE_CODE);
+            } else {
+                this._send(sender, {type: 'pair-device-join-key-invalid'});
+            }
             return;
         }
 
+        sender.consecutivePairMisses = 0;
         this._send(sender, {
             type: 'pair-device-joined',
             roomSecret: consumed.roomSecret,

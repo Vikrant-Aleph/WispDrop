@@ -162,6 +162,7 @@
         "message-transfer-completed": "Message transfer completed",
         "unfinished-transfers-warning": "There are unfinished transfers. Are you sure you want to close WispDrop?",
         "rate-limit-join-key": "Rate limit reached. Wait 10 seconds and try again.",
+        "pairing-too-many-misses": "Five incorrect codes ended this pairing session. Open the pairing dialog to try again.",
         "selected-peer-left": "Selected peer left"
     },
     "document-titles": {

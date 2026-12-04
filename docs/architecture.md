@@ -12,7 +12,7 @@
 | 模块 | 契约、依赖方向与变更注意 |
 | --- | --- |
 | [入口](../server/index.js)、[HTTP](../server/server.js) | 入口读配置并组装 Express 与 WS。静态应用和 `GET /config`（可选信令主机、关于按钮）供浏览器启动；`/ip` 仅调试模式且 HTTP 限流打开时可用。没有前端编译步骤。 |
-| [信令](../server/ws-server.js)、[Peer](../server/peer.js) | WebSocket 收发 JSON，维护 IP、临时公共房及配对秘密房，从进程内状态产生 peer 列表与事件，并转发 SDP/ICE。初次连接下发 `ws-config`（RTC 配置、WS 回退开关）；不依赖文件存储或账号数据库。房间按房型以 `Map` 分别存储，公共房号、秘密和短码先校验格式；转发、删除与轮换校验真实成员关系，信令只带白名单字段并限制长度。配对码 5 分钟过期、单次消费，来源与全局加入限额、每来源未决上限有界；来源 IP 由 `TRUST_PROXY` 统一解析（N 必须与实际可信跳数一致），未配置时忽略转发头，IPv6 限流键按 /64 聚合，发现房仍按完整地址。共享短码不是账号身份；服务端重启会清空临时配对状态。修改协议需考虑老 PWA 和 Android 兼容客户端。 |
+| [信令](../server/ws-server.js)、[Peer](../server/peer.js) | WebSocket 收发 JSON，维护 IP、临时公共房及配对秘密房，从进程内状态产生 peer 列表与事件，并转发 SDP/ICE。初次连接下发 `ws-config`（RTC 配置、WS 回退开关）；不依赖文件存储或账号数据库。房间按房型以 `Map` 分别存储，公共房号、秘密和短码先校验格式；转发、删除与轮换校验真实成员关系，信令只带白名单字段并限制长度。配对码 5 分钟过期、单次消费；同一连接连续五次有效六位输入未命中时，作废本连接未使用的码并关闭该连接，不撤销已建立的配对。来源与全局加入限额、每来源未决上限有界；来源 IP 由 `TRUST_PROXY` 统一解析（N 必须与实际可信跳数一致），未配置时忽略转发头，IPv6 限流键按 /64 聚合，发现房仍按完整地址。共享短码不是账号身份；服务端重启会清空临时配对状态。修改协议需考虑老 PWA 和 Android 兼容客户端。 |
 | [页面启动](../public/scripts/main.js)、[本地化](../public/scripts/localization.js)、[UI](../public/scripts/ui.js) | 页面先加载语言、主题和本地资源，再通过事件驱动连接层。翻译键、事件和用户激活是边界；修改 UI 不应把浏览器权限或落盘状态转嫁给信令。 |
 | [客户端网络](../public/scripts/network.js) | WS 客户端及 peer 管理把信令交给浏览器 RTC；文件经过用户同意、控制帧和分片，接收端在内存组合 `File`，由 UI 下载/分享。当前没有应用级 SHA-256、流式落盘或持久续传。WS 回退逻辑存在，用于 RTC 能力不具备且配置打开，不是 ICE 失败后的自动兜底。 |
 | [持久化](../public/scripts/persistent-storage.js)、[Service Worker](../public/service-worker.js)、[PWA 清单](../public/manifest.json) | 本机 IndexedDB 存配对与系统分享暂存，Storage API 存偏好和标签/会话信息；SW 缓存应用壳、接 Web Share Target POST，不接管 DataChannel。改名字、域名、缓存版本或路径须考虑同源数据和已安装版本。 |

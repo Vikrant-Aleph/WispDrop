@@ -130,7 +130,7 @@ test('SEC-01 rejects invalid room identifiers and isolates public room members',
     assert.equal(({}).peerA, undefined);
     assert.equal(Object.getPrototypeOf({}), Object.prototype);
 
-    for (const bad of ['ABCDE', 'abcd', 'abcdef', 12345, null]) {
+    for (const bad of ['ABCDE', 'abcd', 'abcdef', 'abcd1', 'constructor', 'prototype', 12345, null]) {
         a.send({type: 'join-public-room', publicRoomId: bad, createIfInvalid: true});
         const invalidShape = await a.waitFor(message => message.type === 'public-room-id-invalid');
         assert.equal(invalidShape.publicRoomId, bad);
@@ -241,6 +241,45 @@ test('SEC-02 consumes a pair key once and makes it unusable after its TTL', {tim
     d.send({type: 'pair-device-join', pairKey: expiringKey.pairKey});
     await d.waitFor(message => message.type === 'pair-device-join-key-invalid');
     assert.equal(cId.length, 36);
+});
+
+test('five pair misses close only the offending connection and revoke its pending code', {timeout: 10000}, async t => {
+    const server = await startServer({security: {pairJoin: {limit: 50, windowMs: 60_000}}});
+    t.after(() => server.close());
+    const sender = server.client();
+    const other = server.client();
+    for (const client of [sender, other]) {
+        await client.getId();
+        client.send({type: 'pair-device-initiate'});
+    }
+    const senderCode = await sender.waitFor(m => m.type === 'pair-device-initiated');
+    const otherCode = await other.waitFor(m => m.type === 'pair-device-initiated');
+    const miss = ['000000', '000001', '000002'].find(key => ![senderCode.pairKey, otherCode.pairKey].includes(key));
+    const invalid = async (client, pairKey) => {
+        client.send({type: 'pair-device-join', pairKey});
+        await client.waitFor(m => m.type === 'pair-device-join-key-invalid');
+    };
+    await invalid(sender, '000');
+    await invalid(sender, senderCode.pairKey);
+    for (let i = 0; i < 4; i++) await invalid(sender, miss);
+    assert.equal(sender.socket.readyState, WebSocket.OPEN);
+    const close = once(sender.socket, 'close', {signal: AbortSignal.timeout(1500)});
+    sender.send({type: 'pair-device-join', pairKey: miss});
+    assert.equal((await close)[0], 4008);
+    assert.equal(server.wsServer._rooms.get('secret', senderCode.roomSecret), undefined);
+
+    const next = server.client();
+    await next.getId();
+    await invalid(next, senderCode.pairKey);
+    next.send({type: 'pair-device-join', pairKey: otherCode.pairKey});
+    await next.waitFor(m => m.type === 'pair-device-joined');
+    await other.waitFor(m => m.type === 'pair-device-joined');
+    for (let i = 0; i < 4; i++) await invalid(next, miss);
+    assert.equal(next.socket.readyState, WebSocket.OPEN);
+    const nextClose = once(next.socket, 'close', {signal: AbortSignal.timeout(1500)});
+    next.send({type: 'pair-device-join', pairKey: miss});
+    assert.equal((await nextClose)[0], 4008);
+    assert.equal(server.wsServer._rooms.get('secret', otherCode.roomSecret)?.size, 1);
 });
 
 test('SEC-02 shares the source budget across reconnects and ignores forged source headers', {timeout: 15000}, async t => {

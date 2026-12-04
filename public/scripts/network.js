@@ -70,7 +70,7 @@ class ServerConnection {
     _connect() {
         clearTimeout(this._reconnectTimer);
         if (this._isConnected() || this._isConnecting() || this._isOffline()) return;
-        if (this._isReconnect) {
+        if (this._isReconnect && !this._pairingPolicyReconnect) {
             Events.fire('notify-user', {
                 message: Localization.getTranslation("notifications.connecting"),
                 persistent: true
@@ -80,7 +80,7 @@ class ServerConnection {
         ws.binaryType = 'arraybuffer';
         ws.onopen = _ => this._onOpen();
         ws.onmessage = e => this._onMessage(e.data);
-        ws.onclose = _ => this._onDisconnect();
+        ws.onclose = event => this._onDisconnect(event);
         ws.onerror = e => this._onError(e);
         this._socket = ws;
     }
@@ -88,7 +88,10 @@ class ServerConnection {
     _onOpen() {
         console.log('WS: server connected');
         Events.fire('ws-connected');
-        if (this._isReconnect) Events.fire('notify-user', Localization.getTranslation("notifications.connected"));
+        if (this._isReconnect && !this._pairingPolicyReconnect) {
+            Events.fire('notify-user', Localization.getTranslation("notifications.connected"));
+        }
+        this._pairingPolicyReconnect = false;
     }
 
     _onPairDeviceInitiate() {
@@ -283,7 +286,11 @@ class ServerConnection {
         this._isReconnect = true;
     }
 
-    _onDisconnect() {
+    _onDisconnect(event) {
+        if (event.code === 4008) {
+            this._pairingPolicyReconnect = true;
+            Events.fire('notify-user', Localization.getTranslation('notifications.pairing-too-many-misses'));
+        }
         console.log('WS: server disconnected');
         setTimeout(() => {
             this._isReconnect = true;

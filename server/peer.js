@@ -26,6 +26,8 @@ export default class Peer {
 
         this.roomSecrets = [];
         this.pairKey = null;
+        this.consecutivePairMisses = 0;
+        this.disconnected = false;
 
         this.publicRoomId = null;
     }

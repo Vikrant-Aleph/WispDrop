@@ -71,8 +71,10 @@ export function isValidRoomSecret(roomSecret) {
     return typeof roomSecret === "string" && /^[\x2d\x2f-\x39\x40-\x5a\x61-\x7a]{64,256}$/.test(roomSecret);
 }
 
+const reservedRoomIds = new Set(['__proto__', 'constructor', 'prototype']);
+
 export function isValidPublicRoomId(publicRoomId) {
-    return typeof publicRoomId === "string" && /^[a-z]{5}$/.test(publicRoomId);
+    return typeof publicRoomId === "string" && !reservedRoomIds.has(publicRoomId) && /^[a-z]{5}$/.test(publicRoomId);
 }
 
 export function isValidPairKey(pairKey) {

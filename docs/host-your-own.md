@@ -405,6 +405,8 @@ WS_FALLBACK=true
 
 ### Specify STUN/TURN Servers
 
+For a direct-only deployment, mount your own `rtc_config.json` read-only (for example `./rtc_config.json:/etc/pairdrop/rtc_config.json:ro` in Compose) and set `RTC_CONFIG=/etc/pairdrop/rtc_config.json` and `WS_FALLBACK=false`. Put only STUN endpoints reachable from your users’ networks in `iceServers`. Clients receive this configuration, so do not put private server credentials in the file. STUN does not relay file traffic; some network pairs will not connect without a relay. An unset `RTC_CONFIG` still uses the upstream default below.
+
 ```bash
 RTC_CONFIG="rtc_config.json"
 ```

@@ -14,8 +14,8 @@
     <meta name="apple-mobile-web-app-title" content="WispDrop">
     <meta name="application-name" content="WispDrop">
     <!-- Descriptions -->
-    <meta name="description" content="Use WispDrop to share files and links across devices. Open-source, peer-to-peer file sharing with no setup or signup.">
-    <meta name="keywords" content="File, Transfer, Share, Peer2Peer">
+    <meta name="description" content="WispDrop 是免注册的浏览器文件与文字分享工具，支持局域网发现、六位码配对和公共房间，通过 WebRTC 在设备间直传。">
+    <meta name="keywords" content="文件传输,跨设备分享,局域网传文件,WebRTC,File Transfer,Peer-to-peer">
     <meta name="author" content="schlagmichdoch">
     <meta property="og:title" content="WispDrop">
     <meta property="og:type" content="article">
@@ -42,6 +42,9 @@
 </head>
 
 <body translate="no">
+    <section id="embedded-browser-guard" lang="zh-CN" tabindex="-1" aria-label="浏览器打开提示" hidden>
+        <p>请点击右上角选择『在默认浏览器中打开』</p>
+    </section>
     <header class="row-reverse wrap opacity-0">
         <a href="#about" class="icon-button" data-i18n-key="header.about" data-i18n-attrs="title aria-label">
             <svg class="icon">
@@ -741,6 +744,7 @@
                 <span lang="en">Based on the open-source PairDrop project (GPL-3.0).</span>
                 <span lang="zh-CN">基于开源项目 PairDrop (GPL-3.0) 二次开发</span>
             </p>
+            <p class="about-cn-summary" lang="zh-CN" dir="ltr">WispDrop 让手机和电脑在浏览器里直接分享照片、文档和文字，无需安装或注册。同一局域网内的设备可以自动发现，也可以用六位码配对或加入临时公共房间。能否跨网络直传取决于两台设备的网络环境。</p>
             <div class="row">
                 <a class="icon-button" target="_blank" href="https://github.com/schlagmichdoch/pairdrop" rel="noreferrer" data-i18n-key="about.github" data-i18n-attrs="title">
                     <svg class="icon">

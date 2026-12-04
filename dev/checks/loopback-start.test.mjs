@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {mkdtemp, writeFile, rm, rmdir} from 'node:fs/promises';
+import {createServer} from 'node:net';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
+import {fileURLToPath} from 'node:url';
+import test from 'node:test';
+import {WebSocket} from 'ws';
+
+const cwd = fileURLToPath(new URL('../../', import.meta.url));
+
+test('product entry serves the application, local RTC config, and WS heartbeats', {timeout: 15000}, async t => {
+    const temp = await mkdtemp(join(tmpdir(), 'wispdrop-loopback-'));
+    const path = join(temp, 'rtc_config.json');
+    const rtcConfig = {iceServers: []};
+    await writeFile(path, JSON.stringify(rtcConfig));
+    t.after(async () => { await rm(path, {force: true}); await rmdir(temp); });
+
+    const probe = createServer();
+    probe.listen(0, '127.0.0.1');
+    await once(probe, 'listening');
+    const {port} = probe.address();
+    const released = once(probe, 'close');
+    probe.close();
+    await released;
+
+    const child = spawn(process.execPath, ['server/index.js', '--localhost-only'], {
+        cwd,
+        env: {
+            ...process.env, PORT: String(port), RTC_CONFIG: path, WS_FALLBACK: 'false',
+            SIGNALING_SERVER: 'false', DEBUG_MODE: 'false', RATE_LIMIT: 'false', TRUST_PROXY: 'false',
+            IPV6_LOCALIZE: 'false'
+        },
+        stdio: 'ignore'
+    });
+    const stopped = once(child, 'exit');
+    t.after(async () => { if (child.exitCode === null && child.signalCode === null) child.kill(); await stopped; });
+
+    const base = `http://127.0.0.1:${port}`;
+    let config;
+    for (let i = 0; i < 50; i++) {
+        assert.equal(child.exitCode, null, 'application exited during startup');
+        try {
+            config = await fetch(`${base}/config`, {signal: AbortSignal.timeout(300)});
+            break;
+        } catch (_) {
+            await delay(100);
+        }
+    }
+    assert.equal(config?.status, 200);
+    assert.equal((await config.json()).signalingServer, false);
+    const page = await fetch(base, {signal: AbortSignal.timeout(2000)});
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /<title>WispDrop/);
+
+    await new Promise((resolve, reject) => {
+        const socket = new WebSocket(`ws://127.0.0.1:${port}/server`);
+        let configReceived = false;
+        let pings = 0;
+        const timer = setTimeout(() => { socket.terminate(); reject(new Error('WS startup timed out')); }, 4500);
+        socket.on('error', error => { clearTimeout(timer); reject(error); });
+        socket.on('close', () => { clearTimeout(timer); if (pings < 2) reject(new Error('WS closed early')); });
+        socket.on('message', data => {
+            try {
+                const message = JSON.parse(data);
+                if (message.type === 'ws-config') {
+                    assert.deepEqual(message.wsConfig, {rtcConfig, wsFallback: false});
+                    configReceived = true;
+                }
+                if (message.type === 'ping') {
+                    socket.send(JSON.stringify({type: 'pong'}));
+                    if (++pings === 2) {
+                        assert.equal(configReceived, true);
+                        clearTimeout(timer);
+                        socket.close();
+                        resolve();
+                    }
+                }
+            } catch (error) {
+                clearTimeout(timer);
+                socket.terminate();
+                reject(error);
+            }
+        });
+    });
+});
