@@ -887,7 +887,9 @@ class ReceiveDialog extends Dialog {
 }
 
 class ReceivedFilesBatch {
-    constructor({files, imagesOnly, totalSize, storageMode, release}) {
+    constructor({files, imagesOnly, totalSize, storageMode, release, integrityVerified, integrityApplicable}) {
+        this.integrityVerified = integrityVerified === true;
+        this.integrityApplicable = integrityApplicable === true;
         this.files = files;
         this.imagesOnly = imagesOnly;
         this.totalSize = totalSize;
@@ -1054,6 +1056,13 @@ class ReceiveFileDialog extends ReceiveDialog {
         const type = imagesOnly ? 'image' : 'file';
         const descriptor = Localization.getTranslation(`dialogs.title-${type}${files.length > 1 ? '-plural' : ''}`);
         this.$receiveTitle.innerText = Localization.getTranslation('dialogs.receive-title', null, {descriptor});
+        if (batch.integrityApplicable) {
+            const status = document.createElement('p');
+            status.setAttribute('role', 'status');
+            status.textContent = Localization.getTranslation(batch.integrityVerified
+                ? 'notifications.file-integrity-passed' : 'notifications.file-integrity-unsupported');
+            this.$previewBox.appendChild(status);
+        }
         this.$downloadBtn.innerText = Localization.getTranslation('dialogs.download');
         this.$downloadBtn.dataset.receiveId = batch.id;
 

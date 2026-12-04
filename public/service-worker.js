@@ -1,4 +1,4 @@
-const cacheVersion = 'v1.11.3-wispdrop.2';
+const cacheVersion = 'v1.11.3-wispdrop.3';
 const cacheTitle = `pairdrop-cache-${cacheVersion}`;
 const relativePathsToCache = [
     './',
@@ -15,6 +15,8 @@ const relativePathsToCache = [
     'scripts/ui.js',
     'scripts/ui-main.js',
     'scripts/util.js',
+    'scripts/vendor/sha256.js',
+    'scripts/vendor/sha256.LICENSE.txt',
     'scripts/worker/canvas-worker.js',
     'scripts/worker/opfs-writer.js',
     'scripts/libs/heic2any.min.js',

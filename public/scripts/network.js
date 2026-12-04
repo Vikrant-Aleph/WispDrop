@@ -2,6 +2,9 @@ const TRANSFER_CHUNK_BYTES = 64 * 1024;
 const TRANSFER_PARTITION_BYTES = 1024 * 1024;
 const RTC_BUFFER_LOW = 256 * 1024;
 const RTC_BUFFER_HIGH = 1024 * 1024;
+const TRANSFER_INTEGRITY = 'sha256-v1';
+const TRANSFER_ID = /^[0-9a-f]{32}$/;
+const TRANSFER_DIGEST = /^[0-9a-f]{64}$/;
 
 class ServerConnection {
 
@@ -460,11 +463,29 @@ class Peer {
             }
             if (this._fileTransfer !== state) return;
             state.phase = 'pending';
-            this.sendJSON({type: 'request', header, totalSize, imagesOnly, thumbnailDataUrl});
+            const capabilities = this._supportsIntegrity()
+                ? {integrity: TRANSFER_INTEGRITY, transferId: Array.from(crypto.getRandomValues(new Uint8Array(16)),
+                    byte => byte.toString(16).padStart(2, '0')).join('')}
+                : {};
+            state.transferId = capabilities.transferId;
+            this.sendJSON({type: 'request', header, totalSize, imagesOnly, thumbnailDataUrl, ...capabilities});
             this._fileProgress(0, 'wait');
         } catch (_) {
             this._failFileTransfer(state);
         }
+    }
+
+    _supportsIntegrity() {
+        return this.rtcSupported === true && typeof globalThis.sha256?.create === 'function';
+    }
+
+    _transferFileId(state) {
+        return `${state.transferId}:${state.index}`;
+    }
+
+    _fileFailureReason(state) {
+        return state.integrity && state.direction === 'receive' && state.phase === 'receiving' &&
+            state.offset === state.request.header[state.index]?.size ? 'file-integrity-failed' : 'file-stream-error';
     }
 
     _beginFileTransfer(direction, properties) {
@@ -478,7 +499,7 @@ class Peer {
     _touchFileTransfer(state) {
         if (this._fileTransfer !== state) return;
         clearTimeout(state.timeout);
-        state.timeout = setTimeout(() => this._failFileTransfer(state, true), 120_000);
+        state.timeout = setTimeout(() => this._failFileTransfer(state, true, this._fileFailureReason(state)), 120_000);
     }
 
     _fileProgress(progress, status) {
@@ -539,7 +560,10 @@ class Peer {
                         frame.progress >= 0 && frame.progress <= 1) this._fileProgress(frame.progress, 'transfer');
                     break;
                 case 'files-transfer-response': this._onFileTransferRequestResponded(frame); break;
-                case 'file-transfer-complete': this._onFileTransferCompleted(); break;
+                case 'file-transfer-done':
+                    this._queueReceive(state => this._checkReceivedDigest(state, frame));
+                    break;
+                case 'file-transfer-complete': this._onFileTransferCompleted(frame); break;
                 case 'message-transfer-complete': this._onMessageTransferCompleted(); break;
                 case 'text': this._onTextReceived(frame); break;
                 case 'display-name-changed': this._onDisplayNameChanged(frame); break;
@@ -558,7 +582,17 @@ class Peer {
             this.sendJSON({type: 'files-transfer-response', accepted: false});
             return;
         }
+        if (request.thumbnailDataUrl != null && typeof request.thumbnailDataUrl !== 'string') {
+            this.sendJSON({type: 'files-transfer-response', accepted: false});
+            return;
+        }
+        const integrity = this._supportsIntegrity() && request.integrity === TRANSFER_INTEGRITY;
+        if (integrity && (typeof request.transferId !== 'string' || !TRANSFER_ID.test(request.transferId))) {
+            this.sendJSON({type: 'files-transfer-response', accepted: false, reason: 'file-integrity-failed'});
+            return;
+        }
         const state = this._beginFileTransfer('receive', {
+            integrity, transferId: integrity ? request.transferId : undefined,
             request, mode: TransferStorage.modeFor(request), queue: Promise.resolve(), pendingBytes: 0,
             pendingFrames: 0, outputs: [], received: 0, lastProgress: 0
         });
@@ -589,7 +623,9 @@ class Peer {
             if (this._fileTransfer !== state) { await writer.abort(); return; }
             state.writer = writer;
             state.phase = 'accepted';
-            this.sendJSON({type: 'files-transfer-response', accepted: true});
+            const capabilities = state.integrity ? {integrity: TRANSFER_INTEGRITY, transferId: state.transferId} : {};
+            this.sendJSON({type: 'files-transfer-response', accepted: true, ...capabilities});
+            if (this.rtcSupported && !state.integrity) this._notifyFileTransfer('file-integrity-unsupported');
         } catch (error) {
             this._failFileTransfer(state, true, state.mode === 'direct' && ['AbortError', 'NotAllowedError'].includes(error?.name)
                 ? 'file-save-canceled' : 'file-storage-unavailable');
@@ -617,6 +653,11 @@ class Peer {
         const expected = state.request.header[state.index];
         if (state.phase !== 'accepted' || !expected || expected.name !== header.name || expected.size !== header.size ||
             (expected.mime || '') !== (header.mime || '')) throw new Error('Invalid file header');
+        if (state.integrity && header.fileId !== this._transferFileId(state)) {
+            this._failFileTransfer(state, true, 'file-integrity-failed');
+            return;
+        }
+        state.hash = state.integrity ? sha256.create() : null;
         state.offset = 0;
         state.partitionStart = 0;
         state.phase = 'receiving';
@@ -626,7 +667,7 @@ class Peer {
             if (this._fileTransfer !== state) { await writer.abort(); return; }
             state.writer = writer;
         }
-        if (expected.size === 0) await this._finishReceivedFile(state);
+        if (expected.size === 0 && !state.integrity) await this._finishReceivedFile(state);
     }
 
     async _receiveChunk(state, chunk) {
@@ -640,6 +681,7 @@ class Peer {
         this._touchFileTransfer(state);
         await state.writer.write(chunk);
         if (this._fileTransfer !== state) return;
+        state.hash?.update(chunk);
         state.offset += chunk.byteLength;
         state.received += chunk.byteLength;
         const progress = state.received / state.request.totalSize;
@@ -648,7 +690,7 @@ class Peer {
             state.lastProgress = progress;
             this.sendJSON({type: 'progress', progress});
         }
-        if (state.offset === size) await this._finishReceivedFile(state);
+        if (state.offset === size && !state.integrity) await this._finishReceivedFile(state);
     }
 
     _acknowledgePartition(state, frame) {
@@ -658,7 +700,20 @@ class Peer {
         this.sendJSON({type: 'partition-received', offset: state.offset});
     }
 
+    async _checkReceivedDigest(state, frame) {
+        if (!state.integrity) return;
+        const file = state.request.header[state.index];
+        if (state.phase !== 'receiving' || !file || frame.fileId !== this._transferFileId(state) ||
+            frame.totalBytes !== file.size || state.offset !== file.size || typeof frame.sha256 !== 'string' ||
+            !TRANSFER_DIGEST.test(frame.sha256) || frame.sha256 !== state.hash.hex()) {
+            this._failFileTransfer(state, true, 'file-integrity-failed');
+            return;
+        }
+        await this._finishReceivedFile(state);
+    }
+
     async _finishReceivedFile(state) {
+        const acknowledgement = state.integrity ? {fileId: this._transferFileId(state)} : {};
         const output = await state.writer.close();
         state.writer = null;
         if (this._fileTransfer !== state) { await output?.release?.(); return; }
@@ -670,29 +725,38 @@ class Peer {
             this._clearFileTransfer(state);
             if (state.mode === 'direct') {
                 this._fileProgress(1, 'process');
-                this._notifyFileTransfer('file-saved-to-disk');
+                this._notifyFileTransfer(state.integrity ? 'file-saved-and-verified' : 'file-saved-to-disk');
             } else {
                 this._fileProgress(1, 'process');
+                if (state.integrity) this._notifyFileTransfer('file-integrity-passed');
                 Events.fire('files-received', {
+                    integrityVerified: state.integrity,
+                    integrityApplicable: this.rtcSupported === true,
                     peerId: this._peerId, files: state.outputs.map(output => output.file),
                     imagesOnly: state.request.imagesOnly, totalSize: state.request.totalSize,
                     storageMode: state.mode, release: () => this._releaseReceived(state.outputs)
                 });
             }
         }
-        this.sendJSON({type: 'file-transfer-complete'});
+        this.sendJSON({type: 'file-transfer-complete', ...acknowledgement});
     }
 
     _onFileTransferRequestResponded(frame) {
         const state = this._fileTransfer;
         if (!state) return;
         if (frame.accepted === false) {
-            const reason = ['ios-memory-limit', 'file-storage-unavailable', 'file-stream-error'].includes(frame.reason)
+            const reason = ['ios-memory-limit', 'file-storage-unavailable', 'file-stream-error', 'file-integrity-failed'].includes(frame.reason)
                 ? frame.reason : 'file-stream-error';
             this._failFileTransfer(state, false, reason, reason !== 'file-stream-error' || state.phase !== 'pending');
             return;
         }
         if (frame.accepted !== true || state.direction !== 'send' || state.phase !== 'pending') return;
+        if (frame.integrity !== undefined &&
+            (frame.integrity !== TRANSFER_INTEGRITY || !state.transferId || frame.transferId !== state.transferId)) {
+            this._failFileTransfer(state, true, 'file-integrity-failed');
+            return;
+        }
+        state.integrity = frame.integrity === TRANSFER_INTEGRITY;
         Events.fire('file-transfer-accepted');
         this._fileProgress(0, 'transfer');
         this._startNextFile(state);
@@ -701,7 +765,9 @@ class Peer {
     _startNextFile(state) {
         const file = state.files[state.index];
         state.offset = 0;
-        this.sendJSON({type: 'header', size: file.size, name: file.name, mime: file.type});
+        state.hash = state.integrity ? sha256.create() : null;
+        const metadata = state.integrity ? {fileId: this._transferFileId(state)} : {};
+        this.sendJSON({type: 'header', size: file.size, name: file.name, mime: file.type, ...metadata});
         void this._sendPartition(state);
     }
 
@@ -717,12 +783,16 @@ class Peer {
                 const chunk = await file.slice(state.offset, next).arrayBuffer();
                 await this._waitForFileBuffer(chunk.byteLength, state);
                 if (this._fileTransfer !== state) return;
+                state.hash?.update(chunk);
                 this._send(chunk);
                 this._touchFileTransfer(state);
                 state.offset = next;
             }
-            if (state.offset === file.size) state.phase = 'sent';
-            else {
+            if (state.offset === file.size) {
+                state.phase = 'sent';
+                if (state.integrity) this.sendJSON({type: 'file-transfer-done', fileId: this._transferFileId(state),
+                    totalBytes: file.size, sha256: state.hash.hex()});
+            } else {
                 state.phase = 'partition';
                 this.sendJSON({type: 'partition', offset: state.offset});
             }
@@ -743,9 +813,13 @@ class Peer {
         void this._sendPartition(state);
     }
 
-    _onFileTransferCompleted() {
+    _onFileTransferCompleted(frame) {
         const state = this._fileTransfer;
         if (state?.direction !== 'send' || state.phase !== 'sent') return;
+        if (state.integrity && frame.fileId !== this._transferFileId(state)) {
+            this._failFileTransfer(state, true, 'file-integrity-failed');
+            return;
+        }
         if (++state.index < state.files.length) this._startNextFile(state);
         else {
             this._clearFileTransfer(state);

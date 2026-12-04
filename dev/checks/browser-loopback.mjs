@@ -14,12 +14,13 @@ import { fileURLToPath } from 'node:url';
 import { createInflateRaw } from 'node:zlib';
 
 // Run with Node 24, existing project dependencies and locally installed Chromium:
-// node dev/checks/browser-loopback.mjs [--root <checkout>] [--browser <binary>] [--guard] [--stream]
-const options = { root: fileURLToPath(new URL('../..', import.meta.url)), browser: process.env.BROWSER_BIN, guard: false, stream: false };
+// node dev/checks/browser-loopback.mjs [--root <checkout>] [--browser <binary>] [--guard] [--stream] [--integrity]
+const options = { root: fileURLToPath(new URL('../..', import.meta.url)), browser: process.env.BROWSER_BIN, guard: false, stream: false, integrity: false };
 for (let i = 2; i < process.argv.length; i++) {
     const arg = process.argv[i];
     if (arg === '--guard') options.guard = true;
     else if (arg === '--stream') options.stream = true;
+    else if (arg === '--integrity') options.integrity = true;
     else if ((arg === '--root' || arg === '--browser') && process.argv[i + 1] && !process.argv[i + 1].startsWith('--')) {
         options[arg.slice(2)] = process.argv[++i];
     } else throw new Error(`Unknown or incomplete option: ${arg}`);
@@ -542,6 +543,133 @@ async function streamPortion(a, b) {
     console.log('PASS: a trusted CDP receive click reached the picker stub with active user activation; cancellation produced no download or OPFS fallback (no native dialog tested)');
 }
 
+function installIntegrityProbe() {
+    const probe = window.__integrityProbe = {
+        frames: [], notices: [], releases: [], verifiedBatches: [], changed: null, mutateNextBinary: false,
+    };
+    const nativeSend = RTCDataChannel.prototype.send;
+    RTCDataChannel.prototype.send = function (frame) {
+        if (typeof frame === 'string') {
+            const msg = JSON.parse(frame);
+            if (['request', 'file-transfer-done', 'file-transfer-complete', 'files-transfer-response'].includes(msg.type)) {
+                probe.frames.push(msg);
+            }
+        } else if (probe.mutateNextBinary) {
+            const bytes = frame instanceof ArrayBuffer ? new Uint8Array(frame) :
+                ArrayBuffer.isView(frame) ? new Uint8Array(frame.buffer, frame.byteOffset, frame.byteLength) : null;
+            if (bytes?.length) {
+                const modified = bytes.slice();
+                modified[0] ^= 1;
+                probe.changed = { initial: bytes[0], sent: modified[0], frameBytes: bytes.length };
+                probe.mutateNextBinary = false;
+                return Reflect.apply(nativeSend, this, [modified.buffer]);
+            }
+        }
+        return Reflect.apply(nativeSend, this, arguments);
+    };
+    window.addEventListener('notify-user', event => {
+        const text = typeof event.detail === 'string' ? event.detail : event.detail?.message;
+        if (typeof text === 'string') probe.notices.push(text);
+    });
+    for (const type of ['file-received', 'files-received']) {
+        window.addEventListener(type, event => {
+            probe.releases.push(type);
+            if (type === 'files-received') probe.verifiedBatches.push(event.detail.integrityVerified === true);
+        });
+    }
+}
+
+async function integrityPortion(a, b) {
+    if (await b.cdp.eval(`!!document.querySelector('#receive-file-dialog[show]')`)) await closeFileDialog(b);
+    for (const { cdp } of [a, b]) await cdp.eval(`(${installIntegrityProbe})()`);
+
+    const passedEn = 'SHA-256 verification passed.';
+    const failedEn = 'File integrity check failed.';
+    const passedZh = '校验通过';
+    const failedZh = '文件校验失败';
+    const result = context => context.cdp.eval('window.__integrityProbe');
+    const idle = context => context.cdp.eval('Object.values(pairDrop.peers.peers).every(peer => !peer._fileTransfer)');
+    const selectLocale = locale => b.cdp.eval(`(async () => {
+        await Localization.setTranslation(${JSON.stringify(locale)});
+        return Localization.getLocale();
+    })()`);
+    const reset = async (context, tamper) => context.cdp.eval(`void Object.assign(window.__integrityProbe, {
+        frames: [], notices: [], releases: [], verifiedBatches: [], changed: null, mutateNextBinary: ${tamper},
+    })`);
+    const doneFrame = (fixture, sender, accept) => {
+        const offered = sender.frames.filter(frame => frame.type === 'request');
+        assert.equal(offered.length, 1, 'Expected exactly one transfer request');
+        assert.equal(offered[0].integrity, 'sha256-v1');
+        assert.equal(accept.integrity, offered[0].integrity, 'Receiver must negotiate the same integrity version');
+        assert.match(offered[0].transferId, /^[a-f0-9]{32}$/);
+        assert.equal(accept.transferId, offered[0].transferId);
+        const done = sender.frames.filter(frame => frame.type === 'file-transfer-done');
+        assert.equal(done.length, 1, 'Expected exactly one negotiated final digest frame');
+        assert.equal(done[0].fileId, `${offered[0].transferId}:0`, 'Final digest must bind to the negotiated file ID');
+        assert.equal(done[0].totalBytes, fixture.size, 'Final digest must bind to the fixture byte count');
+        assert.equal(done[0].sha256, fixture.hash, 'Final digest must match independently hashed source bytes');
+        return done[0].fileId;
+    };
+    const accepted = probe => probe.frames.filter(frame => frame.type === 'files-transfer-response' && frame.accepted === true);
+    const rejected = probe => probe.frames.filter(frame => frame.type === 'files-transfer-response' && frame.accepted === false);
+    const completed = probe => probe.frames.filter(frame => frame.type === 'file-transfer-complete');
+    const saw = (probe, text, exact) => probe.notices.some(notice => exact ? notice === text : notice.includes(text));
+
+    async function transfer({ name, size, locale, tampered = false }) {
+        phase = `integrity ${name}`;
+        const fixture = await generateFixture(`wispdrop-integrity-${name}.bin`, size);
+        const english = locale === 'en';
+        assert.equal(await selectLocale(locale), locale);
+        await Promise.all([reset(a, tampered), reset(b, false)]);
+        const beforeDownloads = await readdir(b.downloads);
+        await sendFiles(a, b, [fixture.path], { waitForDialog: !tampered });
+        if (tampered) {
+            await waitFor('receiver integrity failure response', async () => rejected(await result(b)).length);
+            await waitFor('both contexts to leave rejected transfer', async () => await idle(a) && await idle(b));
+            // Normal receive automatically downloads after 500 ms. Observe beyond that window.
+            await delay(650);
+            const receiver = await result(b);
+            const sender = await result(a);
+            const first = (await readFile(fixture.path))[0];
+            assert.deepEqual(sender.changed, { initial: first, sent: first ^ 1, frameBytes: size });
+            assert.equal(sender.mutateNextBinary, false);
+            assert.equal(accepted(receiver).length, 1, 'Reject must occur after this transfer was accepted');
+            assert.deepEqual(rejected(receiver).map(frame => frame.reason), ['file-integrity-failed']);
+            assert(saw(receiver, english ? failedEn : failedZh, english), `Expected localized integrity failure: ${locale}`);
+            assert(saw(sender, failedEn, true), 'Sender must show the rejected integrity result');
+            assert(!saw(receiver, english ? passedEn : passedZh, english), 'Corrupt transfer must not report verification passed');
+            assert.equal(completed(receiver).length, 0);
+            assert.deepEqual(receiver.releases, [], 'Corrupt transfer must not release a received file');
+            assert.equal(await b.cdp.eval(`!!document.querySelector('#receive-file-dialog[show]')`), false);
+            assert.deepEqual((await readdir(b.downloads)).sort(), beforeDownloads.sort(), 'Corrupt transfer must not create a download');
+            doneFrame(fixture, sender, accepted(receiver)[0]);
+            console.log(`PASS: ${locale} detected one locally flipped byte in ${size} B; intact sender digest, localized failure, no success/received-file/download`);
+            return;
+        }
+        const download = await waitForDownload(b, file => file === fixture.name);
+        await waitFor('clean transfer completion', async () => await idle(a) && await idle(b));
+        const receiver = await result(b);
+        const sender = await result(a);
+        assert.equal(accepted(receiver).length, 1);
+        assert.equal(rejected(receiver).length, 0);
+        assert(saw(receiver, english ? passedEn : passedZh, english), `Expected localized verification success: ${locale}`);
+        assert.deepEqual(receiver.verifiedBatches, [true]);
+        assert.equal(sender.changed, null);
+        const fileId = doneFrame(fixture, sender, accepted(receiver)[0]);
+        assert.deepEqual(completed(receiver).map(frame => frame.fileId), [fileId]);
+        assert.deepEqual(await digestStream(createReadStream(download)), { size, hash: fixture.hash });
+        console.log(`PASS: ${locale} ${name} ${size} B negotiated SHA-256, localized confirmation and verified disk download ${fixture.hash}`);
+        await closeFileDialog(b);
+    }
+
+    await transfer({ name: 'valid', size: 65_543, locale: 'en' });
+    await transfer({ name: 'one-byte-different', size: 1023, locale: 'en', tampered: true });
+    await transfer({ name: 'recovery', size: 4097, locale: 'zh-CN' });
+    await transfer({ name: 'tampered-zh', size: 4095, locale: 'zh-CN', tampered: true });
+    await transfer({ name: 'empty', size: 0, locale: 'zh-CN' });
+    assert.equal(await selectLocale('en'), 'en');
+}
+
 async function guardPortion(port, proxyPort) {
     phase = 'embedded-browser guard';
     for (const [name, token] of [['wechat', 'MicroMessenger/8.0.50'], ['qq', 'QQ/9.1.0']]) {
@@ -596,6 +724,7 @@ try {
     console.log(`Loopback browser smoke: ${process.version}; ${a.version}; app http://${loopback}:${port}/; root ${root}`);
     await normalPortion(a, b, port);
     if (options.stream) await streamPortion(a, b);
+    if (options.integrity) await integrityPortion(a, b);
     if (options.guard) await guardPortion(port, proxyPort);
     console.log(`PASS: browser loopback smoke (${((Date.now() - started) / 1000).toFixed(1)} s)`);
 } catch (error) {

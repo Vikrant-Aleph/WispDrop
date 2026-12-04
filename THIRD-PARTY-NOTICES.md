@@ -20,6 +20,7 @@
 | --- | --- | --- | --- |
 | Open Sans | SIL OFL 1.1 | `public/fonts/OpenSans/OFL.txt`（已随镜像分发） | The Open Sans Project Authors，<https://github.com/googlefonts/opensans> |
 | zip.js | BSD-3-Clause | [`licenses/BSD_3-Clause-zip-js`](licenses/BSD_3-Clause-zip-js) | Gildas Lormeau，<https://gildas-lormeau.github.io/zip.js/> |
+| js-sha256 v0.11.1 | MIT | [随浏览器脚本分发的许可](public/scripts/vendor/sha256.LICENSE.txt) | Chen, Yi-Cyuan；[固定版本原始源码](https://github.com/emn178/js-sha256/blob/v0.11.1/src/sha256.js) |
 | NoSleep.js | MIT | [`licenses/MIT-NoSleep`](licenses/MIT-NoSleep) | Rich Tibbett，<https://github.com/richtr/NoSleep.js> |
 | heic2any | MIT | [`licenses/MIT-heic2any`](licenses/MIT-heic2any) | Alex Corvi，<https://github.com/alexcorvi/heic2any> |
 | qrcode-svg | MIT | [`licenses/MIT-qrcode-svg`](licenses/MIT-qrcode-svg) | papnkukn，<https://github.com/papnkukn/qrcode-svg> |
