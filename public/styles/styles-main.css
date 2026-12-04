@@ -737,6 +737,11 @@ button::-moz-focus-inner {
     margin-left: 0.4em;
 }
 
+html[lang="zh-CN"] #about p [lang="en"],
+html:not([lang="zh-CN"]) #about p [lang="zh-CN"] {
+    display: none;
+}
+
 #about x-background {
     position: absolute;
     --size: max(max(230vw, 230vh), calc(150vh + 150vw));

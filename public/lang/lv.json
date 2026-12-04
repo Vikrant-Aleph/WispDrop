@@ -7,22 +7,22 @@
         "webrtc": ", ja WebRTC nav pieejams."
     },
     "header": {
-        "about_title": "Par PairDrop",
+        "about_title": "Par WispDrop",
         "theme-light_title": "Vienmēr izmantot gaišo tēmu",
         "theme-dark_title": "Vienmēr izmantot tumšo tēmu",
         "notification_title": "Iespējot paziņojumus",
         "edit-share-mode": "Rediģēt",
         "language-selector_title": "Iestatīt valodu",
-        "install_title": "Uzstādīt PairDrop"
+        "install_title": "Uzstādīt WispDrop"
     },
     "instructions": {
         "x-instructions_desktop": "Noklikšķiniet, lai nosūtītu failus, vai veiciet labo klikšķi, lai nosūtītu ziņojumu",
         "x-instructions_mobile": "Pieskarieties īsi, lai nosūtītu failus, vai pieskarieties un paturiet ilgāk, lai nosūtītu ziņojumu",
         "activate-share-mode-and-other-file": "un 1 cits fails",
         "activate-share-mode-shared-text": "koplietots teksts",
-        "webrtc-requirement": "Iespējojiet WebRTC, lai izmantotu šo PairDrop instanci!",
-        "no-peers-title": "Atveriet PairDrop citās ierīcēs, lai nosūtītu failus",
-        "activate-share-mode-base": "Atveriet PairDrop citās ierīcēs, lai nosūtītu",
+        "webrtc-requirement": "Iespējojiet WebRTC, lai izmantotu šo WispDrop instanci!",
+        "no-peers-title": "Atveriet WispDrop citās ierīcēs, lai nosūtītu failus",
+        "activate-share-mode-base": "Atveriet WispDrop citās ierīcēs, lai nosūtītu",
         "activate-share-mode-and-other-files-plural": "un {{count}} pārējos failus"
     },
     "dialogs": {

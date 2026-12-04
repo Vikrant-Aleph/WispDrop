@@ -63,6 +63,7 @@ const relativePathsToCache = [
     'lang/nn.json',
     'lang/pl.json',
     'lang/pt-BR.json',
+    'lang/pt.json',
     'lang/ro.json',
     'lang/ru.json',
     'lang/sk.json',

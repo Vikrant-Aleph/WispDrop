@@ -1,0 +1,36 @@
+# 开发、配置与验证
+
+[架构](architecture.md)说明当前实现，[任务索引](tasks/INDEX.md)定位历史证据和未解决事项。以下区分源码工作区、浏览器验证、容器和正式发布，不能互相替代。
+
+## 环境与命令
+
+- 本轮静态门禁运行器为 Node `24.18.0`（本机 npm `11.16.0`，CI 由 setup-node 配置 Node 补丁版本）。这是检查运行器，不是应用支持范围或 Docker 运行时承诺。现有 `engines: >=15` 与锁定的 `express-rate-limit` 要求 Node `>=16` 有差异；正式 Node/npm 支持矩阵未定。`.npmrc` 启用 `engine-strict`，不靠关闭它绕过不兼容。
+- 源码工作区有 `package-lock.json`，常规安装用 `npm ci`，不以 `npm install` 刷新锁。安装可能访问 registry、运行依赖生命周期脚本或写工作区；只读或无网络授权时不要运行普通安装。如有获准的完整离线缓存，可先在独立临时目录核对 `npm ci --offline --ignore-scripts --no-audit --no-fund`；缓存缺失报告阻塞，不回退外网。供应链检查在明确授权的独立环境执行，不能用静态锁检查替代 CVE 或生命周期审查。
+
+| 源码工作区命令 | 用途与前置条件 |
+| --- | --- |
+| `npm run test:check` | 运行 [检查器测试](../dev/checks/check-project.test.mjs) 和 [安全单测](../dev/checks/security-unit.test.mjs)，用合成项目/纯模块验证正常与拒绝路径；无需安装依赖，不是产品行为测试。 |
+| `npm run test:security` | 需要已装齐锁定依赖（express/ws）；运行回环 HTTP/WS 安全集成测试（房间/配对/来源/信令）。CI 的 [security-integration](../.github/workflows/security-integration.yml) 作业经负责人授权安装锁定依赖后执行它；结果只代表合成客户端，不代表浏览器或真实代理验收。 |
+| `npm run check` | [静态门禁](../dev/checks/check-project.mjs)：`server` / `public` 的 JS 语法、项目/公开 JSON、锁的包身份、根依赖与必需直接包解析记录、PWA 清单、SW 字面预缓存、启用语言、延迟资源、HTML 的直接 `src`/资源 `link`/图片 Meta 和通知图标。JS 部分检查项目约定的唯一字面赋值和通知方法的独立字面选项，不运行浏览器脚本。复合赋值、常见直接数组修改和通知选项的组合表达式会报错；动态或间接引用不是可验证的静态契约，变更写法时同步更新门禁。HTML 扫描跳过原始文本内容，并解码数值和常见属性字符引用。它不完整解析 HTML/JS、动态 URL 或图片内容，也不替代 npm 安装和供应链检查。按工作区实际文件名大小写匹配；本地可见的未跟踪资源不一定进入 CI。无需依赖和网络。 |
+| `npm start -- --localhost-only` | 装齐锁定包并设置下节的隔离配置后启动；成功运行才有 HTTP/WS 冒烟结果。`npm run start:prod` 加限流及自动重启，不用于默认本地验证。 |
+| `docker build . -f Dockerfile -t pairdrop` | [Dockerfile](../Dockerfile) 会安装 Alpine/Node/npm 及锁定包，需要相应镜像、仓库或授权缓存。前端没有单独 bundle；开发检查位于 `dev/`，不进入 Docker 构建上下文。标准 Compose 指向第三方 `latest`，不代表当前源码构建。 |
+
+没有单独 Lint、类型检查、业务 `npm test` 或前端 `npm run build` 门禁。审计 `ENG-04` 的四条 `public/` 问题已按最小改动修复：OG/Twitter 元数据改用现有的 `images/android-chrome-512x512.png`，通知图标改用现有的 `images/favicon-96x96-notification.png`，已启用的 `lang/pt.json` 进入 SW 字面预缓存。`npm run check` 现退出 0（23 JS、56 JSON、166 资源引用，0 problem），`npm run test:check` 24/24，`git diff --check` 退出 0；没有忽略名单或绕过退出码。`test:security` 的依赖安装由负责人授权的独立 `security-integration` 作业执行；现有 `offline-checks` 保持无依赖，托管 CI 本轮未执行。静态通过不替代安装、启动、容器或跨浏览器验证，实测边界见 [T-0004 实施记录](tasks/T-0004-runtime-baseline-and-license/IMPLEMENTATION-001.md)。
+
+已完成的本地运行验证（仅回环，Node `24.18.0`，Chrome `158.0.8127.108` 两个独立 profile 由 CDP 驱动）：`npm ci --ignore-scripts --no-audit --no-fund` 安装 72 包；`GET /` 200、`GET /config` 200；原生 WS 收到 `ws-config`（下发隔离的 `{"iceServers":[]}`）、`display-name`、`ping` 并回 `pong`；两个浏览器上下文互相发现并建立 **WebRTC DataChannel**；Unicode 多行文本往返一致；64 KiB 单文件经接收确认、落盘后 SHA-256 与发送端一致。Service Worker 注册为 `activated`，`pairdrop-cache-v1.11.3` 内含 `lang/pt.json`、`index.html` 及两个图标资源，不存在的路径未被缓存。未验证：Firefox、Safari/iOS、Android、已安装 PWA 的升级、TLS/反向代理、Docker 构建与运行、托管 CI、无 TURN 的公网可达性。
+
+## 仅回环启动和配置优先级
+
+在已批准的本地验证中，用自己创建的临时 JSON `{"iceServers":[]}`，将文件路径传给 `RTC_CONFIG`；同时明确 `WS_FALLBACK=false`、`SIGNALING_SERVER=false`、`DEBUG_MODE=false`，勿加回退或自重启 CLI 标志。建议查端口空闲再启动，不查询不属于本任务的服务。PowerShell 使用分开的环境变量赋值；POSIX shell 可给单次命令加环境变量前缀。成功启动后不经外网，先验证本地 `/`、`/config`，随后验证普通 WS 握手返回 `ws-config`、心跳和两浏览器上下文的正常发现。Chrome/Firefox/Safari/iOS 等能力、可信 HTTPS、权限、点对点发送、弱网等另行记录；不从回环测试推断无 TURN 的公网可达性。
+
+当前解析规则见 [Node 入口](../server/index.js#L33-L70)：`PORT` 默认 3000，Node 需要 `--localhost-only` 才只绑定 127.0.0.1；容器映射和主机进程须分开确认。`--include-ws-fallback` **或**严格为 `true` 的 `WS_FALLBACK` 打开回退。未提供/设 `RTC_CONFIG=false` 都会下发默认 Google STUN；配置路径内容由服务端读取后发送给浏览器，不放服务端秘密。`SIGNALING_SERVER` 改用外部信令并关闭本机 WS 服务；与本机 RTC/回退/IPv6 本地化配置不要混用。`RATE_LIMIT` 只启用 HTTP 中间件（1000 次/5 分钟），不再声明代理跳数。`TRUST_PROXY` 声明可信反向代理跳数（默认 0，范围 0–10）：HTTP 限流键、`/ip` 与 WS 的 peer IP/IP 房共用同一解析，只取 `X-Forwarded-For` 右侧第 N 个合法 IP；未配置时完全不读来源头，XFF 数量不足或 token 非法时回退 socket 地址，`TRUST_PROXY` 自身非法时进程退出 1。N 必须精确等于实际可信跳数：高估且代理为追加型时，客户端伪造的左值可能成为来源；推荐覆盖型代理、N=1。IPv6 限流键归一化到 /64，IP 房仍按完整地址；`/ip` 返回完整解析地址供人工核对，限额键另行按 /64 归一化，两者是同一来源的不同用途，不要求字符串相同。开发 Nginx 以 `$remote_addr` 覆盖 `X-Forwarded-For`，开发 Compose 设 `TRUST_PROXY=1`。部署时按单跳代理核验唯一来源头、Upgrade 路径、TLS、日志脱敏及真实镜像，不直接采用上游示例参数。凭据留在获准的环境或受限挂载，不写进 Git、命令输出或任务记录。[部署文档](host-your-own.md)为上游示例，实际生效值核对源码。
+
+## CI、候选与发布
+
+[Engineering checks](../.github/workflows/engineering-checks.yml) 对 `dev-custom` / `master` 的普通 PR 与分支 Push 运行无依赖的 `test:check`/`check`；经负责人授权的 [Security integration checks](../.github/workflows/security-integration.yml) 在独立作业中用 `npm ci --ignore-scripts --no-audit --no-fund` 安装锁定依赖后运行 `test:security`。两者均使用只读 token、checkout 不保留凭证、有超时、无发布凭据或产物推送。托管 CI 的 checkout/setup/安装依赖本身依赖平台与 registry 服务；本轮未执行托管 CI，`offline-checks` 现已无已知 `public/` 资源失败项。是否设为必需检查由仓库负责人另定，不在本地任务中操作。
+
+## 许可与分发内容
+
+根 [`LICENSE`](../LICENSE) 为上游 GPL v3 原文，保持逐字节不变；`package.json` 与 `package-lock.json` 根记录声明 `GPL-3.0-only`，并恢复上游作者署名，消除旧的 `ISC`/空作者不一致。第三方组件、捆绑许可与源码获取方式集中在 [`THIRD-PARTY-NOTICES.md`](../THIRD-PARTY-NOTICES.md)，许可文本在 [`licenses/`](../licenses/)。镜像通过 `Dockerfile` 的 OCI 标签声明许可与源码地址，并保留 `LICENSE`、通知与 `licenses/`（`.dockerignore` 只对通知文件做显式反向包含）；GHCR 工作流在 `metadata-action` 中显式追加 `org.opencontainers.image.licenses=GPL-3.0-only`，避免其默认的空值或仓库自动识别的 SPDX 覆盖 Dockerfile 标签。CLI 发布工作流在打包前把 `LICENSE`、通知、`licenses/` 与记录仓库/标签/commit 的 `SOURCE` 文件放入归档，并固定 checkout 到触发发布的 tag 提交，避免再用浮动的 `master`。任何镜像或 ZIP 都必须由本仓库已发布的 commit/tag 构建；当前候选未提交、未打标签，本轮没有实际产物，因此不声明任何镜像/ZIP 来自候选。Font Awesome Pro 图标的再分发授权与 heic2any 捆绑 libheif 的 LGPL 义务仍未核实，列为公开分发前的阻断项。
+
+[现有镜像构建](../.github/workflows/docker-image.yml)与[标签镜像](../.github/workflows/github-image.yml)、[CLI 发布](../.github/workflows/zip-release.yml)相互独立。先绑定和验证实际候选，再单独批准合并、打标签、发布和部署。正式发版前核对对应源码与许可、构建来源、安装/升级、旧 PWA 缓存和协议兼容；事先确认可回到上一个已验证的提交/镜像以及存储兼容性，不擅自回滚或清理用户本地数据。

@@ -3,10 +3,12 @@
 .idea
 dev
 docs
-licenses
 node_modules
 pairdrop-cli
 *.md
+# Distribution still requires the root LICENSE, the third-party notices and
+# the bundled license texts (zip.js, NoSleep, heic2any, qrcode-svg).
+!THIRD-PARTY-NOTICES.md
 *.yml
 Dockerfile
 rtc_config_example.json

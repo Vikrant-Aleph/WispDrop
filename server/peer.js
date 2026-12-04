@@ -2,6 +2,7 @@ import crypto from "crypto";
 import parser from "ua-parser-js";
 import {animals, colors, uniqueNamesGenerator} from "unique-names-generator";
 import {cyrb53, hasher} from "./helper.js";
+import {getClientIp, getRateLimitKey} from "./client-ip.js";
 
 export default class Peer {
 
@@ -23,39 +24,17 @@ export default class Peer {
         // set name
         this._setName(request);
 
-        this.requestRate = 0;
-
         this.roomSecrets = [];
         this.pairKey = null;
 
         this.publicRoomId = null;
     }
 
-    rateLimitReached() {
-        // rate limit implementation: max 10 attempts every 10s
-        if (this.requestRate >= 10) {
-            return true;
-        }
-        this.requestRate += 1;
-        setTimeout(() => this.requestRate -= 1, 10000);
-        return false;
-    }
-
     _setIP(request) {
-        if (request.headers['cf-connecting-ip']) {
-            this.ip = request.headers['cf-connecting-ip'].split(/\s*,\s*/)[0];
-        }
-        else if (request.headers['x-forwarded-for']) {
-            this.ip = request.headers['x-forwarded-for'].split(/\s*,\s*/)[0];
-        }
-        else {
-            this.ip = request.socket.remoteAddress ?? '';
-        }
-
-        // remove the prefix used for IPv4-translated addresses
-        if (this.ip.substring(0,7) === "::ffff:") {
-            this.ip = this.ip.substring(7);
-        }
+        // resolved source before local-network coalescing; used for rate limits
+        this.sourceIp = getClientIp(request, this.conf.trustProxy);
+        this.rateLimitKey = getRateLimitKey(this.sourceIp);
+        this.ip = this.sourceIp;
 
         let ipv6_was_localized = false;
         if (this.conf.ipv6Localize && this.ip.includes(':')) {
@@ -66,12 +45,15 @@ export default class Peer {
         if (this.conf.debugMode) {
             console.debug("\n");
             console.debug("----DEBUGGING-PEER-IP-START----");
-            console.debug("remoteAddress:", request.connection.remoteAddress);
+            console.debug("remoteAddress:", request.socket.remoteAddress);
             console.debug("x-forwarded-for:", request.headers['x-forwarded-for']);
-            console.debug("cf-connecting-ip:", request.headers['cf-connecting-ip']);
+            console.debug("cf-connecting-ip: (ignored; use TRUST_PROXY and X-Forwarded-For)", request.headers['cf-connecting-ip']);
+            console.debug("trusted proxy hops:", this.conf.trustProxy ?? 0);
             if (ipv6_was_localized) {
                 console.debug("IPv6 client IP was localized to", this.conf.ipv6Localize, this.conf.ipv6Localize > 1 ? "segments" : "segment");
             }
+            console.debug("Source IP for limits:", this.sourceIp);
+            console.debug("Rate-limit key:", this.rateLimitKey);
             console.debug("PairDrop uses:", this.ip);
             console.debug("IP is private:", this.ipIsPrivate(this.ip));
             console.debug("if IP is private, '127.0.0.1' is used instead");

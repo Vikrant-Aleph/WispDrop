@@ -4,6 +4,8 @@ import {fileURLToPath} from "url";
 import path, {dirname} from "path";
 import http from "http";
 
+import {getClientIp, getRateLimitKey} from "./client-ip.js";
+
 export default class PairDropServer {
 
     constructor(conf) {
@@ -16,16 +18,18 @@ export default class PairDropServer {
                 message: 'Too many requests from this IP Address, please try again after 5 minutes.',
                 standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
                 legacyHeaders: false, // Disable the `X-RateLimit-*` headers
+                // Use the same trusted-source resolution as the WS server. Do
+                // not let Express derive a different address from headers.
+                keyGenerator: request => getRateLimitKey(getClientIp(request, conf.trustProxy)),
             })
 
             app.use(limiter);
             // ensure correct client ip and not the ip of the reverse proxy is used for rate limiting
             // see https://express-rate-limit.mintlify.app/guides/troubleshooting-proxy-issues
-
-            app.set('trust proxy', conf.rateLimit);
+            // TRUST_PROXY is read by getClientIp; Express' own `trust proxy` is not used.
 
             if (!conf.debugMode) {
-                console.log("Use DEBUG_MODE=true to find correct number for RATE_LIMIT.");
+                console.log("Use DEBUG_MODE=true to verify the trusted client IP at /ip.");
             }
         }
 
@@ -38,10 +42,9 @@ export default class PairDropServer {
         if (conf.debugMode && conf.rateLimit) {
             console.debug("\n");
             console.debug("----DEBUG RATE_LIMIT----")
-            console.debug("To find out the correct value for RATE_LIMIT go to '/ip' and ensure the returned IP-address is the IP-address of your client.")
-            console.debug("See https://github.com/express-rate-limit/express-rate-limit#troubleshooting-proxy-issues for more info")
+            console.debug("Open '/ip' to verify the trusted client IP. Set TRUST_PROXY to the number of trusted reverse proxies.")
             app.get('/ip', (req, res) => {
-                res.send(req.ip);
+                res.send(getClientIp(req, conf.trustProxy));
             })
         }
 

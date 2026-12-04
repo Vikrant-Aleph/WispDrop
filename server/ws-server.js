@@ -2,17 +2,58 @@ import {WebSocketServer} from "ws";
 import crypto from "crypto"
 
 import Peer from "./peer.js";
-import {hasher, randomizer} from "./helper.js";
+import {
+    hasher,
+    isValidPairKey,
+    isValidPublicRoomId,
+    isValidRoomSecret,
+    isValidRoomType,
+    randomizer
+} from "./helper.js";
+import {AttemptLimiter} from "./rate-limiter.js";
+import PairKeyStore from "./pair-key-store.js";
+import RoomRegistry from "./room-registry.js";
+
+const MAX_ROOM_SECRETS_PER_MESSAGE = 1000;
+const MAX_SDP_LENGTH = 64 * 1024;
+const MAX_ICE_CANDIDATE_LENGTH = 4096;
+const MAX_ICE_SDP_MID_LENGTH = 256;
+const MAX_ICE_USERNAME_FRAGMENT_LENGTH = 1024;
+const MAX_ICE_SDP_MLINE_INDEX = 65535;
+const MAX_SIGNAL_MESSAGE_LENGTH = 96 * 1024;
+const SDP_TYPES = new Set(['offer', 'answer', 'pranswer', 'rollback']);
+
+const SECURITY_DEFAULTS = {
+    pairKeyTtlMs: 5 * 60 * 1000,
+    maxPendingPairKeys: 1000,
+    maxPendingPairKeysPerSource: 50,
+    pairJoin: {limit: 10, windowMs: 10_000},
+    pairJoinGlobal: {limit: 1000, windowMs: 10_000},
+    publicJoin: {limit: 10, windowMs: 10_000},
+    pairInitiate: {limit: 5, windowMs: 10_000},
+    // Large public rooms may negotiate with many peers at once; keep a bound
+    // that still covers normal ICE/SDP bursts.
+    signal: {limit: 1000, windowMs: 10_000},
+};
 
 export default class PairDropWsServer {
 
     constructor(server, conf) {
         this._conf = conf
 
-        this._rooms = {}; // { roomId: peers[] }
-
-        this._roomSecrets = {}; // { pairKey: roomSecret }
-        this._keepAliveTimers = {};
+        const security = {...SECURITY_DEFAULTS, ...(conf.security ?? {})};
+        this._rooms = new RoomRegistry();
+        this._pairKeys = new PairKeyStore({
+            ttlMs: security.pairKeyTtlMs,
+            maxPending: security.maxPendingPairKeys
+        });
+        this._maxPendingPairKeysPerSource = security.maxPendingPairKeysPerSource;
+        this._pairJoinLimiter = new AttemptLimiter(security.pairJoin);
+        this._pairJoinGlobalLimiter = new AttemptLimiter(security.pairJoinGlobal);
+        this._publicJoinLimiter = new AttemptLimiter(security.publicJoin);
+        this._pairInitiateLimiter = new AttemptLimiter(security.pairInitiate);
+        this._signalLimiter = new AttemptLimiter(security.signal);
+        this._keepAliveTimers = new Map();
 
         this._wss = new WebSocketServer({ server });
         this._wss.on('connection', (socket, request) => this._onConnection(new Peer(socket, request, conf)));
@@ -48,6 +89,11 @@ export default class PairDropWsServer {
             message = JSON.parse(message);
         } catch (e) {
             console.warn("WS: Received JSON is malformed");
+            return;
+        }
+
+        if (!message || typeof message !== 'object' || Array.isArray(message) || typeof message.type !== 'string') {
+            console.warn("WS: Received message with invalid shape");
             return;
         }
 
@@ -113,21 +159,103 @@ export default class PairDropWsServer {
     }
 
     _signalAndRelay(sender, message) {
-        const room = message.roomType === 'ip'
-            ? sender.ip
-            : message.roomId;
+        if (!message.to || !Peer.isValidUuid(message.to)) return;
 
-        // relay message to recipient
-        if (message.to && Peer.isValidUuid(message.to) && this._rooms[room]) {
-            const recipient = this._rooms[room][message.to];
-            delete message.to;
-            // add sender
-            message.sender = {
+        const roomType = message.roomType;
+        if (!isValidRoomType(roomType)) return;
+
+        const roomId = roomType === 'ip' ? sender.ip : message.roomId;
+        if (typeof roomId !== 'string' || !roomId) return;
+
+        // The sender must be the connected member of this room, and the
+        // recipient must be in the same room. Knowing an id/secret is not
+        // enough to address another room.
+        if (!this._rooms.isMember(roomType, roomId, sender)) return;
+        const recipient = this._rooms.getPeer(roomType, roomId, message.to);
+        if (!recipient || recipient === sender) return;
+
+        if (message.type === 'signal') {
+            if (!this._signalLimiter.take(sender.rateLimitKey).allowed) return;
+
+            const signal = this._sanitizeSignal(message, roomType, roomId);
+            if (!signal) return;
+
+            signal.sender = {
                 id: sender.id,
                 rtcSupported: sender.rtcSupported
             };
-            this._send(recipient, message);
+            if (JSON.stringify(signal).length > MAX_SIGNAL_MESSAGE_LENGTH) return;
+            this._send(recipient, signal);
+            return;
         }
+
+        // ws-fallback business frames keep their protocol fields, but the
+        // server still controls routing and overwrites the sender identity.
+        delete message.to;
+        message.roomType = roomType;
+        message.roomId = roomId;
+        message.sender = {
+            id: sender.id,
+            rtcSupported: sender.rtcSupported
+        };
+        this._send(recipient, message);
+    }
+
+    _sanitizeSignal(message, roomType, roomId) {
+        const signal = {
+            type: 'signal',
+            roomType: roomType,
+            roomId: roomId
+        };
+        let hasPayload = false;
+
+        if (message.sdp !== undefined) {
+            const sdp = message.sdp;
+            if (!sdp || typeof sdp !== 'object' || Array.isArray(sdp) ||
+                !SDP_TYPES.has(sdp.type) ||
+                typeof sdp.sdp !== 'string' || sdp.sdp.length === 0 || sdp.sdp.length > MAX_SDP_LENGTH) {
+                return null;
+            }
+            signal.sdp = {
+                type: sdp.type,
+                sdp: sdp.sdp
+            };
+            hasPayload = true;
+        }
+
+        if (message.ice !== undefined) {
+            const ice = message.ice;
+            if (!ice || typeof ice !== 'object' || Array.isArray(ice) ||
+                typeof ice.candidate !== 'string' || ice.candidate.length > MAX_ICE_CANDIDATE_LENGTH) {
+                return null;
+            }
+            const sanitizedIce = {candidate: ice.candidate};
+            if (ice.sdpMid === null || typeof ice.sdpMid === 'string') {
+                if ((ice.sdpMid?.length ?? 0) > MAX_ICE_SDP_MID_LENGTH) return null;
+                sanitizedIce.sdpMid = ice.sdpMid;
+            }
+            if (ice.sdpMLineIndex === null || Number.isInteger(ice.sdpMLineIndex)) {
+                if (ice.sdpMLineIndex !== null &&
+                    (ice.sdpMLineIndex < 0 || ice.sdpMLineIndex > MAX_ICE_SDP_MLINE_INDEX)) {
+                    return null;
+                }
+                sanitizedIce.sdpMLineIndex = ice.sdpMLineIndex;
+            }
+            if (ice.usernameFragment === null || typeof ice.usernameFragment === 'string') {
+                if ((ice.usernameFragment?.length ?? 0) > MAX_ICE_USERNAME_FRAGMENT_LENGTH) return null;
+                sanitizedIce.usernameFragment = ice.usernameFragment;
+            }
+            signal.ice = sanitizedIce;
+            hasPayload = true;
+        }
+
+        if (message.connected !== undefined) {
+            if (typeof message.connected !== 'boolean') return null;
+            signal.connected = message.connected;
+            hasPayload = true;
+        }
+
+        return hasPayload ? signal : null;
     }
 
     _onDisconnect(sender) {
@@ -139,7 +267,7 @@ export default class PairDropWsServer {
         sender.pairKey = null;
 
         this._cancelKeepAlive(sender);
-        delete this._keepAliveTimers[sender.id];
+        this._keepAliveTimers.delete(sender.id);
 
         this._leaveIpRoom(sender, true);
         this._leaveAllSecretRooms(sender, true);
@@ -149,30 +277,34 @@ export default class PairDropWsServer {
     }
 
     _onRoomSecrets(sender, message) {
-        if (!message.roomSecrets) return;
+        if (!Array.isArray(message.roomSecrets)) return;
 
-        const roomSecrets = message.roomSecrets.filter(roomSecret => {
-            return /^[\x00-\x7F]{64,256}$/.test(roomSecret);
-        })
-
-        if (!roomSecrets) return;
+        const roomSecrets = [...new Set(
+            message.roomSecrets.slice(0, MAX_ROOM_SECRETS_PER_MESSAGE).filter(isValidRoomSecret)
+        )];
+        if (!roomSecrets.length) return;
 
         this._joinSecretRooms(sender, roomSecrets);
     }
 
     _onRoomSecretsDeleted(sender, message) {
-        for (let i = 0; i<message.roomSecrets.length; i++) {
-            this._deleteSecretRoom(message.roomSecrets[i]);
+        if (!Array.isArray(message.roomSecrets)) return;
+
+        const roomSecrets = [...new Set(
+            message.roomSecrets.slice(0, MAX_ROOM_SECRETS_PER_MESSAGE).filter(isValidRoomSecret)
+        )];
+        for (const roomSecret of roomSecrets) {
+            this._deleteSecretRoom(sender, roomSecret);
         }
     }
 
-    _deleteSecretRoom(roomSecret) {
-        const room = this._rooms[roomSecret];
+    _deleteSecretRoom(requester, roomSecret) {
+        if (!this._rooms.isMember('secret', roomSecret, requester)) return;
+
+        const room = this._rooms.get('secret', roomSecret);
         if (!room) return;
 
-        for (const peerId in room) {
-            const peer = room[peerId];
-
+        for (const peer of [...room.values()]) {
             this._leaveSecretRoom(peer, roomSecret, true);
 
             this._send(peer, {
@@ -180,16 +312,43 @@ export default class PairDropWsServer {
                 roomSecret: roomSecret,
             });
         }
+
+        this._rooms.deleteRoom('secret', roomSecret);
     }
 
     _onPairDeviceInitiate(sender) {
-        let roomSecret = randomizer.getRandomString(256);
-        let pairKey = this._createPairKey(sender, roomSecret);
+        this._expirePairKeys();
 
-        if (sender.pairKey) {
-            this._removePairKey(sender.pairKey);
+        if (!this._pairInitiateLimiter.take(sender.rateLimitKey).allowed) {
+            this._send(sender, {type: 'join-key-rate-limit'});
+            return;
         }
-        sender.pairKey = pairKey;
+
+        const oldEntry = this._removePairKey(sender.pairKey);
+        if (oldEntry) this._leaveSecretRoom(sender, oldEntry.roomSecret);
+
+        if (this._pairKeys.size >= this._pairKeys.maxPending) {
+            this._send(sender, {type: 'join-key-rate-limit'});
+            return;
+        }
+        if (this._maxPendingPairKeysPerSource > 0 &&
+            this._pairKeys.countFor(entry => entry.creator.rateLimitKey === sender.rateLimitKey) >=
+            this._maxPendingPairKeysPerSource) {
+            this._send(sender, {type: 'join-key-rate-limit'});
+            return;
+        }
+
+        let pairKey;
+        do {
+            // get randomInt until keyRoom not occupied; include leading 0s
+            pairKey = crypto.randomInt(1000000, 1999999).toString().substring(1);
+        } while (this._pairKeys.has(pairKey));
+
+        const roomSecret = randomizer.getRandomString(256);
+        if (!this._pairKeys.create(pairKey, roomSecret, sender)) {
+            this._send(sender, {type: 'join-key-rate-limit'});
+            return;
+        }
 
         this._send(sender, {
             type: 'pair-device-initiated',
@@ -200,31 +359,48 @@ export default class PairDropWsServer {
     }
 
     _onPairDeviceJoin(sender, message) {
-        if (sender.rateLimitReached()) {
-            this._send(sender, { type: 'join-key-rate-limit' });
+        if (!isValidPairKey(message.pairKey)) {
+            this._send(sender, {type: 'pair-device-join-key-invalid'});
             return;
         }
 
-        if (!this._roomSecrets[message.pairKey] || sender.id === this._roomSecrets[message.pairKey].creator.id) {
-            this._send(sender, { type: 'pair-device-join-key-invalid' });
+        this._expirePairKeys();
+
+        if (!this._pairJoinLimiter.take(sender.rateLimitKey).allowed) {
+            this._send(sender, {type: 'join-key-rate-limit'});
+            return;
+        }
+        if (!this._pairJoinGlobalLimiter.take('global').allowed) {
+            this._send(sender, {type: 'join-key-rate-limit'});
             return;
         }
 
-        const roomSecret = this._roomSecrets[message.pairKey].roomSecret;
-        const creator = this._roomSecrets[message.pairKey].creator;
-        this._removePairKey(message.pairKey);
+        const entry = this._pairKeys.get(message.pairKey);
+        if (!entry || sender.id === entry.creator.id) {
+            this._send(sender, {type: 'pair-device-join-key-invalid'});
+            return;
+        }
+
+        const consumed = this._pairKeys.consume(message.pairKey);
+        if (!consumed) {
+            this._send(sender, {type: 'pair-device-join-key-invalid'});
+            return;
+        }
+
         this._send(sender, {
             type: 'pair-device-joined',
-            roomSecret: roomSecret,
-            peerId: creator.id
+            roomSecret: consumed.roomSecret,
+            peerId: consumed.creator.id
         });
-        this._send(creator, {
+        this._send(consumed.creator, {
             type: 'pair-device-joined',
-            roomSecret: roomSecret,
+            roomSecret: consumed.roomSecret,
             peerId: sender.id
         });
-        this._joinSecretRoom(sender, roomSecret);
-        this._removePairKey(sender.pairKey);
+        this._joinSecretRoom(sender, consumed.roomSecret);
+
+        const ownEntry = this._removePairKey(sender.pairKey);
+        if (ownEntry) this._leaveSecretRoom(sender, ownEntry.roomSecret);
     }
 
     _onPairDeviceCancel(sender) {
@@ -232,7 +408,8 @@ export default class PairDropWsServer {
 
         if (!pairKey) return;
 
-        this._removePairKey(pairKey);
+        const entry = this._removePairKey(pairKey);
+        if (entry) this._leaveSecretRoom(sender, entry.roomSecret);
         this._send(sender, {
             type: 'pair-device-canceled',
             pairKey: pairKey,
@@ -240,7 +417,10 @@ export default class PairDropWsServer {
     }
 
     _onCreatePublicRoom(sender) {
-        let publicRoomId = randomizer.getRandomString(5, true).toLowerCase();
+        let publicRoomId;
+        do {
+            publicRoomId = randomizer.getRandomString(5, true).toLowerCase();
+        } while (this._rooms.get('public-id', publicRoomId));
 
         this._send(sender, {
             type: 'public-room-created',
@@ -251,12 +431,17 @@ export default class PairDropWsServer {
     }
 
     _onJoinPublicRoom(sender, message) {
-        if (sender.rateLimitReached()) {
+        if (!isValidPublicRoomId(message.publicRoomId)) {
+            this._send(sender, { type: 'public-room-id-invalid', publicRoomId: message.publicRoomId });
+            return;
+        }
+
+        if (!this._publicJoinLimiter.take(sender.rateLimitKey).allowed) {
             this._send(sender, { type: 'join-key-rate-limit' });
             return;
         }
 
-        if (!this._rooms[message.publicRoomId] && !message.createIfInvalid) {
+        if (!this._rooms.get('public-id', message.publicRoomId) && message.createIfInvalid !== true) {
             this._send(sender, { type: 'public-room-id-invalid', publicRoomId: message.publicRoomId });
             return;
         }
@@ -272,11 +457,16 @@ export default class PairDropWsServer {
 
     _onRegenerateRoomSecret(sender, message) {
         const oldRoomSecret = message.roomSecret;
+        if (!isValidRoomSecret(oldRoomSecret)) return;
+        if (!this._rooms.isMember('secret', oldRoomSecret, sender)) return;
+
+        const room = this._rooms.get('secret', oldRoomSecret);
+        if (!room) return;
+
         const newRoomSecret = randomizer.getRandomString(256);
 
         // notify all other peers
-        for (const peerId in this._rooms[oldRoomSecret]) {
-            const peer = this._rooms[oldRoomSecret][peerId];
+        for (const peer of [...room.values()]) {
             this._send(peer, {
                 type: 'room-secret-regenerated',
                 oldRoomSecret: oldRoomSecret,
@@ -284,37 +474,29 @@ export default class PairDropWsServer {
             });
             peer.removeRoomSecret(oldRoomSecret);
         }
-        delete this._rooms[oldRoomSecret];
-    }
-
-    _createPairKey(creator, roomSecret) {
-        let pairKey;
-        do {
-            // get randomInt until keyRoom not occupied
-            pairKey = crypto.randomInt(1000000, 1999999).toString().substring(1); // include numbers with leading 0s
-        } while (pairKey in this._roomSecrets)
-
-        this._roomSecrets[pairKey] = {
-            roomSecret: roomSecret,
-            creator: creator
-        }
-
-        return pairKey;
+        this._rooms.deleteRoom('secret', oldRoomSecret);
     }
 
     _removePairKey(pairKey) {
-        if (pairKey in this._roomSecrets) {
-            this._roomSecrets[pairKey].creator.pairKey = null
-            delete this._roomSecrets[pairKey];
+        return this._pairKeys.remove(pairKey);
+    }
+
+    _expirePairKeys() {
+        for (const entry of this._pairKeys.prune()) {
+            // A pending pair key only creates a room for its creator.
+            if (this._rooms.isMember('secret', entry.roomSecret, entry.creator)) {
+                this._leaveSecretRoom(entry.creator, entry.roomSecret);
+            }
         }
     }
 
     _joinIpRoom(peer) {
+        if (!peer.ip) return;
         this._joinRoom(peer, 'ip', peer.ip);
     }
 
     _joinSecretRoom(peer, roomSecret) {
-        this._joinRoom(peer, 'secret', roomSecret);
+        if (!this._joinRoom(peer, 'secret', roomSecret)) return;
 
         // add secret to peer
         peer.addRoomSecret(roomSecret);
@@ -324,27 +506,26 @@ export default class PairDropWsServer {
         // prevent joining of 2 public rooms simultaneously
         this._leavePublicRoom(peer);
 
-        this._joinRoom(peer, 'public-id', publicRoomId);
+        if (!this._joinRoom(peer, 'public-id', publicRoomId)) return;
 
         peer.publicRoomId = publicRoomId;
     }
 
     _joinRoom(peer, roomType, roomId) {
         // roomType: 'ip', 'secret' or 'public-id'
-        if (this._rooms[roomId] && this._rooms[roomId][peer.id]) {
-            // ensures that otherPeers never receive `peer-left` after `peer-joined` on reconnect.
-            this._leaveRoom(peer, roomType, roomId);
-        }
+        if (!isValidRoomType(roomType) || typeof roomId !== 'string' || !roomId) return false;
 
-        // if room doesn't exist, create it
-        if (!this._rooms[roomId]) {
-            this._rooms[roomId] = {};
+        const existingPeer = this._rooms.getPeer(roomType, roomId, peer.id);
+        if (existingPeer) {
+            // ensures that otherPeers never receive `peer-left` after `peer-joined` on reconnect.
+            this._leaveRoom(existingPeer, roomType, roomId);
         }
 
         this._notifyPeers(peer, roomType, roomId);
 
         // add peer to room
-        this._rooms[roomId][peer.id] = peer;
+        this._rooms.add(roomType, roomId, peer);
+        return true;
     }
 
 
@@ -368,77 +549,65 @@ export default class PairDropWsServer {
     }
 
     _leaveRoom(peer, roomType, roomId, disconnect = false) {
-        if (!this._rooms[roomId] || !this._rooms[roomId][peer.id]) return;
+        const room = this._rooms.get(roomType, roomId);
+        if (!room || room.get(peer.id) !== peer) return;
 
         // remove peer from room
-        delete this._rooms[roomId][peer.id];
+        this._rooms.delete(roomType, roomId, peer.id);
 
         // delete room if empty and abort
-        if (!Object.keys(this._rooms[roomId]).length) {
-            delete this._rooms[roomId];
-            return;
-        }
+        if (!room.size) return;
 
         // notify all other peers that remain in room that peer left
-        for (const otherPeerId in this._rooms[roomId]) {
-            const otherPeer = this._rooms[roomId][otherPeerId];
-
-            let msg = {
+        for (const otherPeer of room.values()) {
+            this._send(otherPeer, {
                 type: 'peer-left',
                 peerId: peer.id,
                 roomType: roomType,
                 roomId: roomId,
                 disconnect: disconnect
-            };
-
-            this._send(otherPeer, msg);
+            });
         }
     }
 
     _notifyPeers(peer, roomType, roomId) {
-        if (!this._rooms[roomId]) return;
-
-        // notify all other peers that peer joined
-        for (const otherPeerId in this._rooms[roomId]) {
-            if (otherPeerId === peer.id) continue;
-            const otherPeer = this._rooms[roomId][otherPeerId];
-
-            let msg = {
-                type: 'peer-joined',
-                peer: peer.getInfo(),
-                roomType: roomType,
-                roomId: roomId
-            };
-
-            this._send(otherPeer, msg);
-        }
-
-        // notify peer about peers already in the room
+        const room = this._rooms.get(roomType, roomId);
+        const peerInfo = peer.getInfo();
         const otherPeers = [];
-        for (const otherPeerId in this._rooms[roomId]) {
-            if (otherPeerId === peer.id) continue;
-            otherPeers.push(this._rooms[roomId][otherPeerId].getInfo());
+
+        if (room) {
+            for (const otherPeer of room.values()) {
+                if (otherPeer.id === peer.id) continue;
+                otherPeers.push(otherPeer.getInfo());
+
+                this._send(otherPeer, {
+                    type: 'peer-joined',
+                    peer: peerInfo,
+                    roomType: roomType,
+                    roomId: roomId
+                });
+            }
         }
 
-        let msg = {
+        // notify peer about peers already in the room; a newly created room
+        // still gets an empty list so the client knows the join succeeded.
+        this._send(peer, {
             type: 'peers',
             peers: otherPeers,
             roomType: roomType,
             roomId: roomId
-        };
-
-        this._send(peer, msg);
+        });
     }
 
     _joinSecretRooms(peer, roomSecrets) {
         for (let i=0; i<roomSecrets.length; i++) {
-            this._joinSecretRoom(peer, roomSecrets[i])
+            this._joinSecretRoom(peer, roomSecrets[i]);
         }
     }
 
     _leaveAllSecretRooms(peer, disconnect = false) {
-        for (let i=0; i<peer.roomSecrets.length; i++) {
-            this._leaveSecretRoom(peer, peer.roomSecrets[i], disconnect);
+        for (const roomSecret of [...peer.roomSecrets]) {
+            this._leaveSecretRoom(peer, roomSecret, disconnect);
         }
     }
 
@@ -453,34 +622,35 @@ export default class PairDropWsServer {
         this._cancelKeepAlive(peer);
         let timeout = 1000;
 
-        if (!this._keepAliveTimers[peer.id]) {
-            this._keepAliveTimers[peer.id] = {
+        if (!this._keepAliveTimers.has(peer.id)) {
+            this._keepAliveTimers.set(peer.id, {
                 timer: 0,
                 lastBeat: Date.now()
-            };
+            });
         }
 
-        if (Date.now() - this._keepAliveTimers[peer.id].lastBeat > 5 * timeout) {
-            // Disconnect peer if unresponsive for 10s
+        const keepAliveTimer = this._keepAliveTimers.get(peer.id);
+
+        if (Date.now() - keepAliveTimer.lastBeat > 5 * timeout) {
+            // Disconnect peer if unresponsive for 5s
             this._disconnect(peer);
             return;
         }
 
         this._send(peer, { type: 'ping' });
 
-        this._keepAliveTimers[peer.id].timer = setTimeout(() => this._keepAlive(peer), timeout);
+        keepAliveTimer.timer = setTimeout(() => this._keepAlive(peer), timeout);
     }
 
     _cancelKeepAlive(peer) {
-        if (this._keepAliveTimers[peer.id]?.timer) {
-            clearTimeout(this._keepAliveTimers[peer.id].timer);
+        if (this._keepAliveTimers.get(peer.id)?.timer) {
+            clearTimeout(this._keepAliveTimers.get(peer.id).timer);
         }
     }
 
     _setKeepAliveTimerToNow(peer) {
-        if (this._keepAliveTimers[peer.id]?.lastBeat) {
-            this._keepAliveTimers[peer.id].lastBeat = Date.now();
+        if (this._keepAliveTimers.get(peer.id)?.lastBeat) {
+            this._keepAliveTimers.get(peer.id).lastBeat = Date.now();
         }
     }
 }
-

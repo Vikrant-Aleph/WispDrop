@@ -77,18 +77,18 @@
     },
     "header": {
         "theme-auto_title": "ใช้ธีมของระบบ",
-        "about_title": "เกี่ยวกับ PairDrop",
+        "about_title": "เกี่ยวกับ WispDrop",
         "theme-light_title": "ใช้ธีมสีสว่างเสมอ",
         "theme-dark_title": "ใช้ธีมสีมืดเสมอ",
         "notification_title": "อนุญาตการแจ้งเตือน",
-        "install_title": "ติดตั้ง PairDrop",
+        "install_title": "ติดตั้ง WispDrop",
         "edit-paired-devices_title": "แก้ไขอุปกรณ์ที่จับคู่",
         "cancel-share-mode": "ยกเลิก",
         "join-public-room_title": "เข้าร่วมห้องสาธารณะชั่วคราว",
         "edit-share-mode": "แก้ไข",
         "pair-device_title": "การจับคู่อุปกรณ์",
         "language-selector_title": "เลือกภาษา",
-        "about_aria-label": "ดูข้อมูลเกี่ยวกับ PairDrop",
+        "about_aria-label": "ดูข้อมูลเกี่ยวกับ WispDrop",
         "expand_title": "แสดงปุ่มเพิ่มเติม"
     },
     "notifications": {
@@ -130,7 +130,7 @@
         "file-transfer-completed": "ส่งไฟล์สำเร็จแล้ว",
         "ios-memory-limit": "อุปกรณ์ iOS สามารถรับไฟล์ได้สูงสุดเพียง 200 MB ต่อหนึ่งครั้ง",
         "message-transfer-completed": "ส่งข้อความเรียบร้อยแล้ว",
-        "unfinished-transfers-warning": "ยังมีการส่งไฟล์ที่ยังไม่เสร็จ แน่ใจใช่ไหมว่าคุณต้องการออกจาก PairDrop?",
+        "unfinished-transfers-warning": "ยังมีการส่งไฟล์ที่ยังไม่เสร็จ แน่ใจใช่ไหมว่าคุณต้องการออกจาก WispDrop?",
         "rate-limit-join-key": "คุณลองมากเกินไป โปรดรออีก 10 วินาทีแล้วลองใหม่อีกครั้ง",
         "selected-peer-left": "ผู้ใช้ที่คุณเลือกไว้อยู่ได้ออกไปแล้ว"
     },
@@ -139,12 +139,12 @@
         "claim": "วิธีส่งไฟล์ระหว่างหลายอุปกรณ์ที่ง่ายที่สุด",
         "github_title": "PairDrop บน GitHub",
         "buy-me-a-coffee_title": "ซื้อกาแฟให้ฉันหน่อย! (บริจาค)",
-        "tweet_title": "ทวีตเกี่ยวกับ PairDrop",
-        "mastodon_title": "เขียนเกี่ยวกับ PairDrop บน Mastodon",
+        "tweet_title": "ทวีตเกี่ยวกับ WispDrop",
+        "mastodon_title": "เขียนเกี่ยวกับ WispDrop บน Mastodon",
         "custom_title": "ติดตามพวกเรา",
         "privacypolicy_title": "เปิดนโยบายความเป็นส่วนตัวของเรา",
         "faq_title": "คำถามที่พบบ่อย (FAQ)",
-        "close-about_aria-label": "ปิดหน้าเกี่ยวกับ PairDrop"
+        "close-about_aria-label": "ปิดหน้าเกี่ยวกับ WispDrop"
     },
     "instructions": {
         "no-peers-subtitle": "จับคู่อุปกรณ์หรือเข้าร่วมห้องสาธารณะ เพื่อให้อุปกรณ์นอกเครือข่ายสามารถมองเห็นคุณได้",
@@ -155,12 +155,12 @@
         "activate-share-mode-and-other-file": "และอีก 1 ไฟล์",
         "activate-share-mode-shared-files-plural": "{{count}} ไฟล์ที่ส่ง",
         "activate-share-mode-and-other-files-plural": "และอีก {{count}} ไฟล์",
-        "no-peers-title": "เปิด PairDrop บนอุปกรณ์อื่นเพื่อส่งไฟล์",
+        "no-peers-title": "เปิด WispDrop บนอุปกรณ์อื่นเพื่อส่งไฟล์",
         "x-instructions_desktop": "คลิกเพื่อส่งไฟล์ หรือคลิกขวาเพื่อส่งข้อความ",
-        "activate-share-mode-base": "เปิด PairDrop บนอุปกรณ์อื่นเพื่อส่งไฟล์",
+        "activate-share-mode-base": "เปิด WispDrop บนอุปกรณ์อื่นเพื่อส่งไฟล์",
         "activate-share-mode-shared-text": "ข้อความที่ถูกส่ง",
         "activate-share-mode-shared-file": "ไฟล์ที่ถูกส่ง",
-        "webrtc-requirement": "คุณจำเป็นต้องเปิดใช้งาน WebRTC ในการใช้งาน PairDrop นี้",
+        "webrtc-requirement": "คุณจำเป็นต้องเปิดใช้งาน WebRTC ในการใช้งาน WispDrop นี้",
         "x-instructions_data-drop-bg": "ปล่อยเพื่อเลือกผู้รับ",
         "no-peers_data-drop-bg": "ปล่อยเพื่อเลือกผู้รับ"
     },

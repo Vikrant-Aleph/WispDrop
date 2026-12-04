@@ -1,13 +1,13 @@
 {
   "header": {
-    "about_title": "PairDrop সম্পর্কে",
+    "about_title": "WispDrop সম্পর্কে",
     "language-selector_title": "ভাষা",
-    "about_aria-label": "PairDrop সম্পর্কে",
+    "about_aria-label": "WispDrop সম্পর্কে",
     "theme-auto_title": "সিস্টেমের থিম অনুসরণ করুন",
     "theme-light_title": "লাইট থিম",
     "theme-dark_title": "ডার্ক থিম",
     "notification_title": "নোটিফিকেশন চালু করুন",
-    "install_title": "PairDrop ইনস্টল করুন",
+    "install_title": "WispDrop ইনস্টল করুন",
     "pair-device_title": "ডিভাইস জুড়ুন",
     "edit-paired-devices_title": "যুক্ত ডিভাইসগুলো দেখুন",
     "join-public-room_title": "পাবলিক রুমে যোগ দিন",
@@ -17,7 +17,7 @@
   },
   "instructions": {
     "no-peers_data-drop-bg": "প্রাপক বেছে নিতে এখানে ছেড়ে দিন",
-    "no-peers-title": "ফাইল পাঠাতে অন্য ডিভাইসেও PairDrop খুলুন",
+    "no-peers-title": "ফাইল পাঠাতে অন্য ডিভাইসেও WispDrop খুলুন",
     "no-peers-subtitle": "অন্য নেটওয়ার্কেও আপনাকে খুঁজে পেতে ডিভাইস জুড়ুন বা পাবলিক রুমে যোগ দিন",
     "x-instructions_desktop": "ফাইল পাঠাতে ক্লিক করুন, মেসেজ পাঠাতে রাইট-ক্লিক করুন",
     "x-instructions_mobile": "ফাইল পাঠাতে ট্যাপ করুন, মেসেজ পাঠাতে চেপে ধরে রাখুন",
@@ -25,13 +25,13 @@
     "x-instructions_data-drop-bg": "প্রাপক বেছে নিতে এখানে ছেড়ে দিন",
     "x-instructions-share-mode_desktop": "{{descriptor}} পাঠাতে ক্লিক করুন",
     "x-instructions-share-mode_mobile": "{{descriptor}} পাঠাতে ট্যাপ করুন",
-    "activate-share-mode-base": "পাঠানোর জন্য অন্য ডিভাইসেও PairDrop খুলুন",
+    "activate-share-mode-base": "পাঠানোর জন্য অন্য ডিভাইসেও WispDrop খুলুন",
     "activate-share-mode-and-other-file": "এবং আরও ১টি ফাইল",
     "activate-share-mode-and-other-files-plural": "এবং আরও {{count}}টি ফাইল",
     "activate-share-mode-shared-text": "লেখা",
     "activate-share-mode-shared-file": "ফাইল",
     "activate-share-mode-shared-files-plural": "{{count}}টি ফাইল",
-    "webrtc-requirement": "PairDrop ব্যবহার করতে WebRTC চালু থাকতে হবে!"
+    "webrtc-requirement": "WispDrop ব্যবহার করতে WebRTC চালু থাকতে হবে!"
   },
   "footer": {
     "known-as": "ডিভাইসের নাম:",
@@ -114,8 +114,8 @@
     "claim": "ডিভাইসের মধ্যে ফাইল পাঠানোর সহজ উপায়",
     "github_title": "GitHub-এ PairDrop",
     "buy-me-a-coffee_title": "এক কাপ চা খাওয়ান!",
-    "tweet_title": "PairDrop নিয়ে টুইট করুন",
-    "mastodon_title": "Mastodon-এ PairDrop নিয়ে লিখুন",
+    "tweet_title": "WispDrop নিয়ে টুইট করুন",
+    "mastodon_title": "Mastodon-এ WispDrop নিয়ে লিখুন",
     "bluesky_title": "BlueSky-তে ফলো করুন",
     "custom_title": "ফলো করুন",
     "privacypolicy_title": "গোপনীয়তা নীতি",
@@ -160,7 +160,7 @@
     "file-transfer-completed": "ফাইল পাঠানো সম্পন্ন",
     "ios-memory-limit": "iOS-এ একবারে সর্বোচ্চ ২০০ MB ফাইল পাঠানো যায়",
     "message-transfer-completed": "মেসেজ পাঠানো সম্পন্ন",
-    "unfinished-transfers-warning": "কিছু ফাইল পাঠানো এখনও শেষ হয়নি। PairDrop বন্ধ করবেন?",
+    "unfinished-transfers-warning": "কিছু ফাইল পাঠানো এখনও শেষ হয়নি। WispDrop বন্ধ করবেন?",
     "rate-limit-join-key": "অনেকবার চেষ্টা করেছেন। ১০ সেকেন্ড অপেক্ষা করে আবার চেষ্টা করুন।",
     "selected-peer-left": "অন্য ডিভাইসটি চলে গেছে"
   },

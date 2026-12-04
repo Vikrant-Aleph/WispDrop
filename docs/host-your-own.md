@@ -201,6 +201,7 @@ npm start -- --localhost-only
 >
 > You must use a server proxy to set the `X-Forwarded-For` header 
 > to prevent all clients from discovering each other (See [#HTTP-Server](#http-server)).
+> This fork also requires `TRUST_PROXY=1` (or the number of trusted proxies) before that header is read.
 >
 > Use this when deploying PairDrop with node to prevent 
 > bypassing the reverse proxy by reaching the Node.js server directly.
@@ -219,7 +220,8 @@ npm start -- --auto-restart
 npm run start:prod
 ```
 
-> shortcut for `RATE_LIMIT=5 npm start -- --auto-restart`
+> shortcut for rate limiting and auto-restart; set `TRUST_PROXY` separately
+> when a reverse proxy is in front.
 
 #### Production (autostart, rate-limit, localhost-only)
 
@@ -309,13 +311,47 @@ RATE_LIMIT=1
 >
 > To find the correct number to use for this setting:
 >
-> 1. Start PairDrop with `DEBUG_MODE=True` and `RATE_LIMIT=1`
+> In this fork `RATE_LIMIT` only enables the middleware. Declare the exact
+> number of trusted reverse proxies with `TRUST_PROXY` (1–10; `0` disables):
+>
+> 1. Start PairDrop with `DEBUG_MODE=True` and `TRUST_PROXY=1`.
 > 2. Make a `get` request to `/ip` of the PairDrop instance (e.g. `https://pairdrop-example.net/ip`)
 > 3. Check if the IP address returned in the response matches your public IP address (find out by visiting e.g. https://whatsmyip.com/)
-> 4. You have found the correct number if the IP addresses match. If not, then increase `RATE_LIMIT` by one and redo 1. - 4.
+> 4. If it matches, keep the value. If your chain has more trusted proxies, raise
+>    `TRUST_PROXY` only up to the real hop count. Numeric `RATE_LIMIT` values no
+>    longer set proxy hops; forwarded headers are ignored while `TRUST_PROXY` is unset.
 >
-> e.g. on Render you must use RATE_LIMIT=5
+> Do not set `TRUST_PROXY` higher than the actual number of trusted proxies. With
+> an append-style proxy, overestimating it can make a client-supplied left value
+> the source. Prefer an overwrite-style proxy with `TRUST_PROXY=1`.
 
+
+<br>
+
+### Trusted proxy hops
+
+```bash
+TRUST_PROXY=1
+```
+
+> Default: `0` (no forwarded headers are trusted)
+>
+> Number of trusted reverse proxies in front of PairDrop (0–10). The client IP
+> used for discovery and rate limiting is taken from the rightmost
+> `X-Forwarded-For` value written by the last trusted proxy. Configure the proxy
+> to overwrite the header (for example `proxy_set_header X-Forwarded-For $remote_addr;`).
+> For the single nginx hop in [#HTTP-Server](#http-server), set `TRUST_PROXY=1`.
+>
+> `TRUST_PROXY` must equal the actual number of trusted proxies. Overestimating it
+> with an append-style proxy lets a client-supplied left value become the source.
+> Prefer overwrite-style proxies and `TRUST_PROXY=1`.
+>
+> IPv6 rate-limit keys are aggregated to /64 so rotating the host part cannot
+> bypass a per-source budget; discovery rooms still use the full address. `/ip`
+> returns the full resolved address for manual verification; the rate-limit key
+> is normalized separately and is not expected to be the same string for IPv6.
+> `CF-Connecting-IP` is not used; let nginx normalize the address if Cloudflare is
+> in front.
 
 <br>
 
@@ -472,6 +508,12 @@ PRIVACYPOLICY_BUTTON_TITLE="Open our privacy policy"
 
 When running PairDrop, the `X-Forwarded-For` header has to be set by a proxy. \
 Otherwise, all clients will be mutually visible.
+
+This fork only reads forwarded headers when `TRUST_PROXY` is set to the number
+of trusted proxies. With the single nginx hop below use `TRUST_PROXY=1`, and
+make nginx overwrite (not append) the header. Without it, every client appears
+as the proxy address. Do not overestimate the number of trusted proxies with an
+append-style proxy: a client-supplied left value could become the source.
 
 To check if your setup is configured correctly [use the environment variable `DEBUG_MODE="true"`](#debug-mode).
 

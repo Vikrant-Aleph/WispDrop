@@ -57,14 +57,28 @@ conf.signalingServer = process.env.SIGNALING_SERVER && process.env.SIGNALING_SER
 
 conf.ipv6Localize = parseInt(process.env.IPV6_LOCALIZE) || false;
 
+// Number of trusted reverse proxies in front of this process. 0 (default)
+// ignores client-supplied forwarded headers.
+conf.trustProxy = 0;
+if (process.env.TRUST_PROXY && process.env.TRUST_PROXY !== "false") {
+    const trustProxy = process.env.TRUST_PROXY === "true" ? 1 : Number(process.env.TRUST_PROXY);
+    if (!Number.isInteger(trustProxy) || trustProxy < 0 || trustProxy > 10) {
+        console.error("TRUST_PROXY must be an integer between 0 and 10 (number of trusted reverse proxies).");
+        process.exit(1);
+    }
+    conf.trustProxy = trustProxy;
+}
+
+// RATE_LIMIT is only an on/off switch. Numeric values stay accepted for
+// backwards compatibility but no longer declare proxy hops.
 let rateLimit = false;
 if (process.argv.includes('--rate-limit') || process.env.RATE_LIMIT === "true") {
-    rateLimit = 5;
+    rateLimit = true;
 }
 else {
     let envRateLimit = parseInt(process.env.RATE_LIMIT);
     if (!isNaN(envRateLimit)) {
-        rateLimit = envRateLimit;
+        rateLimit = envRateLimit > 0;
     }
 }
 conf.rateLimit = rateLimit;
@@ -118,6 +132,13 @@ if (conf.ipv6Localize) {
     console.log("IPv6 client IPs will be localized to",
         conf.ipv6Localize,
         conf.ipv6Localize === 1 ? "segment" : "segments");
+}
+
+if (conf.trustProxy) {
+    console.log("Trusting", conf.trustProxy,
+        conf.trustProxy === 1 ? "reverse proxy hop" : "reverse proxy hops",
+        "from X-Forwarded-For");
+    console.log("TRUST_PROXY must equal the actual number of trusted proxies; prefer an overwrite-style X-Forwarded-For.");
 }
 
 if (conf.signalingServer) {

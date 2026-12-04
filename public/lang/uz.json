@@ -1,13 +1,13 @@
 {
     "header": {
-        "about_title": "PairDrop haqida",
+        "about_title": "WispDrop haqida",
         "language-selector_title": "Tilni özgartiriş",
-        "about_aria-label": "PairDrop haqida oçiş",
+        "about_aria-label": "WispDrop haqida oçiş",
         "theme-auto_title": "Temani tizimga avtomatik moslaş",
         "theme-light_title": "Har doim yoruğ temadan foydalaniş",
         "theme-dark_title": "Har doim qoronğu temadan foydalaniş",
         "notification_title": "Bildirişnomalarni yoqiş",
-        "install_title": "PairDropʼni örnatiş",
+        "install_title": "WispDropʼni örnatiş",
         "pair-device_title": "Qurilmalaringizni doimiy ravişda boğlang",
         "edit-paired-devices_title": "Boğlangan qurilmalarni tahrirlaş",
         "join-public-room_title": "Ommaviy xonaga vaqtinça qöşiliş",
@@ -17,7 +17,7 @@
     },
     "instructions": {
         "no-peers_data-drop-bg": "Oluvçini tanlaş uçun qöyib yuboring",
-        "no-peers-title": "Fayllarni yuboriş uçun boşqa qurilmada PairDropʼni oçing",
+        "no-peers-title": "Fayllarni yuboriş uçun boşqa qurilmada WispDropʼni oçing",
         "no-peers-subtitle": "Qurilmalarni boğlang yoki boşqa tarmoqlarda topiladigan böliş uçun ommaviy xonaga kiring",
         "x-instructions_desktop": "Fayl yuboriş uçun bosing yoki xabar yuboriş uçun öng tugma bilan bosing",
         "x-instructions_mobile": "Fayl yuboriş uçun bosing yoki xabar yuboriş uçun uzoq bosib turing",
@@ -25,13 +25,13 @@
         "x-instructions_data-drop-bg": "Oluvçini tanlaş uçun qöyib yuboring",
         "x-instructions-share-mode_desktop": "{{descriptor}}ʼni yuboriş uçun bosing",
         "x-instructions-share-mode_mobile": "{{descriptor}}ʼni yuboriş uçun bosing",
-        "activate-share-mode-base": "Yuboriş uçun boşqa qurilmada PairDropʼni oçing",
+        "activate-share-mode-base": "Yuboriş uçun boşqa qurilmada WispDropʼni oçing",
         "activate-share-mode-and-other-file": "va yana 1 ta boşqa fayl",
         "activate-share-mode-and-other-files-plural": "va yana {{count}} ta boşqa fayl",
         "activate-share-mode-shared-text": "ulaşilgan matn",
         "activate-share-mode-shared-file": "ulaşilgan fayl",
         "activate-share-mode-shared-files-plural": "{{count}} ta ulaşilgan fayl",
-        "webrtc-requirement": "Uşbu PairDrop nusxasidan foydalaniş uçun WebRTC yoqilgan bölişi kerak!"
+        "webrtc-requirement": "Uşbu WispDrop nusxasidan foydalaniş uçun WebRTC yoqilgan bölişi kerak!"
     },
     "footer": {
         "known-as": "Siz quyidagi nom bilan tanilasiz:",
@@ -110,12 +110,12 @@
         "close-toast_title": "Bildirişnomani yopiş"
     },
     "about": {
-        "close-about_aria-label": "PairDrop haqida oynasini yopiş",
+        "close-about_aria-label": "WispDrop haqida oynasini yopiş",
         "claim": "Qurilmalar örtasida fayllarni uzatişning eng oson yöli",
         "github_title": "GitHubʼda PairDrop",
         "buy-me-a-coffee_title": "Menga qahva olib bering!",
-        "tweet_title": "PairDrop haqida tvit qiling",
-        "mastodon_title": "Mastodonʼda PairDrop haqida yozing",
+        "tweet_title": "WispDrop haqida tvit qiling",
+        "mastodon_title": "Mastodonʼda WispDrop haqida yozing",
         "bluesky_title": "BlueSkyʼda bizni kuzatib boring",
         "custom_title": "Bizni kuzatib boring",
         "privacypolicy_title": "Maxfiylik siyosatimizni oçiş",
@@ -160,7 +160,7 @@
         "file-transfer-completed": "Fayl uzatiş yakunlandi",
         "ios-memory-limit": "iOS qurilmalariga bir martada faqat 200 MB gacha bölgan fayllarni yuboriş mumkin",
         "message-transfer-completed": "Xabarni uzatiş yakunlandi",
-        "unfinished-transfers-warning": "Tugallanmagan uzatişlar mavjud. Rostan ham PairDropʼni yopmoqçimisiz?",
+        "unfinished-transfers-warning": "Tugallanmagan uzatişlar mavjud. Rostan ham WispDropʼni yopmoqçimisiz?",
         "rate-limit-join-key": "Tezlik limitidan oşib ketdi. 10 soniya kuting va qayta urinib köring.",
         "selected-peer-left": "Tanlangan oluvçi çiqib ketdi"
     },

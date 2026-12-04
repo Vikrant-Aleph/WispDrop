@@ -1,13 +1,13 @@
 {
     "header": {
-        "about_title": "Om PairDrop",
+        "about_title": "Om WispDrop",
         "language-selector_title": "Välj språk",
-        "about_aria-label": "Öppna om PairDrop",
+        "about_aria-label": "Öppna om WispDrop",
         "theme-auto_title": "Anpassa tema till systemet automatiskt",
         "theme-light_title": "Använd alltid ljust tema",
         "theme-dark_title": "Använd alltid mörkt tema",
         "notification_title": "Slå på notifikationer",
-        "install_title": "Installera PairDrop",
+        "install_title": "Installera WispDrop",
         "pair-device_title": "Para ihop dina enheter permanent",
         "edit-paired-devices_title": "Redigera parade enheter",
         "join-public-room_title": "Gå med i publikt rum temporärt",
@@ -17,7 +17,7 @@
     },
     "instructions": {
         "no-peers_data-drop-bg": "Släpp för att välja mottagare",
-        "no-peers-title": "Öppna PairDrop på en annan enhet för att skicka filer",
+        "no-peers-title": "Öppna WispDrop på en annan enhet för att skicka filer",
         "no-peers-subtitle": "Para enheter eller gå med i ett publikt rum för att vara tillgänglig på andra nätverk",
         "x-instructions_desktop": "Klicka för att skicka filer eller högerklicka för att skicka ett meddelande",
         "x-instructions_mobile": "Tryck för att skicka filer eller tryck länge för att skicka ett meddelande",
@@ -25,13 +25,13 @@
         "x-instructions_data-drop-bg": "Släpp för att välja mottagare",
         "x-instructions-share-mode_desktop": "Klicka för att skicka {{descriptor}}",
         "x-instructions-share-mode_mobile": "Tryck för att skicka {{descriptor}}",
-        "activate-share-mode-base": "Öppna PairDrop på en annan enhet för att skicka",
+        "activate-share-mode-base": "Öppna WispDrop på en annan enhet för att skicka",
         "activate-share-mode-and-other-file": "och 1 annan fil",
         "activate-share-mode-and-other-files-plural": "och {{count}} andra filer",
         "activate-share-mode-shared-text": "delad text",
         "activate-share-mode-shared-file": "delad fil",
         "activate-share-mode-shared-files-plural": "{{count}} delade filer",
-        "webrtc-requirement": "För att använda denna PairDrop instans måste WebRTC vara aktiverat!"
+        "webrtc-requirement": "För att använda denna WispDrop instans måste WebRTC vara aktiverat!"
     },
     "footer": {
         "known-as": "Du är känd som:",
@@ -110,12 +110,12 @@
         "close-toast_title": "Stäng notifikation"
     },
     "about": {
-        "close-about_aria-label": "Stäng om PairDrop",
+        "close-about_aria-label": "Stäng om WispDrop",
         "claim": "The enklaste sättet att skicka filer mellan enheter",
         "github_title": "PairDrop på GitHub",
         "buy-me-a-coffee_title": "Köp en kaffe till mig!",
-        "tweet_title": "Tweeta om PairDrop",
-        "mastodon_title": "Skriv om PairDrop på Mastodon",
+        "tweet_title": "Tweeta om WispDrop",
+        "mastodon_title": "Skriv om WispDrop på Mastodon",
         "bluesky_title": "Följ oss på BlueSky",
         "custom_title": "Följ oss",
         "privacypolicy_title": "Öppna vår integritetspolicy",
@@ -160,7 +160,7 @@
         "file-transfer-completed": "Filöverföring färdig",
         "ios-memory-limit": "Det är endast möjligt att skicka filer till iOS med 200 MB åt gången",
         "message-transfer-completed": "Meddelandeöverföring färdig",
-        "unfinished-transfers-warning": "Det finns ofärdiga överföringar. Är du säker på att du vill stänga PairDrop?",
+        "unfinished-transfers-warning": "Det finns ofärdiga överföringar. Är du säker på att du vill stänga WispDrop?",
         "rate-limit-join-key": "Begränsning nådd. Vänta 10 sekunder och försök igen.",
         "selected-peer-left": "Den valda kopplade enheten lämnade"
     },

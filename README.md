@@ -128,6 +128,20 @@ If you find it useful and want to support free and open-source software, please 
 I footed the bill for the domain and the server, and you can help create and maintain great software by supporting me. \
 Thank you very much for your contribution!
 
+## License and provenance
+This project is a fork of [PairDrop](https://github.com/schlagmichdoch/PairDrop) and is distributed under the
+**GNU General Public License v3.0** (SPDX: `GPL-3.0-only`). The verbatim upstream license text is kept unchanged in
+[LICENSE](LICENSE); upstream author attribution, copyright notices and links are preserved throughout the source.
+
+- This repository: <https://github.com/Vikrant-Aleph/PairDrop>
+- Upstream: <https://github.com/schlagmichdoch/PairDrop>
+- Third-party components, their bundled license texts and the source-availability information are listed in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Bundled licenses live in [licenses/](licenses/).
+- Container images and CLI archives must be built from a published commit/tag of this repository. Published images
+carry `org.opencontainers.image.source`, `org.opencontainers.image.revision` and `org.opencontainers.image.licenses`
+labels; the CLI archive ships the license, notices and a `SOURCE` file recording its repository, tag and commit.
+Obtain the corresponding source by checking out that same commit/tag.
+
 ## Contributing
 Feel free to [open an issue](https://github.com/schlagmichdoch/pairdrop/issues/new/choose) or a
 [pull request](https://github.com/schlagmichdoch/pairdrop/pulls), following the

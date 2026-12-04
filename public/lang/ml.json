@@ -1,13 +1,13 @@
 {
     "header": {
-        "about_title": "പെയർഡ്രോപ്പിനെക്കുറിച്ച്",
+        "about_title": "WispDrop-നെക്കുറിച്ച്",
         "language-selector_title": "ഭാഷ സജ്ജമാക്കുക",
-        "about_aria-label": "പെയർഡ്രോപ്പിനെക്കുറിച്ച് തുറക്കുക",
+        "about_aria-label": "WispDrop-നെക്കുറിച്ച് തുറക്കുക",
         "theme-auto_title": "തീം സിസ്റ്റത്തിനനുസരിച്ച് സ്വയം ക്രമീകരിക്കുക",
         "theme-light_title": "എപ്പോഴും ലൈറ്റ് തീം ഉപയോഗിക്കുക",
         "theme-dark_title": "എപ്പോഴും ഡാർക്ക് തീം ഉപയോഗിക്കുക",
         "notification_title": "അറിയിപ്പുകൾ പ്രവർത്തനക്ഷമമാക്കുക",
-        "install_title": "പെയർഡ്രോപ്പ് ഇൻസ്റ്റാൾ ചെയ്യുക",
+        "install_title": "WispDrop ഇൻസ്റ്റാൾ ചെയ്യുക",
         "pair-device_title": "നിങ്ങളുടെ ഉപകരണങ്ങൾ സ്ഥിരമായി ജോഡിയാക്കുക",
         "edit-paired-devices_title": "ജോഡിയാക്കിയ ഉപകരണങ്ങൾ എഡിറ്റ് ചെയ്യുക",
         "join-public-room_title": "പൊതുവായ മുറിയിൽ താൽക്കാലികമായി ചേരുക",
@@ -17,7 +17,7 @@
     },
     "instructions": {
         "no-peers_data-drop-bg": "സ്വീകരിക്കുന്നയാളെ തിരഞ്ഞെടുക്കാൻ വിടുക",
-        "no-peers-title": "ഫയലുകൾ അയയ്ക്കുന്നതിന് മറ്റ് ഉപകരണങ്ങളിൽ പെയർഡ്രോപ്പ് തുറക്കുക",
+        "no-peers-title": "ഫയലുകൾ അയയ്ക്കുന്നതിന് മറ്റ് ഉപകരണങ്ങളിൽ WispDrop തുറക്കുക",
         "no-peers-subtitle": "മറ്റെന്തെങ്കിലും നെറ്റ്‌വർക്കുകളിൽ കണ്ടെത്താൻ ഉപകരണങ്ങൾ ജോഡിയാക്കുക അല്ലെങ്കിൽ ഒരു പൊതു മുറിയിൽ പ്രവേശിക്കുക",
         "x-instructions_desktop": "ഫയലുകൾ അയയ്ക്കാൻ ക്ലിക്ക് ചെയ്യുക അല്ലെങ്കിൽ സന്ദേശം അയയ്ക്കാൻ വലത് ക്ലിക്ക് ചെയ്യുക",
         "x-instructions_mobile": "ഫയലുകൾ അയയ്ക്കാൻ ടാപ്പ് ചെയ്യുക അല്ലെങ്കിൽ സന്ദേശം അയയ്ക്കാൻ ലോംഗ് ടാപ്പ് ചെയ്യുക",
@@ -25,13 +25,13 @@
         "x-instructions_data-drop-bg": "സ്വീകരിക്കുന്നയാളെ തിരഞ്ഞെടുക്കാൻ വിടുക",
         "x-instructions-share-mode_desktop": "{{descriptor}} അയയ്ക്കാൻ ക്ലിക്ക് ചെയ്യുക",
         "x-instructions-share-mode_mobile": "{{descriptor}} അയയ്ക്കാൻ ടാപ്പ് ചെയ്യുക",
-        "activate-share-mode-base": "അയയ്ക്കുന്നതിന് മറ്റ് ഉപകരണങ്ങളിൽ പെയർഡ്രോപ്പ് തുറക്കുക",
+        "activate-share-mode-base": "അയയ്ക്കുന്നതിന് മറ്റ് ഉപകരണങ്ങളിൽ WispDrop തുറക്കുക",
         "activate-share-mode-and-other-file": "കൂടാതെ 1 മറ്റ് ഫയൽ",
         "activate-share-mode-and-other-files-plural": "കൂടാതെ {{count}} മറ്റ് ഫയലുകൾ",
         "activate-share-mode-shared-text": "പങ്കിട്ട സന്ദേശം",
         "activate-share-mode-shared-file": "പങ്കിട്ട ഫയൽ",
         "activate-share-mode-shared-files-plural": "{{count}} പങ്കിട്ട ഫയലുകൾ",
-        "webrtc-requirement": "ഈ പെയർഡ്രോപ്പ് ഉപയോഗിക്കാൻ, WebRTC പ്രവർത്തനക്ഷമമാക്കണം!"
+        "webrtc-requirement": "ഈ WispDrop ഉപയോഗിക്കാൻ, WebRTC പ്രവർത്തനക്ഷമമാക്കണം!"
     },
     "footer": {
         "known-as": "നിങ്ങൾ അറിയപ്പെടുന്നത്:",
@@ -110,12 +110,12 @@
         "close-toast_title": "അറിയിപ്പ് അടയ്ക്കുക"
     },
     "about": {
-        "close-about_aria-label": "പെയർഡ്രോപ്പിനെക്കുറിച്ചുള്ള വിവരങ്ങൾ അടയ്ക്കുക",
+        "close-about_aria-label": "WispDrop-നെക്കുറിച്ചുള്ള വിവരങ്ങൾ അടയ്ക്കുക",
         "claim": "ഉപകരണങ്ങൾക്കിടയിൽ ഫയലുകൾ കൈമാറാനുള്ള എളുപ്പവഴി",
-        "github_title": "GitHub-ലെ പെയർഡ്രോപ്പ്",
+        "github_title": "GitHub-ലെ PairDrop",
         "buy-me-a-coffee_title": "എനിക്കൊരു കാപ്പി വാങ്ങിത്തരൂ!",
-        "tweet_title": "പെയർഡ്രോപ്പ്-നെക്കുറിച്ച് ട്വീറ്റ് ചെയ്യുക",
-        "mastodon_title": "Mastodon-ൽ പെയർഡ്രോപ്പ്-നെക്കുറിച്ച് എഴുതുക",
+        "tweet_title": "WispDrop-നെക്കുറിച്ച് ട്വീറ്റ് ചെയ്യുക",
+        "mastodon_title": "Mastodon-ൽ WispDrop-നെക്കുറിച്ച് എഴുതുക",
         "bluesky_title": "BlueSky-ൽ ഞങ്ങളെ പിന്തുടരുക",
         "custom_title": "ഞങ്ങളെ പിന്തുടരുക",
         "privacypolicy_title": "ഞങ്ങളുടെ സ്വകാര്യതാ നയം തുറക്കുക",
@@ -160,7 +160,7 @@
         "file-transfer-completed": "ഫയൽ കൈമാറ്റം പൂർത്തിയായി",
         "ios-memory-limit": "iOS-ലേക്ക് ഒരേസമയം 200 MB വരെ മാത്രമേ ഫയലുകൾ അയയ്ക്കാൻ സാധിക്കൂ",
         "message-transfer-completed": "സന്ദേശ കൈമാറ്റം പൂർത്തിയായി",
-        "unfinished-transfers-warning": "പൂർത്തിയാകാത്ത കൈമാറ്റങ്ങളുണ്ട്. പെയർഡ്രോപ്പ് അടയ്ക്കാൻ നിങ്ങൾ ഉറപ്പാണോ?",
+        "unfinished-transfers-warning": "പൂർത്തിയാകാത്ത കൈമാറ്റങ്ങളുണ്ട്. WispDrop അടയ്ക്കാൻ നിങ്ങൾ ഉറപ്പാണോ?",
         "rate-limit-join-key": "നിരക്ക് പരിധിയിൽ എത്തി. 10 സെക്കൻഡ് കാത്ത് വീണ്ടും ശ്രമിക്കുക.",
         "selected-peer-left": "തിരഞ്ഞെടുത്ത ഉപകരണം വിട്ടുപോയി"
     },

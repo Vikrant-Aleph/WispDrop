@@ -1,13 +1,13 @@
 {
     "header": {
-        "about_title": "Giới thiệu PairDrop",
+        "about_title": "Giới thiệu WispDrop",
         "language-selector_title": "Chọn ngôn ngữ",
-        "about_aria-label": "Mở \"Giới thiệu PairDrop\"",
+        "about_aria-label": "Mở \"Giới thiệu WispDrop\"",
         "theme-auto_title": "Tự động chọn chế độ màu theo hệ thống",
         "theme-light_title": "Luôn dùng chế độ màu sáng",
         "theme-dark_title": "Luôn dùng chế độ màu tối",
         "notification_title": "Bật thông báo",
-        "install_title": "Cài đặt PairDrop",
+        "install_title": "Cài đặt WispDrop",
         "pair-device_title": "Ghép nối thiết bị lâu dài",
         "edit-paired-devices_title": "Chỉnh sửa các thiết bị đã ghép nối",
         "join-public-room_title": "Tham gia phòng công cộng tạm thời",
@@ -17,7 +17,7 @@
     },
     "instructions": {
         "no-peers_data-drop-bg": "Thả để chọn người nhận",
-        "no-peers-title": "Mở PairDrop trên các thiết bị khác để gửi file",
+        "no-peers-title": "Mở WispDrop trên các thiết bị khác để gửi file",
         "no-peers-subtitle": "Ghép nối với các thiết bị khác hoặc tham gia phòng công cộng để có thể được tìm thấy trên các mạng khác",
         "x-instructions_desktop": "Nhấn chuột để gửi file hoặc nhấn chuột phải để gửi tin nhắn",
         "x-instructions_mobile": "Chạm để gửi file hoặc giữ để gửi tin nhắn",
@@ -25,13 +25,13 @@
         "x-instructions_data-drop-bg": "Thả để chọn người nhận",
         "x-instructions-share-mode_desktop": "Nhấn chuột để gửi {{descriptor}}",
         "x-instructions-share-mode_mobile": "Chạm để gửi {{descriptor}}",
-        "activate-share-mode-base": "Mở PairDrop trên các thiết bị khác để gửi",
+        "activate-share-mode-base": "Mở WispDrop trên các thiết bị khác để gửi",
         "activate-share-mode-and-other-file": "và 1 file khác",
         "activate-share-mode-and-other-files-plural": "và {{count}} file khác",
         "activate-share-mode-shared-text": "văn bản được chia sẻ",
         "activate-share-mode-shared-file": "file được chia sẻ",
         "activate-share-mode-shared-files-plural": "{{count}} file được chia sẻ",
-        "webrtc-requirement": "Để sử dụng PairDrop, cần bật công nghệ WebRTC!"
+        "webrtc-requirement": "Để sử dụng WispDrop, cần bật công nghệ WebRTC!"
     },
     "footer": {
         "known-as": "Bạn được biết đến là:",
@@ -110,12 +110,12 @@
         "close-toast_title": "Đóng thông báo"
     },
     "about": {
-        "close-about_aria-label": "Đóng \"Giới thiệu PairDrop\"",
+        "close-about_aria-label": "Đóng \"Giới thiệu WispDrop\"",
         "claim": "Cách dễ nhất để chuyển file giữa các thiết bị",
         "github_title": "PairDrop trên GitHub",
         "buy-me-a-coffee_title": "Donate cho tôi!",
-        "tweet_title": "Tweet về PairDrop",
-        "mastodon_title": "Viết về PairDrop trên Mastodon",
+        "tweet_title": "Tweet về WispDrop",
+        "mastodon_title": "Viết về WispDrop trên Mastodon",
         "bluesky_title": "Theo dõi chúng tôi trên BlueSky",
         "custom_title": "Theo dõi chúng tôi",
         "privacypolicy_title": "Xem chính sách riêng tư của chúng tôi",
@@ -156,7 +156,7 @@
         "connecting": "Đang kết nối…",
         "files-incorrect": "Các tập tin không chính xác",
         "file-transfer-completed": "Đã hoàn tất gửi file",
-        "unfinished-transfers-warning": "Chuyển file chưa hoàn tất. Bạn có chắc muốn đóng PairDrop không?",
+        "unfinished-transfers-warning": "Chuyển file chưa hoàn tất. Bạn có chắc muốn đóng WispDrop không?",
         "rate-limit-join-key": "Đã đạt đến giới hạn tốc độ. Vui lòng đợi 10 giây và thử lại.",
         "request-title": "{{name}} muốn gửi {{count}} {{descriptor}}",
         "copied-text-error": "Không ghi vào bảng tạm được. Sao chép thủ công!",

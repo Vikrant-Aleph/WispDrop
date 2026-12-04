@@ -1,0 +1,30 @@
+# Owner-authorized separate security gate (T-0002 / R-009).
+# Installs locked dependencies without lifecycle scripts; no publish credentials.
+name: Security integration checks
+
+on:
+  pull_request:
+    branches: [dev-custom, master]
+  push:
+    branches: [dev-custom, master]
+
+permissions:
+  contents: read
+
+jobs:
+  security-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NPM_CONFIG_UPDATE_NOTIFIER: 'false'
+    steps:
+      - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4.1.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.18.0'
+      - name: Install locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run HTTP/WS security integration tests
+        run: npm run test:security

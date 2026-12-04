@@ -31,8 +31,8 @@
     },
     "about": {
         "github_title": "PairDrop deg GitHub",
-        "close-about_aria-label": "Mdel Ɣef PairDrop",
-        "tweet_title": "Twiti ɣef PairDrop",
+        "close-about_aria-label": "Mdel Ɣef WispDrop",
+        "tweet_title": "Twiti ɣef WispDrop",
         "faq_title": "Isteqsiyen i d-yettuɣalen s waṭas",
         "custom_title": "Ḍfer-aɣ-d"
     },
@@ -44,10 +44,10 @@
         "offline": "Aqli-k·m ur teqqineḍ ara"
     },
     "header": {
-        "about_aria-label": "Ldi Ɣef PairDrop",
-        "about_title": "Ɣef PairDrop",
+        "about_aria-label": "Ldi Ɣef WispDrop",
+        "about_title": "Ɣef WispDrop",
         "language-selector_title": "Fren tutlayt",
-        "install_title": "Sbedd PairDrop",
+        "install_title": "Sbedd WispDrop",
         "edit-share-mode": "Ẓreg",
         "notification_title": "Rmed ulɣuten",
         "cancel-share-mode": "Semmet"

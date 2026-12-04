@@ -3,10 +3,10 @@
         "language-selector_title": "Escolher Idioma",
         "theme-dark_title": "Usar sempre o tema escuro",
         "notification_title": "Ativar notificações",
-        "install_title": "Instalar o PairDrop",
+        "install_title": "Instalar o WispDrop",
         "edit-share-mode": "Editar",
-        "about_title": "Sobre o PairDrop",
-        "about_aria-label": "Abrir Sobre o PairDrop",
+        "about_title": "Sobre o WispDrop",
+        "about_aria-label": "Abrir Sobre o WispDrop",
         "theme-auto_title": "Adaptar o tema às definições do sistema automaticamente",
         "theme-light_title": "Usar sempre o tema claro",
         "pair-device_title": "Emparelhar os seus dispositivos permanentemente",
@@ -17,7 +17,7 @@
     },
     "instructions": {
         "no-peers_data-drop-bg": "Soltar para selecionar destinatário",
-        "no-peers-title": "Abrir o PairDrop noutros dispositivos para enviar ficheiros",
+        "no-peers-title": "Abrir o WispDrop noutros dispositivos para enviar ficheiros",
         "no-peers-subtitle": "Emparelhe dispositivos ou aceda a uma sala pública para ser visível noutras redes",
         "x-instructions_desktop": "Clique para enviar ficheiros ou clique o com o botão direito para enviar uma mensagem",
         "x-instructions_mobile": "Pressione para enviar ficheiros ou mantenha pressionado para enviar uma mensagem",
@@ -25,13 +25,13 @@
         "x-instructions_data-drop-bg": "Solte para selecionar o destinatário",
         "x-instructions-share-mode_desktop": "Clique para enviar {{descriptor}}",
         "x-instructions-share-mode_mobile": "Pressionar para enviar {{descriptor}}",
-        "activate-share-mode-base": "Abrir o PairDrop noutros dispositivos para enviar",
+        "activate-share-mode-base": "Abrir o WispDrop noutros dispositivos para enviar",
         "activate-share-mode-and-other-file": "e 1 outro ficheiro",
         "activate-share-mode-and-other-files-plural": "e {{count}} outros ficheiros",
         "activate-share-mode-shared-text": "texto partilhado",
         "activate-share-mode-shared-file": "ficheiro partilhado",
         "activate-share-mode-shared-files-plural": "{{count}} ficheiros partilhados",
-        "webrtc-requirement": "Para usar esta instância do PairDrop, o WebRTC tem que estar ativado!"
+        "webrtc-requirement": "Para usar esta instância do WispDrop, o WebRTC tem que estar ativado!"
     },
     "footer": {
         "known-as": "É conhecido como:",
@@ -110,12 +110,12 @@
         "close-toast_title": "Fechar notificação"
     },
     "about": {
-        "close-about_aria-label": "Fechar Sobre o PairDrop",
+        "close-about_aria-label": "Fechar Sobre o WispDrop",
         "claim": "A maneira mais fácil de transferir ficheiros entre dispositivos",
         "github_title": "PairDrop no GitHub",
         "buy-me-a-coffee_title": "Compre-me um café!",
-        "tweet_title": "Tweet sobre o PairDrop",
-        "mastodon_title": "Escrever sobre o PairDrop no Mastodon",
+        "tweet_title": "Tweet sobre o WispDrop",
+        "mastodon_title": "Escrever sobre o WispDrop no Mastodon",
         "bluesky_title": "Siga-nos no BlueSky",
         "custom_title": "Siga-nos",
         "privacypolicy_title": "Abrir a nossa política de privacidade",
@@ -160,7 +160,7 @@
         "file-transfer-completed": "Transferência de ficheiros concluída",
         "ios-memory-limit": "O envio de ficheiros para iOS só é possível até 200MB de cada vez",
         "message-transfer-completed": "Transferência de mensagem concluída",
-        "unfinished-transfers-warning": "Há transferências incompletas. Tem a certeza que deseja fechar o PairDrop?",
+        "unfinished-transfers-warning": "Há transferências incompletas. Tem a certeza que deseja fechar o WispDrop?",
         "rate-limit-join-key": "Limite de taxa atingido. Espere 10 segundos e tente novamente.",
         "selected-peer-left": "O par selecionado saiu"
     },

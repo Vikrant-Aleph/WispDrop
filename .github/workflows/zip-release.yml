@@ -22,7 +22,30 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@master
+      # Pin the action and check out the tagged commit itself (default ref on a
+      # tag push), so the archive is built from the released source rather than
+      # whatever master happens to be.
+      - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4.1.1
+      - name: Add license, notices and source information to the archive
+        env:
+          SOURCE_REPOSITORY: ${{ github.server_url }}/${{ github.repository }}
+          SOURCE_REF: ${{ github.ref_name }}
+          SOURCE_COMMIT: ${{ github.sha }}
+        run: |
+          mkdir -p pairdrop-cli/licenses
+          cp LICENSE pairdrop-cli/LICENSE
+          cp THIRD-PARTY-NOTICES.md pairdrop-cli/THIRD-PARTY-NOTICES.md
+          cp licenses/* pairdrop-cli/licenses/
+          cat > pairdrop-cli/SOURCE <<EOF
+          WispDrop CLI archive
+          Repository: ${SOURCE_REPOSITORY}
+          Release tag: ${SOURCE_REF}
+          Commit: ${SOURCE_COMMIT}
+          License: GPL-3.0-only (see LICENSE and THIRD-PARTY-NOTICES.md)
+          Corresponding source: check out the commit above from the repository
+          and follow THIRD-PARTY-NOTICES.md for the bundled third-party sources.
+          EOF
+          cat pairdrop-cli/SOURCE
       - name: Archive Release
         uses: thedoctor0/zip-release@b57d897cb5d60cb78b51a507f63fa184cfe35554 # v0.7.6
         with:
