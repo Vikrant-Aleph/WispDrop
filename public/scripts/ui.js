@@ -882,7 +882,51 @@ class ReceiveDialog extends Dialog {
         this.$displayName.innerText = displayName;
         this.$displayName.title = connectionHash;
         this.$displayName.classList.remove("badge-room-ip", "badge-room-secret", "badge-room-public-id");
-        this.$displayName.classList.add(badgeClassName)
+        if (badgeClassName) this.$displayName.classList.add(badgeClassName);
+    }
+}
+
+class ReceivedFilesBatch {
+    constructor({files, imagesOnly, totalSize, storageMode, release}) {
+        this.files = files;
+        this.imagesOnly = imagesOnly;
+        this.totalSize = totalSize;
+        this.storageMode = storageMode;
+        this.releases = typeof release === 'function' ? [release] : [];
+        this.urls = new Map();
+        this.holds = 0;
+        this.detached = false;
+    }
+
+    urlFor(blob) {
+        if (!this.urls.has(blob)) this.urls.set(blob, URL.createObjectURL(blob));
+        return this.urls.get(blob);
+    }
+
+    retain() {
+        this.holds++;
+        return () => {
+            this.holds--;
+            this._scheduleRelease();
+        };
+    }
+
+    detach() {
+        this.detached = true;
+        this._scheduleRelease();
+    }
+
+    _scheduleRelease() {
+        if (!this.detached || this.holds || this.releaseTimer || (!this.releases.length && !this.urls.size)) return;
+        // Downloads have no reliable completion event. Preserve the URL and its backing
+        // file after the dialog closes and any active share/ZIP operation settles.
+        this.releaseTimer = setTimeout(() => {
+            for (const url of this.urls.values()) URL.revokeObjectURL(url);
+            this.urls.clear();
+            for (const release of this.releases.splice(0)) {
+                Promise.resolve().then(() => release()).catch(() => console.warn('Could not release temporary received files.'));
+            }
+        }, 60_000);
     }
 }
 
@@ -893,207 +937,225 @@ class ReceiveFileDialog extends ReceiveDialog {
 
         this.$downloadBtn = this.$el.querySelector('#download-btn');
         this.$shareBtn = this.$el.querySelector('#share-btn');
-
-        Events.on('files-received', e => this._onFilesReceived(e.detail.peerId, e.detail.files, e.detail.imagesOnly, e.detail.totalSize));
         this._filesQueue = [];
+        this._lastId = 0;
+
+        Events.on('files-received', e => this._onFilesReceived(e.detail));
     }
 
-    async _onFilesReceived(peerId, files, imagesOnly, totalSize) {
-        const displayName = $(peerId).ui._displayName();
-        const connectionHash = $(peerId).ui._connectionHash;
-        const badgeClassName = $(peerId).ui._badgeClassName();
+    _onFilesReceived(detail) {
+        const batch = new ReceivedFilesBatch(detail);
+        if (!batch.files?.length) {
+            batch.detach();
+            return;
+        }
 
-        this._filesQueue.push({
-            peerId: peerId,
-            displayName: displayName,
-            connectionHash: connectionHash,
-            files: files,
-            imagesOnly: imagesOnly,
-            totalSize: totalSize,
-            badgeClassName: badgeClassName
-        });
+        const peer = $(detail.peerId)?.ui;
+        batch.displayName = peer?._displayName() ?? Localization.getTranslation('dialogs.unknown-sender');
+        batch.connectionHash = peer?._connectionHash ?? '';
+        batch.badgeClassName = peer?._badgeClassName();
+        batch.id = String(++this._lastId);
+        this._filesQueue.push(batch);
 
-        window.blop.play();
-
-        await this._nextFiles();
+        window.blop?.play()?.catch(() => {});
+        this._nextFiles();
+        Events.fire('received-batch-notification', {files: batch.files, id: batch.id});
     }
 
     async _nextFiles() {
-        if (this._busy || !this._filesQueue.length) return;
-        this._busy = true;
-        const {peerId, displayName, connectionHash, files, imagesOnly, totalSize, badgeClassName} = this._filesQueue.shift();
-        await this._displayFiles(peerId, displayName, connectionHash, files, imagesOnly, totalSize, badgeClassName);
+        if (this._activeBatch || this._closing || !this._filesQueue.length) return;
+        const batch = this._filesQueue.shift();
+        this._activeBatch = batch;
+        try {
+            await this._displayFiles(batch);
+        } catch {
+            Events.fire('notify-user', Localization.getTranslation('notifications.file-stream-error'));
+            if (this._activeBatch === batch) this.hide();
+        } finally {
+            if (batch.detached && !this._closing && this._activeBatch === batch) this._activeBatch = null;
+            this._nextFiles();
+        }
     }
 
-    createPreviewElement(file) {
-        return new Promise((resolve, reject) => {
-            try {
-                let mime = file.type.split('/')[0]
-                let previewElement = {
-                    image: 'img',
-                    audio: 'audio',
-                    video: 'video'
-                }
+    _createPreview(batch, file) {
+        const tag = {image: 'img', audio: 'audio', video: 'video'}[file.type.split('/')[0]];
+        if (!tag) return;
+        const element = document.createElement(tag);
+        element.controls = true;
+        element.onerror = () => element.remove();
+        element.src = batch.urlFor(file);
+        this.$previewBox.appendChild(element);
+    }
 
-                if (Object.keys(previewElement).indexOf(mime) === -1) {
-                    resolve(false);
-                }
-                else {
-                    let element = document.createElement(previewElement[mime]);
-                    element.controls = true;
-                    element.onload = _ => {
-                        this.$previewBox.appendChild(element);
-                        resolve(true);
-                    };
-                    element.onloadeddata = _ => {
-                        this.$previewBox.appendChild(element);
-                        resolve(true);
-                    };
-                    element.onerror = _ => {
-                        reject(`${mime} preview could not be loaded from type ${file.type}`);
-                    };
-                    element.src = URL.createObjectURL(file);
-                }
-            } catch (e) {
-                reject(`preview could not be loaded from type ${file.type}`);
+    _canShare(files) {
+        try {
+            return (window.iOS || window.android) && !!navigator.share && !!navigator.canShare?.({files});
+        } catch {
+            return false;
+        }
+    }
+
+    async _share(batch) {
+        if (batch.detached || this._activeBatch !== batch) return;
+        const done = batch.retain();
+        try {
+            await navigator.share({files: batch.files});
+        } catch {
+            // A dismissed share sheet or a blocked automatic share still leaves both buttons available.
+        } finally {
+            done();
+        }
+    }
+
+    _zipName() {
+        const now = new Date();
+        const pad = value => String(value).padStart(2, '0');
+        return `PairDrop_files_${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}.zip`;
+    }
+
+    async _createZip(batch, name, signal) {
+        const diskBacked = batch.storageMode === 'opfs';
+        let output;
+        try {
+            if (diskBacked) output = await TransferStorage.open('opfs', {name, mime: 'application/zip'});
+            if (signal.aborted) throw signal.reason;
+            const target = diskBacked
+                ? new WritableStream({write: chunk => output.write(chunk)})
+                : new zip.BlobWriter('application/zip');
+            const archive = new zip.ZipWriter(target, {bufferedWrite: !diskBacked, level: 0, useWebWorkers: false});
+            const usedNames = new Set();
+            for (const file of batch.files) {
+                const flatName = file.name.replace(/[\\/:]/g, '_').trim();
+                const entryName = !flatName || flatName === '.' || flatName === '..' ? 'file' : flatName;
+                let entry = entryName;
+                for (let i = 2; usedNames.has(entry.toLowerCase()); i++) entry = `${i}_${entryName}`;
+                usedNames.add(entry.toLowerCase());
+                if (signal.aborted) throw signal.reason;
+                await archive.add(entry, new zip.BlobReader(file), {signal});
             }
-        });
+            if (signal.aborted) throw signal.reason;
+            const blob = await archive.close();
+            if (!diskBacked) return blob;
+            if (signal.aborted) throw signal.reason;
+            const saved = await output.close();
+            batch.releases.push(saved.release);
+            return saved.file;
+        } catch (error) {
+            if (output) {
+                try { await output.abort(); } catch { /* storage reclaims abandoned temporaries */ }
+            }
+            throw error;
+        }
     }
 
-    async _displayFiles(peerId, displayName, connectionHash, files, imagesOnly, totalSize, badgeClassName) {
+    async _displayFiles(batch) {
+        const {files, displayName, connectionHash, badgeClassName, imagesOnly, totalSize} = batch;
         this._parseFileData(displayName, connectionHash, files, imagesOnly, totalSize, badgeClassName);
+        const type = imagesOnly ? 'image' : 'file';
+        const descriptor = Localization.getTranslation(`dialogs.title-${type}${files.length > 1 ? '-plural' : ''}`);
+        this.$receiveTitle.innerText = Localization.getTranslation('dialogs.receive-title', null, {descriptor});
+        this.$downloadBtn.innerText = Localization.getTranslation('dialogs.download');
+        this.$downloadBtn.dataset.receiveId = batch.id;
 
-        let descriptor, url, filenameDownload;
-        if (files.length === 1) {
-            descriptor = imagesOnly
-                ? Localization.getTranslation("dialogs.title-image")
-                : Localization.getTranslation("dialogs.title-file");
-        }
-        else {
-            descriptor = imagesOnly
-                ? Localization.getTranslation("dialogs.title-image-plural")
-                : Localization.getTranslation("dialogs.title-file-plural");
-        }
-        this.$receiveTitle.innerText = Localization.getTranslation("dialogs.receive-title", null, {descriptor: descriptor});
-
-        const canShare = (window.iOS || window.android) && !!navigator.share && navigator.canShare({files});
+        const canShare = this._canShare(files);
         if (canShare) {
             this.$shareBtn.removeAttribute('hidden');
-            this.$shareBtn.onclick = _ => {
-                navigator.share({files: files})
-                    .catch(err => {
-                        console.error(err);
-                    });
-            }
+            this.$shareBtn.onclick = () => this._share(batch);
         }
-
-        let downloadZipped = false;
-        if (files.length > 1) {
-            downloadZipped = true;
-            try {
-                let bytesCompleted = 0;
-                zipper.createNewZipWriter();
-                for (let i=0; i<files.length; i++) {
-                    await zipper.addFile(files[i], {
-                        onprogress: (progress) => {
-                            Events.fire('set-progress', {
-                                peerId: peerId,
-                                progress: (bytesCompleted + progress) / totalSize,
-                                status: 'process'
-                            })
-                        }
-                    });
-                    bytesCompleted += files[i].size;
-                }
-                url = await zipper.getBlobURL();
-
-                let now = new Date(Date.now());
-                let year = now.getFullYear().toString();
-                let month = (now.getMonth()+1).toString();
-                month = month.length < 2 ? "0" + month : month;
-                let date = now.getDate().toString();
-                date = date.length < 2 ? "0" + date : date;
-                let hours = now.getHours().toString();
-                hours = hours.length < 2 ? "0" + hours : hours;
-                let minutes = now.getMinutes().toString();
-                minutes = minutes.length < 2 ? "0" + minutes : minutes;
-                filenameDownload = `PairDrop_files_${year+month+date}_${hours+minutes}.zip`;
-            } catch (e) {
-                console.error(e);
-                downloadZipped = false;
-            }
-        }
-
-        this.$downloadBtn.removeAttribute('disabled');
-        this.$downloadBtn.innerText = Localization.getTranslation("dialogs.download");
-        this.$downloadBtn.onclick = _ => {
-            if (downloadZipped) {
-                let tmpZipBtn = document.createElement("a");
-                tmpZipBtn.download = filenameDownload;
-                tmpZipBtn.href = url;
-                tmpZipBtn.click();
-            }
-            else {
-                this._downloadFilesIndividually(files);
-            }
-
-            if (!canShare) {
-                this.$downloadBtn.innerText = Localization.getTranslation("dialogs.download-again");
-            }
-            Events.fire('notify-user', Localization.getTranslation("notifications.download-successful", null, {descriptor: descriptor}));
-
-            // Prevent clicking the button multiple times
-            this.$downloadBtn.style.pointerEvents = "none";
-            setTimeout(() => this.$downloadBtn.style.pointerEvents = "unset", 2000);
-        };
 
         document.title = files.length === 1
             ? `${ Localization.getTranslation("document-titles.file-received") } - WispDrop`
             : `${ Localization.getTranslation("document-titles.file-received-plural", null, {count: files.length}) } - WispDrop`;
-        changeFavicon("images/favicon-96x96-notification.png");
-
-        Events.fire('set-progress', {peerId: peerId, progress: 1, status: 'process'})
+        changeFavicon('images/favicon-96x96-notification.png');
         this.show();
 
-        setTimeout(() => {
-            // wait for the dialog to be shown
-            if (canShare) {
-                this.$shareBtn.click();
+        const zipOperation = files.length > 1 ? new AbortController() : null;
+        const name = zipOperation ? this._zipName() : files[0].name;
+        let blob = files[0];
+        if (zipOperation) {
+            batch.zipOperation = zipOperation;
+            const done = batch.retain();
+            const status = document.createElement('p');
+            status.setAttribute('role', 'status');
+            status.textContent = Localization.getTranslation('dialogs.preparing-zip');
+            this.$previewBox.appendChild(status);
+            try {
+                blob = await this._createZip(batch, name, zipOperation.signal);
+                status.remove();
+            } catch {
+                if (!batch.detached) this._offerIndividualDownloads(batch, status);
+                return;
+            } finally {
+                batch.zipOperation = null;
+                done();
             }
-            else {
-                this.$downloadBtn.click();
-            }
-        }, 500);
+        }
 
-        this.createPreviewElement(files[0])
-            .then(canPreview => {
-                if (canPreview) {
-                    console.log('the file is able to preview');
-                }
-                else {
-                    console.log('the file is not able to preview');
-                }
-            })
-            .catch(r => console.error(r));
+        if (batch.detached) return;
+        this.$downloadBtn.removeAttribute('disabled');
+        this.$downloadBtn.onclick = () => {
+            this._download(batch, blob, name);
+            if (!canShare) this.$downloadBtn.innerText = Localization.getTranslation('dialogs.download-again');
+        };
+        if (batch.storageMode !== 'opfs') this._createPreview(batch, files[0]);
+        if (!canShare && !window.isMobile) this.$downloadBtn.focus();
+
+        setTimeout(() => {
+            if (batch.detached || this._activeBatch !== batch) return;
+            if (canShare) this.$shareBtn.click();
+            else this.$downloadBtn.click();
+        }, 500);
     }
 
-    _downloadFilesIndividually(files) {
-        let tmpBtn = document.createElement("a");
-        for (let i=0; i<files.length; i++) {
-            tmpBtn.download = files[i].name;
-            tmpBtn.href = URL.createObjectURL(files[i]);
-            tmpBtn.click();
+    _offerIndividualDownloads(batch, status) {
+        status.textContent = Localization.getTranslation('dialogs.zip-creation-failed');
+        const fileList = document.createElement('select');
+        fileList.setAttribute('aria-label', Localization.getTranslation('dialogs.choose-file-to-download'));
+        batch.files.forEach((file, i) => {
+            const option = document.createElement('option');
+            option.value = String(i);
+            option.textContent = file.name;
+            fileList.appendChild(option);
+        });
+        this.$previewBox.appendChild(fileList);
+        this.$downloadBtn.removeAttribute('disabled');
+        this.$downloadBtn.onclick = () => {
+            const file = batch.files[fileList.selectedIndex];
+            if (file) this._download(batch, file, file.name);
+        };
+    }
+
+    _download(batch, blob, name) {
+        if (batch.detached || this._activeBatch !== batch) return;
+        try {
+            const link = document.createElement('a');
+            link.download = name;
+            link.href = batch.urlFor(blob);
+            link.click();
+            Events.fire('notify-user', Localization.getTranslation('notifications.file-download-requested'));
+        } catch {
+            Events.fire('notify-user', Localization.getTranslation('notifications.file-stream-error'));
         }
     }
 
     hide() {
+        const batch = this._activeBatch;
+        if (!batch || batch.detached) return;
         super.hide();
-        setTimeout(async () => {
-            this.$shareBtn.setAttribute('hidden', true);
-            this.$downloadBtn.setAttribute('disabled', true);
-            this.$previewBox.innerHTML = '';
-            this._busy = false;
-            await this._nextFiles();
+        this._closing = true;
+        batch.zipOperation?.abort();
+        this.$shareBtn.setAttribute('hidden', true);
+        this.$shareBtn.onclick = null;
+        this.$downloadBtn.setAttribute('disabled', true);
+        this.$downloadBtn.onclick = null;
+        delete this.$downloadBtn.dataset.receiveId;
+        this.$previewBox.innerHTML = '';
+        batch.detach();
+        setTimeout(() => {
+            this._closing = false;
+            // Leave an aborting ZIP as the active batch until the writer has settled.
+            if (!batch.zipOperation) this._activeBatch = null;
+            this._nextFiles();
         }, 300);
     }
 }
@@ -1105,45 +1167,57 @@ class ReceiveRequestDialog extends ReceiveDialog {
 
         this.$acceptRequestBtn = this.$el.querySelector('#accept-request');
         this.$declineRequestBtn = this.$el.querySelector('#decline-request');
-        this.$acceptRequestBtn.addEventListener('click', _ => this._respondToFileTransferRequest(true));
-        this.$declineRequestBtn.addEventListener('click', _ => this._respondToFileTransferRequest(false));
-
-        Events.on('files-transfer-request', e => this._onRequestFileTransfer(e.detail.request, e.detail.peerId))
-        Events.on('keydown', e => this._onKeyDown(e));
         this._filesTransferRequestQueue = [];
+        this.$acceptRequestBtn.addEventListener('click', e => this._respondToFileTransferRequest(true, e.isTrusted === true));
+        this.$declineRequestBtn.addEventListener('click', () => this._respondToFileTransferRequest(false));
+
+        Events.on('files-transfer-request', e => this._onRequestFileTransfer(e.detail.request, e.detail.peerId));
+        Events.on('file-transfer-request-ended', e => this._onRequestEnded(e.detail));
+        Events.on('keydown', e => this._onKeyDown(e));
     }
 
     _onKeyDown(e) {
         if (!this.isShown()) return;
-
-        if (e.code === "Escape") {
-            this._respondToFileTransferRequest(false);
-        }
+        if (e.code === 'Escape') this._respondToFileTransferRequest(false);
     }
 
     _onRequestFileTransfer(request, peerId) {
-        this._filesTransferRequestQueue.push({request: request, peerId: peerId});
-        if (this.isShown()) return;
+        const peer = $(peerId)?.ui;
+        if (!peer || !request?.header?.length) return;
+        this._filesTransferRequestQueue.push({request, peerId, peer});
         this._dequeueRequests();
     }
 
-    _dequeueRequests() {
-        if (!this._filesTransferRequestQueue.length) return;
-        let {request, peerId} = this._filesTransferRequestQueue.shift();
-        this._showRequestDialog(request, peerId)
+    _onRequestEnded({request, peerId}) {
+        const matches = item => item?.peerId === peerId && item.request === request;
+        this._filesTransferRequestQueue = this._filesTransferRequestQueue.filter(item => !matches(item));
+        if (matches(this._activeRequest)) this.hide();
     }
 
-    _showRequestDialog(request, peerId) {
+    _onPeerDisconnected(peerId) {
+        this._filesTransferRequestQueue = this._filesTransferRequestQueue.filter(item => item.peerId !== peerId);
+        super._onPeerDisconnected(peerId);
+    }
+
+    _dequeueRequests() {
+        if (this._activeRequest || this._closing) return;
+        while (this._filesTransferRequestQueue.length) {
+            const item = this._filesTransferRequestQueue.shift();
+            if ($(item.peerId)?.ui === item.peer) {
+                this._showRequestDialog(item);
+                return;
+            }
+        }
+    }
+
+    _showRequestDialog(item) {
+        const {request, peerId, peer} = item;
+        this._activeRequest = item;
         this.correspondingPeerId = peerId;
 
-        const displayName = $(peerId).ui._displayName();
-        const connectionHash = $(peerId).ui._connectionHash;
+        this._parseFileData(peer._displayName(), peer._connectionHash, request.header, request.imagesOnly, request.totalSize, peer._badgeClassName());
 
-        const badgeClassName = $(peerId).ui._badgeClassName();
-
-        this._parseFileData(displayName, connectionHash, request.header, request.imagesOnly, request.totalSize, badgeClassName);
-
-        if (request.thumbnailDataUrl && request.thumbnailDataUrl.substring(0, 22) === "data:image/jpeg;base64") {
+        if (request.totalSize < TransferStorage.limit && request.thumbnailDataUrl?.startsWith('data:image/jpeg;base64,')) {
             let element = document.createElement('img');
             element.src = request.thumbnailDataUrl;
             this.$previewBox.appendChild(element)
@@ -1162,29 +1236,37 @@ class ReceiveRequestDialog extends ReceiveDialog {
         this.show();
     }
 
-    _respondToFileTransferRequest(accepted) {
-        Events.fire('respond-to-files-transfer-request', {
-            to: this.correspondingPeerId,
-            accepted: accepted
-        })
-        if (accepted) {
-            Events.fire('set-progress', {peerId: this.correspondingPeerId, progress: 0, status: 'wait'});
-            NoSleepUI.enable();
+    _respondToFileTransferRequest(accepted, userGesture = false) {
+        const item = this._activeRequest;
+        if (!item || !this.isShown()) return;
+        if ($(item.peerId)?.ui !== item.peer) {
+            this.hide();
+            return;
         }
-        this.hide();
+        const waitForGesture = accepted && !userGesture && TransferStorage.modeFor(item.request) === 'direct';
+        // The picker must run in this synchronous trusted click's event chain.
+        Events.fire('respond-to-files-transfer-request', {
+            to: item.peerId,
+            request: item.request,
+            accepted,
+            userGesture: accepted && userGesture
+        });
+        if (waitForGesture) return;
+        if (accepted) NoSleepUI.enable();
+        if (this._activeRequest === item) this.hide();
     }
 
     hide() {
-        // clear previewBox after dialog is closed
+        if (!this._activeRequest) return;
+        this._activeRequest = null;
+        this._closing = true;
+        this.$acceptRequestBtn.setAttribute('disabled', true);
+        super.hide();
         setTimeout(() => {
             this.$previewBox.innerHTML = '';
-            this.$acceptRequestBtn.setAttribute('disabled', true);
+            this._closing = false;
+            this._dequeueRequests();
         }, 300);
-
-        super.hide();
-
-        // show next request
-        setTimeout(() => this._dequeueRequests(), 300);
     }
 }
 
@@ -2494,7 +2576,7 @@ class Notifications {
 
 
         Events.on('text-received', e => this._messageNotification(e.detail.text, e.detail.peerId));
-        Events.on('files-received', e => this._downloadNotification(e.detail.files));
+        Events.on('received-batch-notification', e => this._downloadNotification(e.detail.files, e.detail.id));
         Events.on('files-transfer-request', e => this._requestNotification(e.detail.request, e.detail.peerId));
     }
 
@@ -2550,7 +2632,7 @@ class Notifications {
         }
     }
 
-    _downloadNotification(files) {
+    _downloadNotification(files, id) {
         if (document.visibilityState !== 'visible') {
             let imagesOnly = files.every(file => file.type.split('/')[0] === 'image');
             let title;
@@ -2573,14 +2655,20 @@ class Notifications {
                 title = `${files[0].name} ${fileOther}`
             }
             const notification = this._notify(title, Localization.getTranslation("notifications.click-to-download"));
-            this._bind(notification, _ => this._download(notification));
+            this._bindDownload(notification, id);
         }
+    }
+
+    _bindDownload(notification, id) {
+        if (!notification) return;
+        this._bind(notification, () => this._download(notification, id));
     }
 
     _requestNotification(request, peerId) {
         if (document.visibilityState !== 'visible') {
+            const displayName = $(peerId)?.querySelector('.name')?.textContent;
+            if (!displayName) return;
             let imagesOnly = request.header.every(header => header.mime.split('/')[0] === 'image');
-            let displayName = $(peerId).querySelector('.name').textContent;
 
             let descriptor;
             if (request.header.length === 1) {
@@ -2605,9 +2693,9 @@ class Notifications {
         }
     }
 
-    _download(notification) {
-        this.$downloadBtn.click();
-        notification.close();
+    _download(notification, id) {
+        if (this.$downloadBtn.dataset.receiveId === id) this.$downloadBtn.click();
+        notification.close?.();
     }
 
     async _copyText(message, notification) {

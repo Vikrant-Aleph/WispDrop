@@ -1,5 +1,9 @@
 # Frequently Asked Questions
 
+## 如何接收大文件？
+
+小文件在「接收」后沿用浏览器的下载流程。桌面浏览器支持保存对话框时，单个大于 50 MiB 的文件会在点击「接收」时请你选择目标路径；关闭对话框会取消本次接收。其他浏览器需要可写的浏览器私有存储（OPFS）。文件先写入其中，再交由浏览器下载；多文件仍可打包为 ZIP。若浏览器阻止自动下载，使用接收结果中的下载按钮。若提示存储不可用或空间不足，释放空间或换用支持写盘的浏览器。大文件不会自动改用内存保存。
+
 <details>
 <summary style="font-size:1.25em;margin-top: 24px; margin-bottom: 16px; font-weight: var(--base-text-weight-semibold, 600); line-height: 1.25;">
     Help! I can't install the PWA!

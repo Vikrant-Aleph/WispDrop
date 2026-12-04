@@ -1,3 +1,8 @@
+const TRANSFER_CHUNK_BYTES = 64 * 1024;
+const TRANSFER_PARTITION_BYTES = 1024 * 1024;
+const RTC_BUFFER_LOW = 256 * 1024;
+const RTC_BUFFER_HIGH = 1024 * 1024;
+
 class ServerConnection {
 
     constructor() {
@@ -336,7 +341,7 @@ class Peer {
         this._roomIds = {};
         this._updateRoomIds(roomType, roomId);
 
-        this._filesQueue = [];
+        this._fileTransfer = null;
         this._busy = false;
 
         // evaluate auto accept
@@ -441,259 +446,313 @@ class Peer {
     }
 
     async requestFileTransfer(files) {
-        let header = [];
-        let totalSize = 0;
-        let imagesOnly = true
-        for (let i=0; i<files.length; i++) {
-            Events.fire('set-progress', {peerId: this._peerId, progress: 0.8*i/files.length, status: 'prepare'})
-            header.push({
-                name: files[i].name,
-                mime: files[i].type,
-                size: files[i].size
-            });
-            totalSize += files[i].size;
-            if (files[i].type.split('/')[0] !== 'image') imagesOnly = false;
-        }
-
-        Events.fire('set-progress', {peerId: this._peerId, progress: 0.8, status: 'prepare'})
-
-        let dataUrl = '';
-        if (files[0].type.split('/')[0] === 'image') {
-            try {
-                dataUrl = await getThumbnailAsDataUrl(files[0], 400, null, 0.9);
-            } catch (e) {
-                console.error(e);
+        if (!files.length || this._fileTransfer) return;
+        const state = this._beginFileTransfer('send', {files});
+        try {
+            const header = files.map(file => ({name: file.name, size: file.size, mime: file.type}));
+            const totalSize = header.reduce((total, file) => total + file.size, 0);
+            const imagesOnly = header.every(file => file.mime.startsWith('image/'));
+            this._fileProgress(0, 'prepare');
+            let thumbnailDataUrl = '';
+            if (files[0].type.startsWith('image/') && files[0].size < TransferStorage.limit) {
+                try { thumbnailDataUrl = await getThumbnailAsDataUrl(files[0], 400, null, 0.9); }
+                catch (_) { /* Optional preview. */ }
             }
+            if (this._fileTransfer !== state) return;
+            state.phase = 'pending';
+            this.sendJSON({type: 'request', header, totalSize, imagesOnly, thumbnailDataUrl});
+            this._fileProgress(0, 'wait');
+        } catch (_) {
+            this._failFileTransfer(state);
         }
-
-        Events.fire('set-progress', {peerId: this._peerId, progress: 1, status: 'prepare'})
-
-        this._filesRequested = files;
-
-        this.sendJSON({type: 'request',
-            header: header,
-            totalSize: totalSize,
-            imagesOnly: imagesOnly,
-            thumbnailDataUrl: dataUrl
-        });
-        Events.fire('set-progress', {peerId: this._peerId, progress: 0, status: 'wait'})
     }
 
-    async sendFiles() {
-        for (let i=0; i<this._filesRequested.length; i++) {
-            this._filesQueue.push(this._filesRequested[i]);
-        }
-        this._filesRequested = null
-        if (this._busy) return;
-        this._dequeueFile();
-    }
-
-    _dequeueFile() {
+    _beginFileTransfer(direction, properties) {
+        const state = {direction, index: 0, phase: 'preparing', controller: new AbortController(), ...properties};
+        this._fileTransfer = state;
         this._busy = true;
-        const file = this._filesQueue.shift();
-        this._sendFile(file);
+        this._touchFileTransfer(state);
+        return state;
     }
 
-    async _sendFile(file) {
-        this.sendJSON({
-            type: 'header',
-            size: file.size,
-            name: file.name,
-            mime: file.type
-        });
-        this._chunker = new FileChunker(file,
-            chunk => this._send(chunk),
-            offset => this._onPartitionEnd(offset));
-        this._chunker.nextPartition();
+    _touchFileTransfer(state) {
+        if (this._fileTransfer !== state) return;
+        clearTimeout(state.timeout);
+        state.timeout = setTimeout(() => this._failFileTransfer(state, true), 120_000);
     }
 
-    _onPartitionEnd(offset) {
-        this.sendJSON({ type: 'partition', offset: offset });
+    _fileProgress(progress, status) {
+        Events.fire('set-progress', {peerId: this._peerId, progress, status});
     }
 
-    _onReceivedPartitionEnd(offset) {
-        this.sendJSON({ type: 'partition-received', offset: offset });
+    _notifyFileTransfer(key) {
+        Events.fire('notify-user', Localization.getTranslation(`notifications.${key}`));
     }
 
-    _sendNextPartition() {
-        if (!this._chunker || this._chunker.isFileEnd()) return;
-        this._chunker.nextPartition();
+    _clearFileTransfer(state) {
+        if (this._fileTransfer !== state) return false;
+        this._fileTransfer = null;
+        this._busy = false;
+        clearTimeout(state.timeout);
+        return true;
     }
 
-    _sendProgress(progress) {
-        this.sendJSON({ type: 'progress', progress: progress });
+    _failFileTransfer(state, notifyPeer = false, reason = 'file-stream-error', notify = true) {
+        if (!state || !this._clearFileTransfer(state)) return;
+        state.controller.abort();
+        this._fileProgress(1, 'wait');
+        if (state.request && (state.phase === 'pending' || state.phase === 'preparing')) {
+            Events.fire('file-transfer-request-ended', {peerId: this._peerId, request: state.request});
+        }
+        if (notify) this._notifyFileTransfer(reason);
+        if (notifyPeer) {
+            try { this.sendJSON({type: 'files-transfer-response', accepted: false, reason}); }
+            catch (_) { /* The link may already be closed. */ }
+        }
+        // Wait for any in-flight write/finalization before disposing its resources.
+        if (state.direction === 'receive') {
+            void state.queue.then(async () => {
+                try { await state.writer?.abort(); }
+                finally { await this._releaseReceived(state.outputs); }
+            }).catch(() => {});
+        }
+    }
+
+    async _releaseReceived(outputs) {
+        await Promise.allSettled(outputs.map(output => output.release?.()));
     }
 
     _onMessage(message) {
         if (typeof message !== 'string') {
-            this._onChunkReceived(message);
+            this._queueReceive(state => this._receiveChunk(state, message), message?.byteLength ?? 0);
             return;
         }
-        const messageJSON = JSON.parse(message);
-        switch (messageJSON.type) {
-            case 'request':
-                this._onFilesTransferRequest(messageJSON);
-                break;
-            case 'header':
-                this._onFileHeader(messageJSON);
-                break;
-            case 'partition':
-                this._onReceivedPartitionEnd(messageJSON);
-                break;
-            case 'partition-received':
-                this._sendNextPartition();
-                break;
-            case 'progress':
-                this._onDownloadProgress(messageJSON.progress);
-                break;
-            case 'files-transfer-response':
-                this._onFileTransferRequestResponded(messageJSON);
-                break;
-            case 'file-transfer-complete':
-                this._onFileTransferCompleted();
-                break;
-            case 'message-transfer-complete':
-                this._onMessageTransferCompleted();
-                break;
-            case 'text':
-                this._onTextReceived(messageJSON);
-                break;
-            case 'display-name-changed':
-                this._onDisplayNameChanged(messageJSON);
-                break;
+        try {
+            const frame = JSON.parse(message);
+            switch (frame.type) {
+                case 'request': this._onFilesTransferRequest(frame); break;
+                case 'header': this._queueReceive(state => this._receiveHeader(state, frame)); break;
+                case 'partition': this._queueReceive(state => this._acknowledgePartition(state, frame)); break;
+                case 'partition-received': this._onPartitionAcknowledged(frame); break;
+                case 'progress':
+                    if (this._fileTransfer?.direction === 'send' && Number.isFinite(frame.progress) &&
+                        frame.progress >= 0 && frame.progress <= 1) this._fileProgress(frame.progress, 'transfer');
+                    break;
+                case 'files-transfer-response': this._onFileTransferRequestResponded(frame); break;
+                case 'file-transfer-complete': this._onFileTransferCompleted(); break;
+                case 'message-transfer-complete': this._onMessageTransferCompleted(); break;
+                case 'text': this._onTextReceived(frame); break;
+                case 'display-name-changed': this._onDisplayNameChanged(frame); break;
+            }
+        } catch (_) {
+            this._failFileTransfer(this._fileTransfer, true);
         }
     }
 
     _onFilesTransferRequest(request) {
-        if (this._requestPending) {
-            // Only accept one request at a time per peer
+        const header = request.header;
+        if (this._fileTransfer || !Array.isArray(header) || !header.length || !header.every(file =>
+                file && typeof file.name === 'string' && file.name.length && !/[\\/\u0000-\u001f]/.test(file.name) &&
+                Number.isSafeInteger(file.size) && file.size >= 0 && (file.mime == null || typeof file.mime === 'string')) ||
+            !Number.isSafeInteger(request.totalSize) || request.totalSize !== header.reduce((total, file) => total + file.size, 0)) {
             this.sendJSON({type: 'files-transfer-response', accepted: false});
             return;
         }
-        if (window.iOS && request.totalSize >= 200*1024*1024) {
-            // iOS Safari can only put 400MB at once to memory.
-            // Request to send them in chunks of 200MB instead:
-            this.sendJSON({type: 'files-transfer-response', accepted: false, reason: 'ios-memory-limit'});
+        const state = this._beginFileTransfer('receive', {
+            request, mode: TransferStorage.modeFor(request), queue: Promise.resolve(), pendingBytes: 0,
+            pendingFrames: 0, outputs: [], received: 0, lastProgress: 0
+        });
+        state.phase = 'pending';
+        if (this._autoAccept && state.mode !== 'direct') {
+            void this._respondToFileTransferRequest(true);
             return;
         }
+        Events.fire('files-transfer-request', {request, peerId: this._peerId});
+    }
 
-        this._requestPending = request;
-
-        if (this._autoAccept) {
-            // auto accept if set via Edit Paired Devices Dialog
-            this._respondToFileTransferRequest(true);
+    async _respondToFileTransferRequest(accepted, userGesture, request) {
+        const state = this._fileTransfer;
+        if (state?.direction !== 'receive' || state.phase !== 'pending' || (request && request !== state.request)) return;
+        if (!accepted) {
+            this._failFileTransfer(state, true, undefined, false);
             return;
         }
+        if (state.mode === 'direct' && !userGesture) return;
+        state.phase = 'preparing';
+        this._touchFileTransfer(state);
+        try {
+            // Invoke the picker before the first await, in the trusted click's synchronous stack.
+            const save = state.mode === 'direct' ? TransferStorage.pick(state.request.header[0].name) : null;
+            state.destination = await save;
+            if (this._fileTransfer !== state) return;
+            const writer = await TransferStorage.open(state.mode, state.request.header[0], state.destination);
+            if (this._fileTransfer !== state) { await writer.abort(); return; }
+            state.writer = writer;
+            state.phase = 'accepted';
+            this.sendJSON({type: 'files-transfer-response', accepted: true});
+        } catch (error) {
+            this._failFileTransfer(state, true, state.mode === 'direct' && ['AbortError', 'NotAllowedError'].includes(error?.name)
+                ? 'file-save-canceled' : 'file-storage-unavailable');
+        }
+    }
 
-        // default behavior: show user transfer request
-        Events.fire('files-transfer-request', {
-            request: request,
-            peerId: this._peerId
+    _queueReceive(action, bytes = 0) {
+        const state = this._fileTransfer;
+        if (state?.direction !== 'receive' || !['accepted', 'receiving'].includes(state.phase)) return;
+        if (state.pendingFrames >= 2048 || state.pendingBytes + bytes > TRANSFER_PARTITION_BYTES) {
+            this._failFileTransfer(state, true);
+            return;
+        }
+        state.pendingBytes += bytes;
+        state.pendingFrames++;
+        state.queue = state.queue.then(async () => {
+            if (this._fileTransfer === state) await action(state);
+        }).catch(() => this._failFileTransfer(state, true)).finally(() => {
+            state.pendingBytes -= bytes;
+            state.pendingFrames--;
         });
     }
 
-    _respondToFileTransferRequest(accepted) {
-        this.sendJSON({type: 'files-transfer-response', accepted: accepted});
-        if (accepted) {
-            this._requestAccepted = this._requestPending;
-            this._totalBytesReceived = 0;
-            this._busy = true;
-            this._filesReceived = [];
+    async _receiveHeader(state, header) {
+        const expected = state.request.header[state.index];
+        if (state.phase !== 'accepted' || !expected || expected.name !== header.name || expected.size !== header.size ||
+            (expected.mime || '') !== (header.mime || '')) throw new Error('Invalid file header');
+        state.offset = 0;
+        state.partitionStart = 0;
+        state.phase = 'receiving';
+        this._touchFileTransfer(state);
+        if (!state.writer) {
+            const writer = await TransferStorage.open(state.mode, expected, state.destination);
+            if (this._fileTransfer !== state) { await writer.abort(); return; }
+            state.writer = writer;
         }
-        this._requestPending = null;
+        if (expected.size === 0) await this._finishReceivedFile(state);
     }
 
-    _onFileHeader(header) {
-        if (this._requestAccepted && this._requestAccepted.header.length) {
-            this._lastProgress = 0;
-            this._digester = new FileDigester({size: header.size, name: header.name, mime: header.mime},
-                this._requestAccepted.totalSize,
-                this._totalBytesReceived,
-                fileBlob => this._onFileReceived(fileBlob)
-            );
+    async _receiveChunk(state, chunk) {
+        if (!(chunk instanceof ArrayBuffer)) throw new Error('Invalid chunk');
+        if (!chunk.byteLength) return; // Old senders may send one empty chunk for an empty file.
+        const size = state.request.header[state.index]?.size;
+        if (state.phase !== 'receiving' || !state.writer || chunk.byteLength > TRANSFER_CHUNK_BYTES ||
+            state.offset + chunk.byteLength > size || state.offset + chunk.byteLength > state.partitionStart + TRANSFER_PARTITION_BYTES) {
+            throw new Error('Unexpected file chunk');
         }
-    }
-
-    _abortTransfer() {
-        Events.fire('set-progress', {peerId: this._peerId, progress: 1, status: 'wait'});
-        Events.fire('notify-user', Localization.getTranslation("notifications.files-incorrect"));
-        this._filesReceived = [];
-        this._requestAccepted = null;
-        this._digester = null;
-        throw new Error("Received files differ from requested files. Abort!");
-    }
-
-    _onChunkReceived(chunk) {
-        if(!this._digester || !(chunk.byteLength || chunk.size)) return;
-
-        this._digester.unchunk(chunk);
-        const progress = this._digester.progress;
-
-        if (progress > 1) {
-            this._abortTransfer();
+        this._touchFileTransfer(state);
+        await state.writer.write(chunk);
+        if (this._fileTransfer !== state) return;
+        state.offset += chunk.byteLength;
+        state.received += chunk.byteLength;
+        const progress = state.received / state.request.totalSize;
+        this._fileProgress(progress, 'transfer');
+        if (progress - state.lastProgress >= 0.005 || progress === 1) {
+            state.lastProgress = progress;
+            this.sendJSON({type: 'progress', progress});
         }
-
-        this._onDownloadProgress(progress);
-
-        // occasionally notify sender about our progress
-        if (progress - this._lastProgress < 0.005 && progress !== 1) return;
-        this._lastProgress = progress;
-        this._sendProgress(progress);
+        if (state.offset === size) await this._finishReceivedFile(state);
     }
 
-    _onDownloadProgress(progress) {
-        Events.fire('set-progress', {peerId: this._peerId, progress: progress, status: 'transfer'});
+    _acknowledgePartition(state, frame) {
+        if (state.phase !== 'receiving' || !Number.isSafeInteger(frame.offset) ||
+            frame.offset !== state.offset || frame.offset <= state.partitionStart) throw new Error('Invalid partition');
+        state.partitionStart = state.offset;
+        this.sendJSON({type: 'partition-received', offset: state.offset});
     }
 
-    async _onFileReceived(fileBlob) {
-        const acceptedHeader = this._requestAccepted.header.shift();
-        this._totalBytesReceived += fileBlob.size;
-
+    async _finishReceivedFile(state) {
+        const output = await state.writer.close();
+        state.writer = null;
+        if (this._fileTransfer !== state) { await output?.release?.(); return; }
+        if (output) state.outputs.push(output);
+        if (output) Events.fire('file-received', output.file); // Android compatibility hook.
+        state.index++;
+        state.phase = 'accepted';
+        if (state.index === state.request.header.length) {
+            this._clearFileTransfer(state);
+            if (state.mode === 'direct') {
+                this._fileProgress(1, 'process');
+                this._notifyFileTransfer('file-saved-to-disk');
+            } else {
+                this._fileProgress(1, 'process');
+                Events.fire('files-received', {
+                    peerId: this._peerId, files: state.outputs.map(output => output.file),
+                    imagesOnly: state.request.imagesOnly, totalSize: state.request.totalSize,
+                    storageMode: state.mode, release: () => this._releaseReceived(state.outputs)
+                });
+            }
+        }
         this.sendJSON({type: 'file-transfer-complete'});
+    }
 
-        const sameSize = fileBlob.size === acceptedHeader.size;
-        const sameName = fileBlob.name === acceptedHeader.name
-        if (!sameSize || !sameName) {
-            this._abortTransfer();
+    _onFileTransferRequestResponded(frame) {
+        const state = this._fileTransfer;
+        if (!state) return;
+        if (frame.accepted === false) {
+            const reason = ['ios-memory-limit', 'file-storage-unavailable', 'file-stream-error'].includes(frame.reason)
+                ? frame.reason : 'file-stream-error';
+            this._failFileTransfer(state, false, reason, reason !== 'file-stream-error' || state.phase !== 'pending');
+            return;
         }
+        if (frame.accepted !== true || state.direction !== 'send' || state.phase !== 'pending') return;
+        Events.fire('file-transfer-accepted');
+        this._fileProgress(0, 'transfer');
+        this._startNextFile(state);
+    }
 
-        // include for compatibility with 'Snapdrop & PairDrop for Android' app
-        Events.fire('file-received', fileBlob);
+    _startNextFile(state) {
+        const file = state.files[state.index];
+        state.offset = 0;
+        this.sendJSON({type: 'header', size: file.size, name: file.name, mime: file.type});
+        void this._sendPartition(state);
+    }
 
-        this._filesReceived.push(fileBlob);
-        if (!this._requestAccepted.header.length) {
-            this._busy = false;
-            Events.fire('set-progress', {peerId: this._peerId, progress: 0, status: 'process'});
-            Events.fire('files-received', {peerId: this._peerId, files: this._filesReceived, imagesOnly: this._requestAccepted.imagesOnly, totalSize: this._requestAccepted.totalSize});
-            this._filesReceived = [];
-            this._requestAccepted = null;
+    async _sendPartition(state) {
+        state.phase = 'sending';
+        const file = state.files[state.index];
+        const end = Math.min(file.size, state.offset + TRANSFER_PARTITION_BYTES);
+        try {
+            while (state.offset < end) {
+                const next = Math.min(end, state.offset + this._fileChunkSize());
+                await this._waitForFileBuffer(next - state.offset, state);
+                if (this._fileTransfer !== state) return;
+                const chunk = await file.slice(state.offset, next).arrayBuffer();
+                await this._waitForFileBuffer(chunk.byteLength, state);
+                if (this._fileTransfer !== state) return;
+                this._send(chunk);
+                this._touchFileTransfer(state);
+                state.offset = next;
+            }
+            if (state.offset === file.size) state.phase = 'sent';
+            else {
+                state.phase = 'partition';
+                this.sendJSON({type: 'partition', offset: state.offset});
+            }
+        } catch (_) {
+            this._failFileTransfer(state, true);
         }
+    }
+
+    _fileChunkSize() { return TRANSFER_CHUNK_BYTES; }
+    _waitForFileBuffer() { } // WebSocket fallback retains the existing partition flow.
+
+    _onPartitionAcknowledged(frame) {
+        const state = this._fileTransfer;
+        if (state?.direction !== 'send' || state.phase !== 'partition') return;
+        // Older PairDrop clients echo the entire partition object as `offset`.
+        const offset = frame.offset?.type === 'partition' ? frame.offset.offset : frame.offset;
+        if (offset !== state.offset) { this._failFileTransfer(state, true); return; }
+        void this._sendPartition(state);
     }
 
     _onFileTransferCompleted() {
-        this._chunker = null;
-        if (!this._filesQueue.length) {
-            this._busy = false;
-            Events.fire('notify-user', Localization.getTranslation("notifications.file-transfer-completed"));
-            Events.fire('files-sent'); // used by 'Snapdrop & PairDrop for Android' app
-        }
+        const state = this._fileTransfer;
+        if (state?.direction !== 'send' || state.phase !== 'sent') return;
+        if (++state.index < state.files.length) this._startNextFile(state);
         else {
-            this._dequeueFile();
+            this._clearFileTransfer(state);
+            this._fileProgress(1, 'transfer');
+            this._notifyFileTransfer('file-transfer-completed');
+            Events.fire('files-sent'); // Android compatibility hook.
         }
-    }
-
-    _onFileTransferRequestResponded(message) {
-        if (!message.accepted) {
-            Events.fire('set-progress', {peerId: this._peerId, progress: 1, status: 'wait'});
-            this._filesRequested = null;
-            if (message.reason === 'ios-memory-limit') {
-                Events.fire('notify-user', Localization.getTranslation("notifications.ios-memory-limit"));
-            }
-            return;
-        }
-        Events.fire('file-transfer-accepted');
-        Events.fire('set-progress', {peerId: this._peerId, progress: 0, status: 'transfer'});
-        this.sendFiles();
     }
 
     _onMessageTransferCompleted() {
@@ -764,6 +823,7 @@ class RTCPeer extends Peer {
             ordered: true,
             reliable: true // Obsolete. See https://developer.mozilla.org/en-US/docs/Web/API/RTCDataChannel/reliable
         });
+        channel.bufferedAmountLowThreshold = RTC_BUFFER_LOW;
         channel.onopen = e => this._onChannelOpened(e);
         channel.onerror = e => this._onError(e);
 
@@ -812,19 +872,49 @@ class RTCPeer extends Peer {
         console.log('RTC: channel opened with', this._peerId);
         const channel = event.channel || event.target;
         channel.binaryType = 'arraybuffer';
-        channel.onmessage = e => this._onMessage(e.data);
-        channel.onclose = _ => this._onChannelClosed();
+        channel.bufferedAmountLowThreshold = RTC_BUFFER_LOW;
+        channel.onmessage = event => { if (this._channel === channel) this._onMessage(event.data); };
+        channel.onclose = () => { if (this._channel === channel) this._onChannelClosed(); };
+        channel.onerror = () => { if (this._channel === channel) this._failFileTransfer(this._fileTransfer); };
         this._channel = channel;
         Events.on('beforeunload', e => this._onBeforeUnload(e));
         Events.on('pagehide', _ => this._onPageHide());
         Events.fire('peer-connected', {peerId: this._peerId, connectionHash: this.getConnectionHash()});
     }
 
-    _onMessage(message) {
-        if (typeof message === 'string') {
-            console.log('RTC:', JSON.parse(message));
+    _fileChunkSize() {
+        const maxMessageSize = this._conn?.sctp?.maxMessageSize;
+        return Number.isSafeInteger(maxMessageSize) && maxMessageSize > 0
+            ? Math.min(TRANSFER_CHUNK_BYTES, maxMessageSize) : TRANSFER_CHUNK_BYTES;
+    }
+
+    _waitForFileBuffer(bytes, state) {
+        const channel = state.channel ||= this._channel;
+        const signal = state.controller.signal;
+        if (!channel || channel !== this._channel || channel.readyState !== 'open' || signal.aborted) {
+            throw new Error('File channel closed');
         }
-        super._onMessage(message);
+        if (channel.bufferedAmount + bytes <= RTC_BUFFER_HIGH) return;
+        return new Promise((resolve, reject) => {
+            const cleanup = () => {
+                channel.removeEventListener('bufferedamountlow', onLow);
+                channel.removeEventListener('close', onStop);
+                channel.removeEventListener('error', onStop);
+                signal.removeEventListener('abort', onStop);
+            };
+            const onStop = () => { cleanup(); reject(new Error('File channel closed')); };
+            const onLow = () => {
+                if (channel !== this._channel || channel.readyState !== 'open' || signal.aborted) { onStop(); return; }
+                if (channel.bufferedAmount > RTC_BUFFER_LOW) return;
+                cleanup();
+                resolve();
+            };
+            channel.addEventListener('bufferedamountlow', onLow);
+            channel.addEventListener('close', onStop);
+            channel.addEventListener('error', onStop);
+            signal.addEventListener('abort', onStop);
+            onLow(); // Close/drain can race with listener registration.
+        });
     }
 
     getConnectionHash() {
@@ -865,6 +955,7 @@ class RTCPeer extends Peer {
     }
 
     _disconnect() {
+        this._failFileTransfer(this._fileTransfer, false, undefined, false);
         if (this._conn && this._channel) {
             this._channel.onclose = null;
             this._channel.close();
@@ -1085,7 +1176,7 @@ class PeersManager {
     }
 
     _onRespondToFileTransferRequest(detail) {
-        this.peers[detail.to]._respondToFileTransferRequest(detail.accepted);
+        void this.peers[detail.to]?._respondToFileTransferRequest(detail.accepted, detail.userGesture, detail.request);
     }
 
     async _onFilesSelected(message) {
@@ -1143,7 +1234,9 @@ class PeersManager {
     _onPeerDisconnected(peerId) {
         const peer = this.peers[peerId];
         delete this.peers[peerId];
-        if (!peer || !peer._conn) return;
+        if (!peer) return;
+        peer._failFileTransfer(peer._fileTransfer);
+        if (!peer._conn) return;
         if (peer._channel) peer._channel.onclose = null;
         peer._conn.close();
         peer._busy = false;
@@ -1236,85 +1329,5 @@ class PeersManager {
             }
         }
         return peerIds;
-    }
-}
-
-class FileChunker {
-
-    constructor(file, onChunk, onPartitionEnd) {
-        this._chunkSize = 64000; // 64 KB
-        this._maxPartitionSize = 1e6; // 1 MB
-        this._offset = 0;
-        this._partitionSize = 0;
-        this._file = file;
-        this._onChunk = onChunk;
-        this._onPartitionEnd = onPartitionEnd;
-        this._reader = new FileReader();
-        this._reader.addEventListener('load', e => this._onChunkRead(e.target.result));
-    }
-
-    nextPartition() {
-        this._partitionSize = 0;
-        this._readChunk();
-    }
-
-    _readChunk() {
-        const chunk = this._file.slice(this._offset, this._offset + this._chunkSize);
-        this._reader.readAsArrayBuffer(chunk);
-    }
-
-    _onChunkRead(chunk) {
-        this._offset += chunk.byteLength;
-        this._partitionSize += chunk.byteLength;
-        this._onChunk(chunk);
-        if (this.isFileEnd()) return;
-        if (this._isPartitionEnd()) {
-            this._onPartitionEnd(this._offset);
-            return;
-        }
-        this._readChunk();
-    }
-
-    repeatPartition() {
-        this._offset -= this._partitionSize;
-        this.nextPartition();
-    }
-
-    _isPartitionEnd() {
-        return this._partitionSize >= this._maxPartitionSize;
-    }
-
-    isFileEnd() {
-        return this._offset >= this._file.size;
-    }
-}
-
-class FileDigester {
-
-    constructor(meta, totalSize, totalBytesReceived, callback) {
-        this._buffer = [];
-        this._bytesReceived = 0;
-        this._size = meta.size;
-        this._name = meta.name;
-        this._mime = meta.mime;
-        this._totalSize = totalSize;
-        this._totalBytesReceived = totalBytesReceived;
-        this._callback = callback;
-    }
-
-    unchunk(chunk) {
-        this._buffer.push(chunk);
-        this._bytesReceived += chunk.byteLength || chunk.size;
-        this.progress = (this._totalBytesReceived + this._bytesReceived) / this._totalSize;
-        if (isNaN(this.progress)) this.progress = 1
-
-        if (this._bytesReceived < this._size) return;
-        // we are done
-        const blob = new Blob(this._buffer)
-        this._buffer = null;
-        this._callback(new File([blob], this._name, {
-            type: this._mime || "application/octet-stream",
-            lastModified: new Date().getTime()
-        }));
     }
 }

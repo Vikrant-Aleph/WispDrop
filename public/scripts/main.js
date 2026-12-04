@@ -13,6 +13,7 @@ class PairDrop {
             "scripts/browser-tabs-connector.js",
             "scripts/util.js",
             "scripts/network.js",
+            "scripts/stream-writer.js",
             "scripts/ui.js",
             "scripts/libs/heic2any.min.js",
             "scripts/libs/no-sleep.min.js",
@@ -58,6 +59,7 @@ class PairDrop {
         // Load deferred assets
         console.log("Load deferred assets...");
         await this.loadDeferredAssets();
+        void TransferStorage.cleanup().catch(() => {});
         console.log("Loading of deferred assets completed.");
 
         console.log("Hydrate UI...");

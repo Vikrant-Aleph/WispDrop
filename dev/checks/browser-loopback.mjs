@@ -1,21 +1,25 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createCipheriv, createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createReadStream, createWriteStream, existsSync } from 'node:fs';
+import { mkdir, mkdtemp, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { Readable, Writable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { createInflateRaw } from 'node:zlib';
 
 // Run with Node 24, existing project dependencies and locally installed Chromium:
-// node dev/checks/browser-loopback.mjs [--root <checkout>] [--browser <binary>] [--guard]
-const options = { root: fileURLToPath(new URL('../..', import.meta.url)), browser: process.env.BROWSER_BIN, guard: false };
+// node dev/checks/browser-loopback.mjs [--root <checkout>] [--browser <binary>] [--guard] [--stream]
+const options = { root: fileURLToPath(new URL('../..', import.meta.url)), browser: process.env.BROWSER_BIN, guard: false, stream: false };
 for (let i = 2; i < process.argv.length; i++) {
     const arg = process.argv[i];
     if (arg === '--guard') options.guard = true;
+    else if (arg === '--stream') options.stream = true;
     else if ((arg === '--root' || arg === '--browser') && process.argv[i + 1] && !process.argv[i + 1].startsWith('--')) {
         options[arg.slice(2)] = process.argv[++i];
     } else throw new Error(`Unknown or incomplete option: ${arg}`);
@@ -324,20 +328,218 @@ async function normalPortion(a, b, port) {
     const outgoing = join(work, fileName);
     const bytes = Buffer.from(Array.from({ length: 65_536 }, (_, index) => (index * 73 + 29) % 256));
     await writeFile(outgoing, bytes);
-    const { root } = await a.cdp.send('DOM.getDocument');
-    const { nodeId } = await a.cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: 'x-peer input[type=file]' });
-    assert(nodeId, 'Peer file input not found');
-    await a.cdp.send('DOM.setFileInputFiles', { nodeId, files: [outgoing] });
-    await waitFor('receiver accept request button', () => b.cdp.eval(visible('#receive-request-dialog[show] #accept-request:enabled')));
-    await b.cdp.eval(`document.querySelector('#accept-request').click()`);
-    await waitFor('receiver file dialog', () => b.cdp.eval(visible('#receive-file-dialog[show] #download-btn:enabled')));
-    const received = await waitFor('downloaded file on disk', () => readFile(join(b.downloads, fileName)).catch(err => {
-        if (err.code === 'ENOENT') return null;
-        throw err;
-    }));
+    await sendFiles(a, b, [outgoing]);
+    const path = await waitForDownload(b, name => name === fileName);
+    const received = await readFile(path);
     assert.equal(received.length, bytes.length);
     assert.equal(sha256(received), sha256(bytes));
     console.log(`PASS: accepted file transfer downloaded ${received.length} B, SHA-256 ${sha256(received)}`);
+}
+
+const MiB = 1024 * 1024;
+const streamTimeout = 90_000;
+const acceptSelector = '#receive-request-dialog[show] #accept-request:enabled';
+const downloadSelector = '#receive-file-dialog[show] #download-btn:enabled';
+
+async function acceptByMouse(context) {
+    const pos = await waitFor('clickable receive request button', () => context.cdp.eval(`(() => {
+        const button = document.querySelector(${JSON.stringify(acceptSelector)});
+        if (!button) return null;
+        const { x, y, width, height } = button.getBoundingClientRect();
+        const center = { x: x + width / 2, y: y + height / 2 };
+        return button.contains(document.elementFromPoint(center.x, center.y)) ? center : null;
+    })()`));
+    await context.cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...pos });
+    await context.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...pos });
+}
+
+async function sendFiles(sender, receiver, files, { timeout = 15_000, waitForDialog = true } = {}) {
+    const { root } = await sender.cdp.send('DOM.getDocument');
+    const { nodeId } = await sender.cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: 'x-peer input[type=file]' });
+    assert(nodeId, 'Peer file input not found');
+    await sender.cdp.send('DOM.setFileInputFiles', { nodeId, files });
+    await acceptByMouse(receiver);
+    if (waitForDialog) await waitFor('receiver file dialog', () => receiver.cdp.eval(visible(downloadSelector)), timeout);
+}
+
+async function closeFileDialog(context) {
+    await context.cdp.eval(`document.querySelector('#receive-file-dialog[show] [close]').click()`);
+    await waitFor('file dialog to release its display slot', () => context.cdp.eval(`(() => {
+        const dialog = pairDrop.receiveFileDialog;
+        return !dialog._busy && !dialog._closing && !dialog._activeBatch;
+    })()`));
+}
+
+async function waitForDownload(context, match, timeout = 15_000) {
+    return waitFor('completed receiver download on disk', async () => {
+        const names = (await readdir(context.downloads)).filter(name => !name.endsWith('.crdownload') && match(name));
+        assert(names.length <= 1, 'Unexpected duplicate downloads');
+        return names.length === 1 && join(context.downloads, names[0]);
+    }, timeout);
+}
+
+async function generateFixture(name, size) {
+    // Deterministic, not real user data and not unrealistically compressible.
+    const key = createHash('sha256').update(`wispdrop fixture: ${name}`).digest();
+    const cipher = createCipheriv('aes-256-ctr', key, Buffer.alloc(16));
+    const block = Buffer.alloc(MiB);
+    const path = join(work, name);
+    function* encodedBlocks() {
+        for (let left = size; left > 0; left -= block.length) yield cipher.update(block.subarray(0, Math.min(left, block.length)));
+        yield cipher.final();
+    }
+    await pipeline(Readable.from(encodedBlocks()), createWriteStream(path, { flags: 'wx' }));
+    assert.equal((await stat(path)).size, size);
+    return { path, name, size, hash: (await digestStream(createReadStream(path))).hash };
+}
+
+async function digestStream(source, decompress) {
+    const hash = createHash('sha256');
+    let size = 0;
+    const sink = new Writable({ write(chunk, encoding, done) {
+        hash.update(chunk);
+        size += chunk.length;
+        done();
+    } });
+    if (decompress) await pipeline(source, createInflateRaw(), sink);
+    else await pipeline(source, sink);
+    return { hash: hash.digest('hex'), size };
+}
+
+async function opfsSnapshot(context) {
+    return context.cdp.eval(`(async () => {
+        const files = [];
+        async function scan(directory, path) {
+            for await (const [name, handle] of directory.entries()) {
+                const childPath = path + '/' + name;
+                if (handle.kind === 'directory') await scan(handle, childPath);
+                else files.push({ path: childPath, size: (await handle.getFile()).size });
+            }
+        }
+        await scan(await navigator.storage.getDirectory(), '');
+        return files;
+    })()`);
+}
+
+const newOpfsFiles = (before, after) => after.filter(file => !before.some(old => old.path === file.path));
+
+async function assertZipEntries(path, fixtures) {
+    // Small standard ZIP verifier independent of the application's ZIP writer.
+    // Read central/local headers and stream the payload; never extract by archive path.
+    const zip = await open(path, 'r');
+    try {
+        const read = async (position, length) => {
+            const { bytesRead, buffer } = await zip.read(Buffer.alloc(length), 0, length, position);
+            assert.equal(bytesRead, length, 'Unexpected end of ZIP');
+            return buffer;
+        };
+        const { size } = await zip.stat();
+        const tail = await read(Math.max(0, size - 65557), Math.min(size, 65557));
+        let end = -1;
+        for (let i = tail.length - 22; i >= 0; i--) {
+            if (tail.readUInt32LE(i) === 0x06054b50 && i + 22 + tail.readUInt16LE(i + 20) === tail.length) { end = i; break; }
+        }
+        assert(end >= 0, 'ZIP end of central directory missing');
+        assert.equal(tail.readUInt32LE(end + 4), 0, 'Fixture must be in a single-volume ZIP');
+        const totalEntries = tail.readUInt16LE(end + 10);
+        assert.equal(totalEntries, fixtures.length);
+        assert.equal(tail.readUInt16LE(end + 8), totalEntries);
+        const directory = tail.readUInt32LE(end + 16);
+        const directoryEnd = directory + tail.readUInt32LE(end + 12);
+        assert(directoryEnd <= size - tail.length + end);
+        let cursor = directory;
+        const verified = new Set();
+        for (let i = 0; i < totalEntries; i++) {
+            const central = await read(cursor, 46);
+            assert.equal(central.readUInt32LE(0), 0x02014b50);
+            assert.equal(central.readUInt16LE(8) & 1, 0, 'Fixture ZIP must not be encrypted');
+            const method = central.readUInt16LE(10);
+            assert([0, 8].includes(method), `Unexpected ZIP compression ${method}`);
+            const compressed = central.readUInt32LE(20);
+            const nameBytes = central.readUInt16LE(28);
+            const name = (await read(cursor + 46, nameBytes)).toString('utf8');
+            const fixture = fixtures.find(item => item.name === name);
+            assert(fixture && !verified.has(name), `Unexpected ZIP entry: ${name}`);
+            assert.equal(central.readUInt32LE(24), fixture.size);
+            const offset = central.readUInt32LE(42);
+            const local = await read(offset, 30);
+            assert.equal(local.readUInt32LE(0), 0x04034b50);
+            assert.equal(local.readUInt16LE(8), method);
+            assert.equal((await read(offset + 30, local.readUInt16LE(26))).toString('utf8'), name);
+            const start = offset + 30 + local.readUInt16LE(26) + local.readUInt16LE(28);
+            assert(compressed > 0 && start + compressed <= directory);
+            const result = await digestStream(createReadStream(path, { start, end: start + compressed - 1 }), method === 8);
+            assert.deepEqual(result, { size: fixture.size, hash: fixture.hash });
+            verified.add(name);
+            cursor += 46 + nameBytes + central.readUInt16LE(30) + central.readUInt16LE(32);
+        }
+        assert.equal(cursor, directoryEnd);
+    } finally {
+        await zip.close();
+    }
+}
+
+async function streamPortion(a, b) {
+    phase = 'stream small-file control';
+    assert.deepEqual(await opfsSnapshot(b), [], 'Small file must not allocate OPFS temporary files');
+    await closeFileDialog(b);
+    await b.cdp.eval(`(() => {
+        window.__unexpectedPickerCalls = 0;
+        Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: async () => {
+            window.__unexpectedPickerCalls++;
+            throw new DOMException('Unexpected picker call', 'AbortError');
+        } });
+    })()`);
+
+    let fallback;
+    for (const [name, size] of [['exact', 50 * MiB], ['fallback', 51 * MiB]]) {
+        phase = `stream ${name} single-file OPFS path`;
+        if (name === 'fallback') await b.cdp.eval(`void Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined })`);
+        const fixture = await generateFixture(`wispdrop-${name}-${size / MiB}MiB.bin`, size);
+        if (name === 'fallback') fallback = fixture;
+        const before = await opfsSnapshot(b);
+        await sendFiles(a, b, [fixture.path], { timeout: streamTimeout });
+        const path = await waitForDownload(b, name => name === fixture.name, streamTimeout);
+        const stored = newOpfsFiles(before, await opfsSnapshot(b));
+        assert.deepEqual(stored.map(file => file.size), [size], 'Receiver must retain the expected real OPFS file');
+        assert.deepEqual(await digestStream(createReadStream(path)), { size, hash: fixture.hash });
+        assert.equal(await b.cdp.eval(`window.__unexpectedPickerCalls`), 0);
+        console.log(`PASS: ${name} ${size / MiB} MiB OPFS disk file and download; SHA-256 ${fixture.hash}`);
+        await closeFileDialog(b);
+    }
+
+    phase = 'stream large multi-file native ZIP download';
+    const parts = await Promise.all([26, 25].map(size => generateFixture(`wispdrop-zip-${size}MiB.bin`, size * MiB)));
+    const beforeZip = await opfsSnapshot(b);
+    await sendFiles(a, b, parts.map(file => file.path), { timeout: streamTimeout });
+    const zipPath = await waitForDownload(b, name => name.endsWith('.zip'), streamTimeout);
+    const zipOutput = await digestStream(createReadStream(zipPath));
+    const stored = newOpfsFiles(beforeZip, await opfsSnapshot(b));
+    assert(stored.some(file => file.size === zipOutput.size), 'ZIP download must have a real OPFS-backed output');
+    await assertZipEntries(zipPath, parts);
+    console.log(`PASS: 51 MiB aggregate batch downloaded as ${zipOutput.size} B OPFS-backed ZIP SHA-256 ${zipOutput.hash}; entry hashes ${parts.map(file => file.hash).join(', ')}`);
+    await closeFileDialog(b);
+
+    phase = 'stream direct picker cancellation via CDP trusted click';
+    await b.cdp.eval(`(() => {
+        window.__pickerCalls = [];
+        let event;
+        window.addEventListener('click', click => { if (click.target.id === 'accept-request') event = click; }, true);
+        Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: async ({ suggestedName }) => {
+            window.__pickerCalls.push({ suggestedName, trusted: event?.isTrusted, active: navigator.userActivation.isActive });
+            throw new DOMException('Synthetic picker cancellation', 'AbortError');
+        } });
+    })()`);
+    const beforeCancel = await opfsSnapshot(b);
+    const downloads = await readdir(b.downloads);
+    await sendFiles(a, b, [fallback.path], { waitForDialog: false });
+    const calls = await waitFor('direct picker stub call', () => b.cdp.eval(`window.__pickerCalls.length && window.__pickerCalls`));
+    assert.deepEqual(calls, [{ suggestedName: fallback.name, trusted: true, active: true }]);
+    await waitFor('sender to leave rejected transfer', () => a.cdp.eval(`Object.values(pairDrop.peers.peers).every(peer => !peer._fileTransfer)`));
+    assert.equal(await b.cdp.eval(`!!document.querySelector('#receive-file-dialog[show]')`), false);
+    assert.deepEqual(newOpfsFiles(beforeCancel, await opfsSnapshot(b)), [], 'No OPFS fallback on picker cancellation');
+    assert.deepEqual(await readdir(b.downloads), downloads, 'No receiver download on picker cancellation');
+    console.log('PASS: a trusted CDP receive click reached the picker stub with active user activation; cancellation produced no download or OPFS fallback (no native dialog tested)');
 }
 
 async function guardPortion(port, proxyPort) {
@@ -393,6 +595,7 @@ try {
     const b = await openBrowser('normal-us', port, proxyPort, 'en-US');
     console.log(`Loopback browser smoke: ${process.version}; ${a.version}; app http://${loopback}:${port}/; root ${root}`);
     await normalPortion(a, b, port);
+    if (options.stream) await streamPortion(a, b);
     if (options.guard) await guardPortion(port, proxyPort);
     console.log(`PASS: browser loopback smoke (${((Date.now() - started) / 1000).toFixed(1)} s)`);
 } catch (error) {
