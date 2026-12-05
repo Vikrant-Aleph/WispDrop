@@ -19,6 +19,6 @@
 | T-0002 | 信令层安全加固（SEC-01–SEC-04） | security | DONE（C04 正式验收，托管 CI/真实环境未验证） | NOT_MERGED / NOT_RELEASED | [任务入口](T-0002-signaling-hardening/TASK.md) | 主开发 Agent；独立审查 `security-review` |
 | T-0003 | WispDrop 品牌重命名 | brand | DONE（C02 正式验收并原地归档；R-001 缓存风险已接受；视觉与整站浏览器/PWA 未验证） | NOT_MERGED / NOT_RELEASED | [任务入口](T-0003-wispdrop-brand/TASK.md) | 主开发 Agent；独立审查 Agent |
 | T-0004 | 运行基线与许可/产物核对 | engineering + license | DONE（REVIEW-002 复审通过并原地归档；分发产物未构建，许可待确认项未关闭，Docker/CI 未验证） | NOT_MERGED / NOT_RELEASED | [任务入口](T-0004-runtime-baseline-and-license/TASK.md) | 主开发 Agent；独立审查 Agent |
-| T-0005 | 信令与大文件传输 | security + transfer | DONE（REVIEW-004 复审通过并原地归档；限本机 Chrome/Node 回环；跨平台、2 GB/1.5 GB、企业策略、Docker/发行产物未验证） | NOT_MERGED / NOT_RELEASED | [任务入口](T-0005-resilient-transfers/TASK.md) | 主开发 Agent；独立审查 Agent |
+| T-0005 | 信令与大文件传输 | security + transfer | DONE（REVIEW-004 复审通过并原地归档；已作为 `da917fc` 提交并本地快进合并到 `master`；限本机 Chrome/Node 回环；跨平台、2 GB/1.5 GB、企业策略、Docker/发行产物未验证） | MERGED（本地 master，未推送） / NOT_RELEASED | [任务入口](T-0005-resilient-transfers/TASK.md) | 主开发 Agent；独立审查 Agent |
 
-历史证据：[接手审计 AUDIT-001](../../AUDIT-001.md) 保留原路径，当前只存在于 `D:\project\WispDrop` 的未提交工作区，不是活动任务或实施授权。其他工作区若缺该文件，应标明可访问性限制；不要重建一份冒充原件。
+历史证据：[接手审计 AUDIT-001](../../AUDIT-001.md) 保留原路径；现已随 `da917fc` 提交到本地 `master`，不是活动任务或实施授权。其他工作区若缺该文件，应标明可访问性限制；不要重建一份冒充原件。

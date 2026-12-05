@@ -1,10 +1,10 @@
 # REPORT-001｜T-0005 信令与大文件传输：归档记录
 
 - 任务：T-0005｜日期：2026-12-05（Asia/Shanghai）｜关联 [SPEC-001](SPEC-001.md) / [PLAN-001](PLAN-001.md)（`APPROVED`，无替代版本）｜**审查循环结束，按负责人指示原地归档**。
-- 候选：`D:\project\WispDrop` / `dev-custom` @ `75878c8cbe75171e23c94584cf329bacc56f5f4f` 加未提交工作区（暂存区空，唯一 worktree；累计指纹 `547880b1a574d355fd702811ee1609e638ec0f4bb72288cab15ea857c2872d16`）。
+- 候选：归档前为 `D:\project\WispDrop` / `dev-custom` @ `75878c8cbe75171e23c94584cf329bacc56f5f4f` 加未提交工作区（暂存区空，唯一 worktree；累计指纹 `547880b1a574d355fd702811ee1609e638ec0f4bb72288cab15ea857c2872d16`）。归档后按负责人要求提交为 `da917fcb6a5690910eea40ef9e12f37fc0a8095a`，并从 `dev-custom` 本地快进合并到 `master`。
 - 审查结论：[REVIEW-003](REVIEW-003.md) 通过原 `93b4cd48…` 候选（限本机 Chrome/Node 回环）；[REVIEW-004](REVIEW-004.md) 对随后 R-009–R-011 局部修补独立通过。R-001–R-008 维持 REVIEW-003 的 `VERIFIED`；R-009–R-011 由 REVIEW-004 `VERIFIED`；R-004 为 `REJECTED`。没有新 P0/P1。
-- 负责人决定：2026-12-05 指示“归档吧”，结束审查循环并原地归档；接受本机回环范围内的审查结论。归档不是提交、合并、发布或部署授权。
-- 集成 / 发布：`NOT_MERGED` / `NOT_RELEASED`。归档不改变该状态，不创建正式 Release、镜像或可分发提交。
+- 负责人决定：2026-12-05 先指示“归档吧”，结束审查循环并原地归档；随后明确要求提交工作区并合并当前分支到主分支。归档与合并接受本机回环范围的审查结论，不授权推送、发布或部署。归档候选以 `da917fc` 提交并从 `dev-custom` 快进到 `master`；`master` 当前领先 `origin/master`，未推送。
+- 集成 / 发布：`MERGED（本地 master，未推送）` / `NOT_RELEASED`。未创建正式 Release、镜像或远程推送。
 
 ## 验收结论
 
@@ -45,7 +45,7 @@
 - 实施：[IMPLEMENTATION-001](IMPLEMENTATION-001.md)｜[IMPLEMENTATION-002](IMPLEMENTATION-002.md)｜[IMPLEMENTATION-003](IMPLEMENTATION-003.md)；历史报告未被改写。
 - 审查：[REVIEW-001](REVIEW-001.md)｜[REVIEW-002](REVIEW-002.md)｜[REVIEW-003](REVIEW-003.md)｜[REVIEW-004](REVIEW-004.md)。
 - 证据：[TEST-001](evidence/TEST-001-browser-memory.json)（历史）｜[TEST-002](evidence/TEST-002-browser-memory.json)（当前输入/曲线）。
-- 回滚：本任务候选未提交；回滚按 [FIXES](FIXES.md) 的候选清单恢复到 HEAD `75878c8cbe75171e23c94584cf329bacc56f5f4f` 加原有工作区内容。无服务端、依赖、许可证或 schema 迁移；未授权自动回滚。
-- 跨 worktree：未提交候选、审查和证据仅对 `D:\project\WispDrop` / `dev-custom` 可访问；其他 worktree 需核对内容指纹。
+- 回滚：归档候选现为 `da917fc`（包含归档记录与实现）；回滚需恢复该提交涉及的代码、测试和文档，或从 `75878c8` 父提交恢复。无服务端、依赖、许可证或 schema 迁移；未授权自动回滚、推送或发布。
+- 跨 worktree：提交 `da917fc` 及其审查/证据已进入 `dev-custom` 和本地 `master`；`origin/master` 尚未更新（本地领先、未推送）。其他 worktree 仍需实际获取该提交或核对内容指纹。
 
-**归档结论：T-0005 在已批准的本机 Chrome/Node 回环范围内完成审查并原地归档；R-001–R-011 均有结论，没有未关闭 P0/P1。未验证平台、2 GB/1.5 GB 和企业/真实设备场景保持开放，不因归档变为已通过；本结论不等于提交、合并、发布或部署。**
+**归档结论：T-0005 在已批准的本机 Chrome/Node 回环范围内完成审查并原地归档；R-001–R-011 均有结论，没有未关闭 P0/P1。归档后按负责人要求提交 `da917fc` 并本地快进合并到 `master`，未推送。未验证平台、2 GB/1.5 GB 和企业/真实设备场景保持开放，不因归档或本地合并变为已通过；本结论不等于远程合并、发布或部署。**

@@ -2,7 +2,7 @@
 
 来源：[REVIEW-001](REVIEW-001.md)、[REVIEW-002](REVIEW-002.md)、[REVIEW-003](REVIEW-003.md)、[REVIEW-004](REVIEW-004.md)。本次修补从 [IMPLEMENTATION-003](IMPLEMENTATION-003.md) 的已审查工作区候选 `93b4cd482a1c3918bfa6cf952d8c37a744409c8a423a1f19101eeb6902dec721` 起步（HEAD `75878c8cbe75171e23c94584cf329bacc56f5f4f`）；已逐文件重算一致。有效 [SPEC-001](SPEC-001.md) / [PLAN-001](PLAN-001.md) 与 [D-007](DECISIONS.md#L3) 不变。
 
-下表旧项 R-001–R-008 的 `VERIFIED` 是**转录独立审查 [REVIEW-003 §3](REVIEW-003.md#L62-L73)**，只绑定该已审查候选及各项注明的范围；R-009–R-011 由 [REVIEW-004](REVIEW-004.md) 对当前未提交候选复验。
+下表旧项 R-001–R-008 的 `VERIFIED` 是**转录独立审查 [REVIEW-003 §3](REVIEW-003.md#L62-L73)**，只绑定该已审查候选及各项注明的范围；R-009–R-011 由 [REVIEW-004](REVIEW-004.md) 对归档候选（随后提交为 `da917fc`）复验。归档后按负责人要求提交并本地快进合并到 `master`；本文件中的“未提交”描述仅指相应审查/归档时点。
 
 | ID | 首轮 / 原级 | 实际优先级 | 核实与根因 | 状态 |
 | --- | --- | --- | --- | --- |
@@ -36,7 +36,7 @@
   - `node dev/checks/browser-loopback.mjs --download-fallback`（Chrome 158 / Node 24.18，6.9 s，退出 0）：仅用测试夹具抑制隐藏 iframe 导航；自动下载、主按钮重试及合成点击不发 Blob；真实点击才从原文件发起下载并解除旧 Worker 的读取租约。磁盘 52,428,800 B（50 MiB），SHA-256 `f1bf9c725911b8385ea8bd5c873ecca45d723a3c8fd9d36cfc2f22af50a2cd45`，关结果后源文件和对象 URL 仍可读。没有模拟绕过全站下载权限的能力；原生器限制、Firefox/Safari/移动/企业策略仍未实测。HEAD/Range/非 owner 的拒绝边界由现有 Worker 定向测试复验，不为回退而放宽。
   - [接收定向测试](../../../dev/checks/receive-ui.test.mjs)覆盖失败后显式点击、挂起流切换与过期回执、ZIP 产物、打包失败后的当前选项、内存批次隐藏入口和页面关结果后的保留。[授权范围](DECISIONS.md#L3)及验收条款不变，局部兼容修补无新接口、依赖或迁移。
 - **[R-010](REVIEW-003.md#L105-L114)：** 对 `93b4cd48…`，以 [REVIEW-003 §2.2](REVIEW-003.md#L51-L60) 接管其独立重采的数据，不回填或修改 [IMPLEMENTATION-003](IMPLEMENTATION-003.md)，也不把旧 [TEST-001](evidence/TEST-001-browser-memory.json) 当成当前曲线。现候选另存 [TEST-002 原始曲线与比较文件](evidence/TEST-002-browser-memory.json)（SHA-256 `f0d07152dc5249764d2674958b14b511a8c94d6025d2b3c8f4b4e77b822fd340`），包含 [153 文件浏览器输入指纹](evidence/TEST-002-browser-memory.json#L12-L17) `af6d9b705d7aed03068cc2702656e42453b598ec8a5e49930da29cab575144b9` 和 [原样复跑命令](evidence/TEST-002-browser-memory.json#L634-L670)。两次 Windows Chrome 回环 `--resume --memory` 和 `--compare` 全部退出 0，分别收集 35 / 125 个样本（501 / 502 ms 中位周期，无 OS 或 CDP 缺样），校验真实下载哈希、尾部字节与 OPFS 清理。500 MiB 发送/接收进程树私有驻留峰值分别比基线增加 48,300,032 B / 147,017,728 B，128 MiB 的对应增量为 47,198,208 B / 163,827,712 B；两次观察未随 3.906 倍文件体积成比例增长。128 MiB 接收端增量大于夹具，不能把这组结果说成各个样本都无内存峰值或通用上限。它只覆盖本机正常流式、两段续传与浏览器进程树，不是普通 Blob 路径、2 GB、移动端或单渲染进程阈值的复验。
-- **[R-011](REVIEW-003.md#L116-L125)：** 本台账转录独立报告的结果及范围；[TASK](TASK.md)区分上次通过的候选与当前局部修补；R-009–R-011 已由 [REVIEW-004](REVIEW-004.md) 对当前未提交候选独立签发复验结论，不能用历史通过代替。[索引](../INDEX.md)已按负责人归档指示更新为 `DONE`，任务目录和 ID 保持不变。
+- **[R-011](REVIEW-003.md#L116-L125)：** 本台账转录独立报告的结果及范围；[TASK](TASK.md)区分上次通过的候选与当前局部修补；R-009–R-011 已由 [REVIEW-004](REVIEW-004.md) 对归档候选（随后提交为 `da917fc`）独立签发复验结论，不能用历史通过代替。[索引](../INDEX.md)已按负责人归档指示更新为 `DONE`，并在提交/合并后标为本地 `MERGED`、未推送。
 
 ### 自检与复验命令
 
@@ -54,14 +54,14 @@ git diff --check
 
 ### REVIEW-004 复验
 
-- [REVIEW-004](REVIEW-004.md) 在同一未提交候选 `547880b1…` 上重算：静态 29/56/177、0 问题；无依赖 24/24；信令 10/10；定向 74/74；`--download-fallback` 7.1 s；含慢下载、500 MiB 续传和回退的全量 212.9 s，均退出 0。
+- [REVIEW-004](REVIEW-004.md) 在归档候选（提交前工作区）`547880b1…` 上重算：静态 29/56/177、0 问题；无依赖 24/24；信令 10/10；定向 74/74；`--download-fallback` 7.1 s；含慢下载、500 MiB 续传和回退的全量 212.9 s，均退出 0。
 - R-009 的普通下载回退已在 Chrome 实测 50 MiB（SHA-256 `f1bf9c725911b8385ea8bd5c873ecca45d723a3c8fd9d36cfc2f22af50a2cd45`）：隐藏 iframe 和主按钮均未绕过，只有受信任独立点击才发起对象 URL 下载；关闭结果后源和 URL 保留。
 - R-010 的 153 文件浏览器输入指纹重算为 `af6d9b705d7aed03068cc2702656e42453b598ec8a5e49930da29cab575144b9`；`TEST-002` 文件哈希 `f0d07152dc5249764d2674958b14b511a8c94d6025d2b3c8f4b4e77b822fd340`，包含 35/125 个样本且无采样缺口。
 - R-011 的旧 R-001–R-008 状态已按 REVIEW-003 转录，R-009–R-011 由 REVIEW-004 单独状态收口；不把本机结果外推到未测平台。
 
-### 本轮未提交候选指纹
+### 归档候选指纹（归档时）
 
-工作区 `D:\project\WispDrop`、分支 `dev-custom`，HEAD `75878c8cbe75171e23c94584cf329bacc56f5f4f`，无暂存。比起原审查候选 `93b4cd48…`，本轮修改 `index.html`、接收 UI、中英文提示与 SW 世代、三份测试及开发/FAQ 文档，新增 TEST-002，并同步任务记录。不改 Worker 下载授权、服务器、依赖、根许可、署名或历史审查/实施文件。下表覆盖自 HEAD 起的累计源码、测试、长文档和数据证据（排除索引、台账、动态进度、历史审查与实施报告），工作区未提交，其他 worktree 或只检出 HEAD 不含这些内容。
+工作区 `D:\project\WispDrop`、分支 `dev-custom`，归档前 HEAD `75878c8cbe75171e23c94584cf329bacc56f5f4f`，当时无暂存；随后提交为 `da917fc` 并从 `dev-custom` 快进合并到 `master`，未推送。比起原审查候选 `93b4cd48…`，本轮修改 `index.html`、接收 UI、中英文提示与 SW 世代、三份测试及开发/FAQ 文档，新增 TEST-002，并同步任务记录。不改 Worker 下载授权、服务器、依赖、根许可、署名或历史审查/实施文件。下表覆盖自 HEAD 起的累计源码、测试、长文档和数据证据（排除索引、台账、动态进度、历史审查与实施报告）；归档时工作区未提交，随后已提交为 `da917fc` 并快进合并到本地 `master`，其他 worktree 或只检出旧 HEAD 的副本不含这些内容。
 
 复算：取 [IMPLEMENTATION-003](IMPLEMENTATION-003.md#L33-L35) 相同范围的累计改动（含未跟踪文件）；按 PowerShell `Sort-Object -Unique`，每行 `git hash-object --path=<路径>` ID、两个空格、路径、LF。清单 SHA-256 **`547880b1a574d355fd702811ee1609e638ec0f4bb72288cab15ea857c2872d16`**。该累积指纹不同于 TEST-002 的浏览器输入专用指纹。
 
