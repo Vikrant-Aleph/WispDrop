@@ -499,10 +499,21 @@ class Peer {
         return state;
     }
 
+    _waitingForResumeHeader(state) {
+        return state.direction === 'receive' && state.resumeEnabled &&
+            (state.phase === 'accepted' || state.phase === 'resume-ready');
+    }
+
     _touchFileTransfer(state) {
         if (this._fileTransfer !== state) return;
         clearTimeout(state.timeout);
-        state.timeout = setTimeout(() => this._failFileTransfer(state, true, this._fileFailureReason(state)), 120_000);
+        state.timeout = setTimeout(() => {
+            if (this._fileTransfer !== state) return;
+            const preserve = this._waitingForResumeHeader(state);
+            const resumeWait = preserve || state.phase === 'await-offset' || state.phase === 'aligning';
+            if (resumeWait) this._notifyFileTransfer('file-resume-timeout');
+            this._failFileTransfer(state, true, this._fileFailureReason(state), !resumeWait, preserve);
+        }, 120_000);
     }
 
     _fileProgress(progress, status) {
@@ -513,16 +524,32 @@ class Peer {
         Events.fire('notify-user', Localization.getTranslation(`notifications.${key}`, null, params));
     }
 
+    _setReceiveCancellable(state, active) {
+        if (Boolean(state.receiveCancellable) === active) return;
+        state.receiveCancellable = active;
+        Events.fire('receive-transfer-active', {peerId: this._peerId, request: state.request, active});
+    }
+
+    _cancelReceivingTransfer(request) {
+        const state = this._fileTransfer;
+        if (state?.receiveCancellable && state.request === request) {
+            state.cancelRequested = true;
+            this._failFileTransfer(state, true, 'file-transfer-canceled');
+        }
+    }
+
     _clearFileTransfer(state) {
         if (this._fileTransfer !== state) return false;
         this._fileTransfer = null;
         this._busy = false;
         clearTimeout(state.timeout);
+        this._setReceiveCancellable(state, false);
         return true;
     }
 
     _failFileTransfer(state, notifyPeer = false, reason = 'file-stream-error', notify = true, preserve = false) {
         if (!state || !this._clearFileTransfer(state)) return;
+        state.preserve = preserve;
         state.controller.abort();
         this._fileProgress(1, 'wait');
         if (state.request && (state.phase === 'pending' || state.phase === 'preparing')) {
@@ -639,6 +666,7 @@ class Peer {
             const capabilities = state.integrity ? {integrity: TRANSFER_INTEGRITY, transferId: state.transferId} : {};
             if (state.resumeEnabled) capabilities.resume = TRANSFER_RESUME;
             this.sendJSON({type: 'files-transfer-response', accepted: true, ...capabilities});
+            this._setReceiveCancellable(state, true);
             if (this.rtcSupported && !state.integrity) this._notifyFileTransfer('file-integrity-unsupported');
         } catch (error) {
             this._failFileTransfer(state, true, state.mode === 'direct' && ['AbortError', 'NotAllowedError'].includes(error?.name)
@@ -684,8 +712,14 @@ class Peer {
             state.resumeRestarted = false;
         }
         this._touchFileTransfer(state);
-        const session = await TransferResume.prepare({...meta, fingerprint: frame.fileFingerprint},
-            {restart, signal: state.controller.signal});
+        const session = await TransferResume.prepare({...meta, fingerprint: frame.fileFingerprint}, {
+            restart, signal: state.controller.signal, discardOnAbort: () => state.cancelRequested
+        });
+        if (this._fileTransfer !== state) {
+            if (state.preserve) await session?.keep();
+            else await session?.writer.abort();
+            return;
+        }
         const writer = session ? session.writer : await TransferStorage.open(state.mode, meta, state.destination);
         if (this._fileTransfer !== state) { await writer.abort(); return; }
         state.resume = session;
@@ -772,6 +806,7 @@ class Peer {
 
     async _finishReceivedFile(state) {
         const acknowledgement = state.integrity ? {fileId: this._transferFileId(state)} : {};
+        if (state.index + 1 === state.request.header.length) this._setReceiveCancellable(state, false);
         const output = await state.writer.close();
         state.writer = null;
         state.resume = null;
@@ -791,7 +826,7 @@ class Peer {
                 Events.fire('files-received', {
                     integrityVerified: state.integrity,
                     integrityApplicable: this.rtcSupported === true,
-                    peerId: this._peerId, files: state.outputs.map(output => output.file),
+                    peerId: this._peerId, files: state.outputs.map(output => output.file), outputs: state.outputs,
                     imagesOnly: state.request.imagesOnly, totalSize: state.request.totalSize,
                     storageMode: state.mode, release: () => this._releaseReceived(state.outputs)
                 });
@@ -804,9 +839,11 @@ class Peer {
         const state = this._fileTransfer;
         if (!state) return;
         if (frame.accepted === false) {
-            const reason = ['ios-memory-limit', 'file-storage-unavailable', 'file-stream-error', 'file-integrity-failed'].includes(frame.reason)
+            const reason = ['ios-memory-limit', 'file-storage-unavailable', 'file-stream-error', 'file-integrity-failed',
+                'file-transfer-canceled'].includes(frame.reason)
                 ? frame.reason : 'file-stream-error';
-            this._failFileTransfer(state, false, reason, reason !== 'file-stream-error' || state.phase !== 'pending');
+            const preserve = frame.reason === 'file-stream-error' && this._waitingForResumeHeader(state);
+            this._failFileTransfer(state, false, reason, reason !== 'file-stream-error' || state.phase !== 'pending', preserve);
             return;
         }
         if (frame.accepted !== true || state.direction !== 'send' || state.phase !== 'pending') return;
@@ -1268,7 +1305,8 @@ class PeersManager {
         Events.on('signal', e => this._onMessage(e.detail));
         Events.on('peers', e => this._onPeers(e.detail));
         Events.on('files-selected', e => this._onFilesSelected(e.detail));
-        Events.on('respond-to-files-transfer-request', e => this._onRespondToFileTransferRequest(e.detail))
+        Events.on('respond-to-files-transfer-request', e => this._onRespondToFileTransferRequest(e.detail));
+        Events.on('cancel-receiving-transfer', ({detail}) => this.peers[detail.peerId]?._cancelReceivingTransfer(detail.request));
         Events.on('send-text', e => this._onSendText(e.detail));
         Events.on('peer-left', e => this._onPeerLeft(e.detail));
         Events.on('peer-joined', e => this._onPeerJoined(e.detail));

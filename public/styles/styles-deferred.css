@@ -118,6 +118,14 @@ x-peer label {
     position: relative;
 }
 
+x-peer [data-action="cancel-transfer"] {
+    min-height: 2rem;
+    max-width: var(--peer-width);
+    margin-block-start: .25rem;
+    /* The active peer tile disables its send controls, not this button. */
+    pointer-events: auto;
+}
+
 x-peer x-icon {
     --icon-size: 40px;
     margin-bottom: 4px;

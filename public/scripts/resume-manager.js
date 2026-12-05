@@ -77,7 +77,7 @@ class TransferResume {
         return hash;
     }
 
-    static async prepare(meta, { restart = false, signal } = {}) {
+    static async prepare(meta, { restart = false, signal, discardOnAbort } = {}) {
         this._checkSignal(signal);
         if (!this.available() || typeof meta.fingerprint !== 'string' || !this._fingerprint.test(meta.fingerprint) ||
             typeof meta.name !== 'string' || !Number.isSafeInteger(meta.size) || meta.size <= 0 ||
@@ -85,24 +85,43 @@ class TransferResume {
         meta = { fingerprint: meta.fingerprint, name: meta.name, size: meta.size, mime: meta.mime || '' };
         let unlock, db, directory, writable;
         let created = false;
+        let record;
         const fileName = this._fileName(meta.fingerprint);
         try {
             unlock = await this._claim(meta.fingerprint);
             if (!unlock) return null;
-            this._checkSignal(signal);
+            // A user cancel may arrive while acquiring ownership. Once owned, read
+            // the record before unwinding so we can discard only this file's data.
+            if (!(signal?.aborted && discardOnAbort?.())) this._checkSignal(signal);
             db = await this._openDb();
             const root = await navigator.storage.getDirectory();
             directory = await root.getDirectoryHandle(this._directory, { create: true });
-            const record = await this._transaction(db, 'readonly', store => store.get(meta.fingerprint));
+            record = await this._transaction(db, 'readonly', store => store.get(meta.fingerprint));
+            this._checkSignal(signal);
             const restored = !restart && record ? await this._readCheckpoint(directory, meta, record, signal) : null;
             this._checkSignal(signal);
             let handle;
             if (restored) {
                 handle = restored.handle;
             } else {
-                // A previous uncommitted file (or invalid record) may be reset only under ownership.
-                await this._transaction(db, 'readwrite', store => store.delete(meta.fingerprint));
-                await this._remove(directory, fileName);
+                if (record) {
+                    // Reset invalid checkpoints (or an explicit restart) only under ownership.
+                    await this._transaction(db, 'readwrite', store => store.delete(meta.fingerprint));
+                    await this._remove(directory, fileName);
+                } else {
+                    // Without a checkpoint this may be a completed blob download source.
+                    // Leave expiry to the janitor and use generic OPFS for this transfer.
+                    const existing = await directory.getFileHandle(fileName).catch(error => {
+                        if (error.name !== 'NotFoundError') throw error;
+                        return null;
+                    });
+                    if (existing) {
+                        db.close();
+                        await unlock();
+                        this._checkSignal(signal);
+                        return null;
+                    }
+                }
                 this._checkSignal(signal);
                 handle = await directory.getFileHandle(fileName, { create: true });
                 created = true;
@@ -112,7 +131,10 @@ class TransferResume {
             return this._session(meta, restored, record, { db, directory, handle, writable, unlock });
         } catch {
             if (writable) await writable.abort().catch(() => {});
-            if (created) await this._remove(directory, fileName).catch(() => {});
+            const discardRecord = signal?.aborted && discardOnAbort?.() && record?.fileName === fileName &&
+                record.fingerprint === meta.fingerprint && record.name === meta.name && record.size === meta.size;
+            if (discardRecord) await this._transaction(db, 'readwrite', store => store.delete(meta.fingerprint)).catch(() => {});
+            if (created || discardRecord) await this._remove(directory, fileName).catch(() => {});
             if (db) db.close();
             if (unlock) await unlock();
             this._checkSignal(signal);
@@ -163,15 +185,9 @@ class TransferResume {
         let checkpointing;
         let stopping;
         let keep = false;
-        let releasing;
         let recordRemoved = false;
-        const release = () => {
-            if (!releasing) releasing = (async () => {
-                try { await this._remove(directory, fileName); }
-                finally { await unlock(); }
-            })();
-            return releasing;
-        };
+        const lease = TransferStorage._outputLease(navigator.locks, this._lockName(meta.fingerprint),
+            this._directory, fileName, unlock, () => this._remove(directory, fileName));
         const deleteRecord = () => this._transaction(db, 'readwrite', store => store.delete(meta.fingerprint));
         const writer = TransferStorage._writer('opfs', meta, {
             write: bytes => writable.write(bytes),
@@ -184,7 +200,7 @@ class TransferResume {
                 recordRemoved = true;
                 durable = 0;
                 db.close();
-                return { file, release };
+                return { file, ...lease };
             },
             abort: () => writable.abort()
         }, async () => {
@@ -193,7 +209,7 @@ class TransferResume {
                 if (!keep || !durable) {
                     // Attempt both removals even if one of the two storage APIs has failed.
                     try { if (!recordRemoved) await deleteRecord(); }
-                    finally { await release(); }
+                    finally { await lease.release(); }
                 } else {
                     await unlock();
                 }
@@ -258,20 +274,12 @@ class TransferResume {
         catch (error) { if (error.name !== 'NotFoundError') throw error; }
     }
 
+    static _lockName(fingerprint) {
+        return `wispdrop:${this._directory}:${fingerprint}`;
+    }
+
     static _claim(fingerprint) {
-        return new Promise((resolve, reject) => {
-            const task = navigator.locks.request(`wispdrop:${this._directory}:${fingerprint}`, { ifAvailable: true }, lock => {
-                if (!lock) {
-                    resolve(null);
-                    return;
-                }
-                return new Promise(unlock => resolve(async () => {
-                    unlock();
-                    await task;
-                }));
-            });
-            task.catch(reject);
-        });
+        return TransferStorage._holdLock(navigator.locks, this._lockName(fingerprint), { ifAvailable: true });
     }
 
     static _openDb() {

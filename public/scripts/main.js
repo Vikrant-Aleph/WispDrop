@@ -15,6 +15,7 @@ class PairDrop {
             "scripts/network.js",
             "scripts/stream-writer.js",
             "scripts/resume-manager.js",
+            "scripts/opfs-download.js",
             "scripts/ui.js",
             "scripts/libs/heic2any.min.js",
             "scripts/libs/no-sleep.min.js",

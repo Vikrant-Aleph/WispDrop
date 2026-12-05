@@ -137,21 +137,17 @@ class TransferStorage {
         const random = crypto.getRandomValues(new Uint8Array(16));
         const id = Array.from(random, (byte) => byte.toString(16).padStart(2, '0')).join('');
         const name = `${protectedEntry ? 'locked' : 'local'}-${Date.now()}-${id}.tmp`;
-        const unlock = protectedEntry ? await this._holdLock(locks, name) : () => {};
+        const lockName = this._lockName(name);
+        const unlock = protectedEntry ? await this._holdLock(locks, lockName, { ifAvailable: true }) : () => {};
+        if (!unlock) throw new Error('Temporary transfer is in use');
         let owned = false;
-        let releasing;
-        const release = () => {
-            if (!releasing) releasing = (async () => {
-                try {
-                    if (owned) await directory.removeEntry(name);
-                } catch (error) {
-                    if (error.name !== 'NotFoundError') throw error;
-                } finally {
-                    await unlock();
-                }
-            })();
-            return releasing;
-        };
+        const lease = this._outputLease(protectedEntry ? locks : null, lockName, this._tempDirectory, name, unlock, async () => {
+            try {
+                if (owned) await directory.removeEntry(name);
+            } catch (error) {
+                if (error.name !== 'NotFoundError') throw error;
+            }
+        });
 
         try {
             try {
@@ -179,12 +175,12 @@ class TransferStorage {
                     if (stored.size !== written) throw new Error('Temporary transfer size mismatch');
                     // A File backed by the OPFS snapshot; do not read its contents into JavaScript.
                     const file = new File([stored], meta.name, { type: meta.mime || '', lastModified: stored.lastModified });
-                    return { file, release };
+                    return { file, ...lease };
                 },
                 abort: () => writable.abort()
-            }, release);
+            }, lease.release);
         } catch (error) {
-            await release().catch(() => {});
+            await lease.release().catch(() => {});
             throw error;
         }
     }
@@ -193,10 +189,10 @@ class TransferStorage {
         return `wispdrop:${this._tempDirectory}:${name}`;
     }
 
-    static _holdLock(locks, name) {
+    static _holdLock(locks, name, options) {
         return new Promise((resolve, reject) => {
-            const task = locks.request(this._lockName(name), { ifAvailable: true }, (lock) => {
-                if (!lock) throw new Error('Temporary transfer is in use');
+            const task = locks.request(name, options, (lock) => {
+                if (!lock) return resolve(null);
                 return new Promise((unlock) => {
                     resolve(async () => {
                         unlock();
@@ -206,6 +202,46 @@ class TransferStorage {
             });
             task.catch(reject);
         });
+    }
+
+    static _outputLease(locks, lockName, directory, entry, unlock, remove) {
+        let shared;
+        let disposal;
+        const convert = async () => {
+            // Queue the shared lock before letting go of the writer's exclusive lock;
+            // nonblocking writers and janitors cannot take ownership between them.
+            const acquiring = this._holdLock(locks, lockName, { mode: 'shared' }).catch(() => null);
+            await unlock().catch(() => {});
+            return acquiring;
+        };
+        const dispose = (removeEntry) => {
+            disposal ??= (async () => {
+                if (!shared) {
+                    try { if (removeEntry) await remove(); }
+                    finally { await unlock(); }
+                    return;
+                }
+                const unlockShared = await shared;
+                // If conversion failed we no longer have ownership; leave it to the janitor.
+                if (!unlockShared) return;
+                if (!removeEntry) return unlockShared();
+                // Queue exclusive removal before unlocking. A download holding its own
+                // shared lease can continue reading until it releases that lease.
+                const removing = (async () => locks.request(lockName, { mode: 'exclusive' }, remove))();
+                await Promise.all([removing, unlockShared()]);
+            })();
+            return disposal;
+        };
+        return {
+            release: () => dispose(true),
+            preserve: () => dispose(false),
+            downloadSource: async () => {
+                if (!locks || disposal) return null;
+                shared ??= convert();
+                const unlockShared = await shared;
+                return unlockShared && !disposal ? { directory, entry } : null;
+            }
+        };
     }
 
     static async cleanup() {

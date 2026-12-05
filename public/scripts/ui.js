@@ -31,6 +31,7 @@ class PeersUI {
         Events.on('peer-disconnected', e => this._onPeerDisconnected(e.detail));
         Events.on('peers', e => this._onPeers(e.detail));
         Events.on('set-progress', e => this._onSetProgress(e.detail));
+        Events.on('receive-transfer-active', ({detail}) => $(detail.peerId)?.ui?.setReceiveTransfer(detail.request, detail.active));
 
         Events.on('drop', e => this._onDrop(e));
         Events.on('keydown', e => this._onKeyDown(e));
@@ -456,7 +457,8 @@ class PeerUI {
                     <div class="device-name font-body2"></div>
                     <div class="status font-body2"></div>
                 </div>
-            </label>`;
+            </label>
+            <button type="button" data-action="cancel-transfer" hidden></button>`;
 
         this.$el.querySelector('svg use').setAttribute('xlink:href', this._icon());
         this.$el.querySelector('.name').textContent = this._displayName();
@@ -464,6 +466,23 @@ class PeerUI {
 
         this.$label = this.$el.querySelector('label');
         this.$input = this.$el.querySelector('input');
+        this.$cancelReceive = this.$el.querySelector('[data-action="cancel-transfer"]');
+        this.$cancelReceive.addEventListener('click', event => {
+            event.stopPropagation();
+            if (this._receivingRequest) {
+                Events.fire('cancel-receiving-transfer', {peerId: this._peer.id, request: this._receivingRequest});
+            }
+        });
+        for (const type of ['pointerdown', 'touchstart', 'touchend', 'contextmenu']) {
+            this.$cancelReceive.addEventListener(type, event => event.stopPropagation());
+        }
+    }
+
+    setReceiveTransfer(request, active) {
+        if (!active && this._receivingRequest !== request) return;
+        this._receivingRequest = active ? request : null;
+        if (active) this.$cancelReceive.textContent = Localization.getTranslation('peer-ui.cancel-receive');
+        this.$cancelReceive.hidden = !active;
     }
 
     addTypesToClassList() {
@@ -480,7 +499,7 @@ class PeerUI {
         this.$el = document.createElement('x-peer');
         this.$el.id = this._peer.id;
         this.$el.ui = this;
-        this.$el.classList.add('center');
+        this.$el.classList.add('center', 'column');
 
         this.addTypesToClassList();
 
@@ -887,7 +906,7 @@ class ReceiveDialog extends Dialog {
 }
 
 class ReceivedFilesBatch {
-    constructor({files, imagesOnly, totalSize, storageMode, release, integrityVerified, integrityApplicable}) {
+    constructor({files, outputs, imagesOnly, totalSize, storageMode, release, integrityVerified, integrityApplicable}) {
         this.integrityVerified = integrityVerified === true;
         this.integrityApplicable = integrityApplicable === true;
         this.files = files;
@@ -895,9 +914,22 @@ class ReceivedFilesBatch {
         this.totalSize = totalSize;
         this.storageMode = storageMode;
         this.releases = typeof release === 'function' ? [release] : [];
+        this.outputs = new Map((outputs || []).map(output => [output.file, output]));
         this.urls = new Map();
         this.holds = 0;
         this.detached = false;
+        this.deliveredFiles = new Set();
+    }
+
+    addOutput(output) {
+        this.outputs.set(output.file, output);
+        this.releases.push(output.release);
+    }
+
+    markDelivered(file, wholeBatch) {
+        this.deliveredFiles.add(file);
+        this.sourceDrained = wholeBatch || this.files.every(item => this.deliveredFiles.has(item));
+        this._scheduleRelease();
     }
 
     urlFor(blob) {
@@ -919,16 +951,33 @@ class ReceivedFilesBatch {
     }
 
     _scheduleRelease() {
-        if (!this.detached || this.holds || this.releaseTimer || (!this.releases.length && !this.urls.size)) return;
-        // Downloads have no reliable completion event. Preserve the URL and its backing
-        // file after the dialog closes and any active share/ZIP operation settles.
-        this.releaseTimer = setTimeout(() => {
-            for (const url of this.urls.values()) URL.revokeObjectURL(url);
-            this.urls.clear();
-            for (const release of this.releases.splice(0)) {
-                Promise.resolve().then(() => release()).catch(() => console.warn('Could not release temporary received files.'));
+        if (this.holds || this.disposed || (!this.detached && !this.sourceDrained)) return;
+        if (this.storageMode === 'opfs') {
+            // Native blob downloads have no observable reader lifetime. Keep both
+            // their URL and their storage lease for this document, even after hide().
+            if (this.unobservedDownload) return;
+            this.disposed = true;
+            if (!this.sourceDrained && this.keepForRetry) {
+                for (const output of this.outputs.values()) {
+                    Promise.resolve().then(() => output.preserve?.()).catch(() => {});
+                }
+                this.releases.length = 0;
+            } else {
+                this._release();
             }
-        }, 60_000);
+            return;
+        }
+        // The legacy delay only retains in-memory object URLs, not OPFS files.
+        this.disposed = true;
+        setTimeout(() => this._release(), 60_000);
+    }
+
+    _release() {
+        for (const url of this.urls.values()) URL.revokeObjectURL(url);
+        this.urls.clear();
+        for (const release of this.releases.splice(0)) {
+            Promise.resolve().then(() => release()).catch(() => console.warn('Could not release temporary received files.'));
+        }
     }
 }
 
@@ -938,6 +987,7 @@ class ReceiveFileDialog extends ReceiveDialog {
         super('receive-file-dialog');
 
         this.$downloadBtn = this.$el.querySelector('#download-btn');
+        this.$plainDownloadBtn = this.$el.querySelector('#plain-download-btn');
         this.$shareBtn = this.$el.querySelector('#share-btn');
         this._filesQueue = [];
         this._lastId = 0;
@@ -998,7 +1048,7 @@ class ReceiveFileDialog extends ReceiveDialog {
     }
 
     async _share(batch) {
-        if (batch.detached || this._activeBatch !== batch) return;
+        if (batch.detached || batch.sourceDrained || this._activeBatch !== batch) return;
         const done = batch.retain();
         try {
             await navigator.share({files: batch.files});
@@ -1040,7 +1090,7 @@ class ReceiveFileDialog extends ReceiveDialog {
             if (!diskBacked) return blob;
             if (signal.aborted) throw signal.reason;
             const saved = await output.close();
-            batch.releases.push(saved.release);
+            batch.addOutput(saved);
             return saved.file;
         } catch (error) {
             if (output) {
@@ -1078,9 +1128,9 @@ class ReceiveFileDialog extends ReceiveDialog {
         changeFavicon('images/favicon-96x96-notification.png');
         this.show();
 
-        const zipOperation = files.length > 1 ? new AbortController() : null;
-        const name = zipOperation ? this._zipName() : files[0].name;
-        let blob = files[0];
+        const zipOperation = files.length > 1 && !batch.preparedDownload ? new AbortController() : null;
+        const name = batch.preparedDownload?.name ?? (zipOperation ? this._zipName() : files[0].name);
+        let blob = batch.preparedDownload?.blob ?? files[0];
         if (zipOperation) {
             batch.zipOperation = zipOperation;
             const done = batch.retain();
@@ -1101,19 +1151,26 @@ class ReceiveFileDialog extends ReceiveDialog {
         }
 
         if (batch.detached) return;
+        batch.preparedDownload = {blob, name};
         this.$downloadBtn.removeAttribute('disabled');
         this.$downloadBtn.onclick = () => {
-            this._download(batch, blob, name);
-            if (!canShare) this.$downloadBtn.innerText = Localization.getTranslation('dialogs.download-again');
+            void this._download(batch, blob, name, true);
+            if (!canShare && !batch.sourceDrained) this.$downloadBtn.innerText = Localization.getTranslation('dialogs.download-again');
         };
+        this._setPlainDownload(batch, () => blob, name);
         if (batch.storageMode !== 'opfs') this._createPreview(batch, files[0]);
         if (!canShare && !window.isMobile) this.$downloadBtn.focus();
 
-        setTimeout(() => {
-            if (batch.detached || this._activeBatch !== batch) return;
-            if (canShare) this.$shareBtn.click();
-            else this.$downloadBtn.click();
-        }, 500);
+        if (batch.retryOnly) return;
+        if (batch.storageMode === 'opfs') {
+            void this._download(batch, blob, name, true, false);
+        } else {
+            setTimeout(() => {
+                if (batch.detached || this._activeBatch !== batch) return;
+                if (canShare) this.$shareBtn.click();
+                else this.$downloadBtn.click();
+            }, 500);
+        }
     }
 
     _offerIndividualDownloads(batch, status) {
@@ -1128,21 +1185,102 @@ class ReceiveFileDialog extends ReceiveDialog {
         });
         this.$previewBox.appendChild(fileList);
         this.$downloadBtn.removeAttribute('disabled');
+        const selectedFile = () => batch.files[fileList.selectedIndex];
         this.$downloadBtn.onclick = () => {
-            const file = batch.files[fileList.selectedIndex];
+            const file = selectedFile();
             if (file) this._download(batch, file, file.name);
+        };
+        this._setPlainDownload(batch, selectedFile);
+    }
+
+    _setPlainDownload(batch, selectFile, name) {
+        const button = this.$plainDownloadBtn;
+        if (!button) return; // A previous cached HTML shell may not have the button yet.
+        if (batch?.storageMode !== 'opfs') {
+            button.setAttribute('hidden', '');
+            button.onclick = null;
+            return;
+        }
+        button.removeAttribute('hidden');
+        button.onclick = event => {
+            if (!event.isTrusted || this._activeBatch !== batch || batch.detached || batch.sourceDrained) return;
+            const file = selectFile();
+            if (!file) return;
+            // Preserve OPFS before superseding the stream. Its reply must not clean up
+            // the file underlying this new, unobservable browser download.
+            batch.unobservedDownload = true;
+            const previous = batch.downloadAttempt;
+            batch.downloadAttempt = null;
+            previous?.abort();
+            this._downloadBlob(batch, file, name ?? file.name);
         };
     }
 
-    _download(batch, blob, name) {
-        if (batch.detached || this._activeBatch !== batch) return;
+    async _download(batch, blob, name, wholeBatch = false, manual = true) {
+        if (batch.detached || batch.sourceDrained || this._activeBatch !== batch) return;
+        if (batch.storageMode !== 'opfs') {
+            this._downloadBlob(batch, blob, name);
+            return;
+        }
+
+        if (batch.downloadAttempt && !manual) return;
+        batch.downloadAttempt?.abort();
+        const attempt = new AbortController();
+        batch.downloadAttempt = attempt;
+        batch.keepForRetry = true;
+        const done = batch.retain();
+        try {
+            const result = typeof OpfsDownload === 'undefined' ? 'unsupported' :
+                await OpfsDownload.start(batch.outputs.get(blob), name, attempt.signal, () => this._notifyDownloadRequested());
+            if (batch.downloadAttempt !== attempt) return;
+            if (result === 'unsupported') {
+                // No automatic deletion on the fallback: <a download> supplies no EOF for its source.
+                batch.unobservedDownload = true;
+                this._downloadBlob(batch, blob, name);
+            } else if (result === 'drained') {
+                batch.markDelivered(blob, wholeBatch);
+                if (batch.sourceDrained && this._activeBatch === batch && !batch.detached) {
+                    this.$downloadBtn.setAttribute('disabled', true);
+                    this.$downloadBtn.innerText = Localization.getTranslation('dialogs.download-data-handed-off');
+                    this._setPlainDownload();
+                    this.$shareBtn.setAttribute('hidden', true);
+                }
+                Events.fire('notify-user', Localization.getTranslation('notifications.file-download-data-handed-off'));
+            } else if (result === 'failed') {
+                this._downloadInterrupted(batch);
+            }
+        } catch (_) {
+            if (batch.downloadAttempt === attempt) this._downloadInterrupted(batch);
+        } finally {
+            if (batch.downloadAttempt === attempt) batch.downloadAttempt = null;
+            done();
+        }
+    }
+
+    _downloadInterrupted(batch) {
+        Events.fire('notify-user', Localization.getTranslation('notifications.file-download-interrupted'));
+        if (batch.detached && !batch.disposed) {
+            // Closing the result does not discard an active download. If that attempt
+            // fails, put the same output back in the queue without auto-starting it again.
+            batch.retryOnly = true;
+            batch.detached = false;
+            this._filesQueue.push(batch);
+            this._nextFiles();
+        }
+    }
+
+    _notifyDownloadRequested() {
+        Events.fire('notify-user', Localization.getTranslation('notifications.file-download-requested'));
+    }
+
+    _downloadBlob(batch, blob, name) {
         try {
             const link = document.createElement('a');
             link.download = name;
             link.href = batch.urlFor(blob);
             link.click();
-            Events.fire('notify-user', Localization.getTranslation('notifications.file-download-requested'));
-        } catch {
+            this._notifyDownloadRequested();
+        } catch (_) {
             Events.fire('notify-user', Localization.getTranslation('notifications.file-stream-error'));
         }
     }
@@ -1157,6 +1295,7 @@ class ReceiveFileDialog extends ReceiveDialog {
         this.$shareBtn.onclick = null;
         this.$downloadBtn.setAttribute('disabled', true);
         this.$downloadBtn.onclick = null;
+        this._setPlainDownload();
         delete this.$downloadBtn.dataset.receiveId;
         this.$previewBox.innerHTML = '';
         batch.detach();

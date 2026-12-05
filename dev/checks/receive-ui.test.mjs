@@ -18,7 +18,7 @@ function loadZip() {
     return exports;
 }
 
-function fixtures({storage = {}, navigator = {}, window = {}} = {}) {
+function fixtures({storage = {}, navigator = {}, window = {}, download} = {}) {
     let now = 0, timerId = 0;
     const timers = new Map();
     function advance(ms) {
@@ -65,6 +65,7 @@ function fixtures({storage = {}, navigator = {}, window = {}} = {}) {
     }
     for (const id of ['receive-file-dialog', 'receive-request-dialog']) items.set(id, new Element('x-dialog'));
     items.get('receive-file-dialog').querySelector('#download-btn').setAttribute('disabled', true);
+    items.get('receive-file-dialog').querySelector('#plain-download-btn').setAttribute('hidden', true);
     const Events = {
         on(type, handler) {
             if (!listeners.has(type)) listeners.set(type, []);
@@ -77,6 +78,7 @@ function fixtures({storage = {}, navigator = {}, window = {}} = {}) {
         $: id => items.get(id),
         document: {createElement: tag => new Element(tag), activeElement: {blur() {}}},
         window: {blur() {}, ...window}, navigator, Events, zip, WritableStream, AbortController, console,
+        OpfsDownload: download,
         changeFavicon() {}, Localization: {getTranslation: key => key},
         TransferStorage: {limit: 50 * 1024 * 1024, modeFor: request => request.mode, ...storage},
         URL: {
@@ -152,7 +154,7 @@ test('stale queued requests do not affect an active or new-generation request', 
     assert.equal(dialog.isShown(), false);
 });
 
-test('blocked auto-download leaves one reusable URL until 60 seconds after dialog release', async () => {
+test('unsupported OPFS fallback retains the file and blob URL after dialog close', async () => {
     const env = fixtures();
     const dialog = new env.ReceiveFileDialog();
     const file = new File(['payload'], 'image.png', {type: 'image/png'});
@@ -168,19 +170,134 @@ test('blocked auto-download leaves one reusable URL until 60 seconds after dialo
     assert.equal(env.attempts.length, 2);
     assert.deepEqual(env.attempts[0], env.attempts[1]);
     dialog.hide();
-    env.advance(59_999);
-    assert.equal(released, 0);
-    assert.equal(env.revoked.length, 0);
-    env.advance(1);
+    env.advance(120_000);
     await flush();
-    assert.deepEqual(env.revoked, [env.attempts[0].url]);
-    assert.equal(released, 1);
+    assert.equal(released, 0);
+    assert.deepEqual(env.revoked, []);
 });
 
-test('active shares outlive dialog close and queued batches are kept for retry', async () => {
+test('a failed attachment download offers a trusted regular download without reopening the stream', async () => {
+    let streams = 0, released = 0;
+    const env = fixtures({download: {async start() { streams++; return 'failed'; }}});
+    const dialog = new env.ReceiveFileDialog();
+    const plain = dialog.$el.querySelector('#plain-download-btn');
+    const file = new File(['verified bytes'], 'fallback.bin');
+    env.Events.fire('files-received', batchOf([file], async () => released++));
+    await flush();
+    assert.equal(streams, 1);
+    assert.equal(env.attempts.length, 0, 'a failure must not launch a duplicate download automatically');
+    assert(!('hidden' in plain.attributes), 'the result must offer a different download path');
+    plain.click();
+    assert.equal(env.attempts.length, 0, 'synthetic clicks must not invoke the manual alternative');
+    plain.click(true);
+    assert.equal(streams, 1);
+    assert.equal(env.attempts.at(-1)?.name, file.name);
+    assert.equal(env.urls.get(env.attempts.at(-1)?.url), file, 'use the existing File, not a materialized copy');
+    dialog.hide();
+    env.advance(120_000);
+    await flush();
+    assert.equal(released, 0);
+    assert.deepEqual(env.revoked, []);
+    assert('hidden' in plain.attributes);
+});
+
+test('regular download can supersede a stalled stream; its late drain cannot release the OPFS source', async () => {
+    let finish, aborted = 0, released = 0;
+    const env = fixtures({download: {start(_output, _name, signal) {
+        signal.addEventListener('abort', () => aborted++, {once: true});
+        return new Promise(resolve => { finish = resolve; });
+    }}});
+    const dialog = new env.ReceiveFileDialog();
+    const plain = dialog.$el.querySelector('#plain-download-btn');
+    const handoffs = [];
+    env.Events.on('notify-user', event => handoffs.push(event.detail));
+    env.Events.fire('files-received', batchOf([new File(['bytes'], 'a.bin')], async () => released++));
+    plain.click(true);
+    assert.equal(aborted, 1);
+    assert.equal(env.attempts.length, 1, 'the native request starts synchronously in the trusted click');
+    finish('drained');
+    await flush();
+    assert(!handoffs.includes('notifications.file-download-data-handed-off'));
+    dialog.hide();
+    env.advance(120_000);
+    await flush();
+    assert.equal(released, 0);
+    assert.deepEqual(env.revoked, []);
+});
+
+test('regular download uses the prepared ZIP, while a queued in-memory result has no alternative button', async () => {
+    const archive = new File(['archived bytes'], 'archive.zip', {type: 'application/zip'});
+    const env = fixtures({download: {start: () => Promise.resolve('failed')}});
+    const dialog = new env.ReceiveFileDialog();
+    dialog._createZip = async () => archive;
+    const plain = dialog.$el.querySelector('#plain-download-btn');
+    env.Events.fire('files-received', batchOf([new File(['a'], 'a.bin'), new File(['b'], 'b.bin')]));
+    env.Events.fire('files-received', batchOf([new File(['small'], 'small.bin')], undefined, 'memory'));
+    await flush();
+    assert.equal(env.attempts.length, 0);
+    plain.click(true);
+    assert.match(env.attempts.at(-1)?.name, /\.zip$/);
+    assert.equal(env.urls.get(env.attempts.at(-1)?.url), archive);
+    const stale = plain.onclick;
+    dialog.hide();
+    env.advance(300);
+    assert('hidden' in plain.attributes);
+    stale({isTrusted: true});
+    assert.equal(env.attempts.length, 1);
+});
+
+test('an OPFS stream keeps the source past 60 seconds and releases it only after drain', async () => {
+    let finish, releases = 0;
+    const env = fixtures({download: {start(_output, _name, _signal, onRequest) {
+        onRequest();
+        return new Promise(resolve => { finish = resolve; });
+    }}});
+    const dialog = new env.ReceiveFileDialog();
+    const file = new File(['payload'], 'large.bin');
+    env.Events.fire('files-received', {...batchOf([file], async () => releases++), outputs: [{file}]});
+    dialog.hide();
+    env.advance(70_000);
+    await flush();
+    assert.equal(releases, 0);
+    assert.equal(env.attempts.length, 0);
+    finish('drained');
+    await flush();
+    assert.equal(releases, 1);
+    assert.equal(env.attempts.length, 0);
+});
+
+test('a failed source stream after dismiss reopens the result without automatically retrying', async () => {
+    let finish, attempts = 0, releases = 0;
+    const env = fixtures({download: {start() {
+        attempts++;
+        return new Promise(resolve => { finish = resolve; });
+    }}});
+    const dialog = new env.ReceiveFileDialog();
+    const file = new File(['payload'], 'large.bin');
+    env.Events.fire('files-received', {...batchOf([file], async () => releases++), outputs: [{file}]});
+    dialog.hide();
+    env.advance(300);
+    assert.equal(dialog.isShown(), false);
+    finish('failed');
+    await flush();
+    assert.equal(dialog.isShown(), true);
+    assert.equal(attempts, 1);
+    assert.equal(env.attempts.length, 0);
+    assert.equal(releases, 0);
+    dialog.$downloadBtn.click(true);
+    assert.equal(attempts, 2);
+    finish('drained');
+    await flush();
+    assert.equal(releases, 1);
+    assert.equal(dialog.$downloadBtn.innerText, 'dialogs.download-data-handed-off');
+});
+
+test('active shares outlive dialog close and queued batches wait for the display slot', async () => {
     let finishShare;
+    const downloads = [];
     const env = fixtures({window: {android: true}, navigator: {canShare: ({files}) => files[0].name === 'zero.bin',
-        share: () => new Promise(resolve => { finishShare = resolve; })}});
+        share: () => new Promise(resolve => { finishShare = resolve; })},
+        download: {start: () => new Promise(resolve => { downloads.push(resolve); })}});
     const dialog = new env.ReceiveFileDialog();
     const file = new File([], 'zero.bin');
     let released = 0;
@@ -193,9 +310,10 @@ test('active shares outlive dialog close and queued batches are kept for retry',
     assert.equal(released, 0);
     assert.equal(dialog.$fileStem.innerText, 'next');
     assert.equal(dialog.isShown(), true);
-    finishShare();
+    downloads[0]('drained');
     await flush();
-    env.advance(60_000);
+    assert.equal(released, 0, 'stream drain must not delete bytes still used by sharing');
+    finishShare();
     await flush();
     assert.equal(released, 1);
 });
@@ -278,11 +396,7 @@ test('dismissing a ZIP holds the inputs until its writer aborts before showing t
     assert.equal(aborted, 1);
     assert.equal(dialog.isShown(), true);
     assert.equal(dialog.$fileStem.innerText, 'next');
-    env.advance(59_999);
-    assert.equal(released, 0);
-    env.advance(1);
-    await flush();
-    assert.equal(released, 1);
+    assert.equal(released, 1, 'unused OPFS source is safe to release once ZIP abort has settled');
 });
 
 test('ZIP write failure aborts temporary output and offers manual individual downloads', async () => {
@@ -302,4 +416,7 @@ test('ZIP write failure aborts temporary output and offers manual individual dow
     dialog.$previewBox.children[1].selectedIndex = 1;
     dialog.$downloadBtn.click(true);
     assert.equal(env.attempts[0].name, 'b.bin');
+    dialog.$previewBox.children[1].selectedIndex = 0;
+    dialog.$el.querySelector('#plain-download-btn').click(true);
+    assert.equal(env.attempts[1].name, 'a.bin');
 });

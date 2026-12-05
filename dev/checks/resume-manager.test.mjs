@@ -259,6 +259,32 @@ test('checkpoint flushes before IDB commits and keeps only the validated prefix 
     assert.equal(fs.held.size, 0);
 });
 
+test('prepare and restart leave a preserved, checkpoint-less completion for the janitor', async () => {
+    const fs = environment();
+    const { resume, newHash } = fs.create();
+    const session = await resume.prepare(meta);
+    await write(session, newHash(), 0, meta.size);
+    const output = await session.writer.close();
+    assert.equal(fs.records.size, 0);
+    assert.deepEqual([...fs.held], [`wispdrop:${namespace}:${meta.fingerprint}`]);
+    const preserving = output.preserve();
+    assert.equal(output.preserve(), preserving);
+    assert.equal(output.release(), preserving);
+    await preserving;
+    assert.equal(fs.held.size, 0);
+    assert.equal(await output.downloadSource(), null);
+    assert.equal(await fs.create().resume.prepare(meta), null);
+    assert.equal(await fs.create().resume.prepare(meta, { restart: true }), null);
+    assert.equal(fs.held.size, 0);
+    assert.deepEqual(fs.parts.get(partName).bytes, data);
+    fs.advance(day);
+    await resume.cleanup();
+    assert.equal(fs.parts.has(partName), false);
+    const fresh = await resume.prepare(meta);
+    assert.equal(fresh.offset, 0);
+    await fresh.writer.abort();
+});
+
 test('explicit cancel cannot leave a checkpoint committed by an overlapping transaction', async () => {
     const fs = environment();
     const { resume, newHash } = fs.create();
@@ -371,6 +397,21 @@ test('prepare refuses exact expiry and cancellation preserves an owned valid che
     const after = await resume.prepare(meta);
     assert.equal(after.offset, 0);
     await after.keep();
+});
+
+test('explicit cancel during prefix verification discards its owned checkpoint, not other files', async () => {
+    const fs = environment();
+    const {session} = await checkpointFixture(fs);
+    await session.keep();
+    const unrelated = `${'b'.repeat(64)}.part`;
+    fs.parts.set(unrelated, fs.attachment(unrelated));
+    const controller = new AbortController();
+    fs.faults.getFile = () => controller.abort();
+    const {resume} = fs.create();
+    await assert.rejects(resume.prepare(meta, {signal: controller.signal, discardOnAbort: () => true}), {name: 'AbortError'});
+    assert.equal(fs.records.has(meta.fingerprint), false);
+    assert.deepEqual([...fs.parts.keys()], [unrelated]);
+    assert.equal(fs.held.size, 0);
 });
 
 test('unavailable IndexedDB or sync worker yields a generic OPFS fallback without leaks', async () => {

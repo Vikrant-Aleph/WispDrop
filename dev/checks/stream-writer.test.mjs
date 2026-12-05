@@ -26,15 +26,36 @@ function storage({ navigator = {}, window = {}, ...context } = {}) {
 }
 
 function lockManager() {
-    const held = new Set();
+    const held = new Map();
+    const queues = new Map();
+    const compatible = (name, mode) => !held.has(name) || (mode === 'shared' &&
+        [...held.get(name)].every(lock => lock.mode === 'shared'));
+    function drain(name, queue) {
+        while (queue.length && compatible(name, queue[0].mode)) {
+            const { mode, callback, resolve, reject } = queue.shift();
+            const lock = { name, mode };
+            if (!held.has(name)) held.set(name, new Set());
+            held.get(name).add(lock);
+            (async () => {
+                try { return await callback(lock); }
+                finally {
+                    held.get(name).delete(lock);
+                    if (!held.get(name).size) held.delete(name);
+                    drain(name, queue);
+                }
+            })().then(resolve, reject);
+        }
+    }
     return {
         held,
-        async request(name, options, callback) {
-            assert.equal(options.ifAvailable, true);
-            if (held.has(name)) return callback(null);
-            held.add(name);
-            try { return await callback({ name }); }
-            finally { held.delete(name); }
+        async request(name, { mode = 'exclusive', ifAvailable }, callback) {
+            if (!queues.has(name)) queues.set(name, []);
+            const queue = queues.get(name);
+            if (ifAvailable && (queue.length || !compatible(name, mode))) return callback(null);
+            return new Promise((resolve, reject) => {
+                queue.push({ mode, callback, resolve, reject });
+                drain(name, queue);
+            });
         }
     };
 }
@@ -270,6 +291,110 @@ test('OPFS snapshots stay locked after close until the caller releases them', as
     assert.equal(fs.files.size, 0);
 });
 
+test('completed OPFS output downgrades without a lock gap and queues removal behind the download', async () => {
+    const fs = filesystem();
+    const locks = lockManager();
+    const navigator = { storage: fs, locks };
+    const TransferStorage = storage({ navigator, Date: fs.clock.Date });
+    const writer = await TransferStorage.open('opfs', { ...meta, size: 0 });
+    assert.equal(writer.downloadSource, undefined);
+    const [entry] = fs.files.keys();
+    const lockName = `wispdrop:${namespace}:${entry}`;
+    const output = await writer.close();
+    const heldModes = () => [...locks.held.get(lockName)].map(lock => lock.mode);
+    assert.deepEqual(heldModes(), ['exclusive']);
+    const request = locks.request;
+    let sharedRequests = 0;
+    locks.request = (key, options, callback) => {
+        if (options.mode === 'shared' && ++sharedRequests === 1) assert.deepEqual(heldModes(), ['exclusive']);
+        if (options.mode === 'exclusive') assert.deepEqual(heldModes(), ['shared', 'shared']);
+        return request(key, options, callback);
+    };
+    fs.clock.advance(day);
+    const source = output.downloadSource();
+    const duplicate = output.downloadSource();
+    await TransferStorage.cleanup();
+    assert.equal(fs.files.has(entry), true, 'janitor cannot race the downgrade');
+    for (const descriptor of await Promise.all([source, duplicate])) {
+        assert.equal(descriptor.directory, namespace);
+        assert.equal(descriptor.entry, entry);
+    }
+    assert.deepEqual([...locks.held.get(lockName)].map(lock => lock.mode), ['shared']);
+
+    const finished = deferred();
+    const ready = deferred();
+    const download = locks.request(lockName, { mode: 'shared' }, lock => {
+        assert.equal(lock.mode, 'shared');
+        ready.resolve();
+        return finished.promise;
+    });
+    await ready.promise;
+    const disposal = output.release();
+    assert.equal(output.release(), disposal);
+    assert.equal(output.preserve(), disposal);
+    assert.equal(await output.downloadSource(), null);
+    await TransferStorage.cleanup();
+    assert.equal(fs.files.has(entry), true, 'an active download blocks exclusive removal');
+    assert.deepEqual([...locks.held.get(lockName)].map(lock => lock.mode), ['shared']);
+    finished.resolve();
+    await Promise.all([download, disposal]);
+    assert.deepEqual(fs.calls.removed, [entry]);
+    assert.equal(locks.held.size, 0);
+});
+
+test('disposal during downgrade never issues a later source and preserve leaves expiry to startup', async () => {
+    for (const dispose of ['release', 'preserve']) {
+        const fs = filesystem();
+        const locks = lockManager();
+        const TransferStorage = storage({ navigator: { storage: fs, locks }, Date: fs.clock.Date });
+        const output = await (await TransferStorage.open('opfs', { ...meta, size: 0 })).close();
+        const source = output.downloadSource();
+        const disposal = output[dispose]();
+        assert.equal(await source, null);
+        await disposal;
+        assert.equal(locks.held.size, 0);
+        if (dispose === 'release') {
+            assert.equal(fs.files.size, 0);
+        } else {
+            assert.equal(output.release(), disposal, 'preservation is terminal');
+            fs.clock.advance(day - 1);
+            await TransferStorage.cleanup();
+            assert.equal(fs.files.size, 1);
+            fs.clock.advance(1);
+            await TransferStorage.cleanup();
+            assert.equal(fs.files.size, 0);
+        }
+    }
+});
+
+test('lock request failures leave no page lock and final output available for lazy cleanup', async () => {
+    for (const failMode of ['shared', 'exclusive']) {
+        const fs = filesystem();
+        const locks = lockManager();
+        const TransferStorage = storage({ navigator: { storage: fs, locks }, Date: fs.clock.Date });
+        const output = await (await TransferStorage.open('opfs', { ...meta, size: 0 })).close();
+        const request = locks.request;
+        locks.request = (key, options, callback) => {
+            if (options.mode === failMode) throw new DOMException('Unavailable', 'NotSupportedError');
+            return request(key, options, callback);
+        };
+        const source = await output.downloadSource();
+        if (failMode === 'shared') {
+            assert.equal(source, null);
+            await output.preserve();
+        } else {
+            assert.ok(source);
+            await assert.rejects(output.release(), { name: 'NotSupportedError' });
+        }
+        assert.equal(locks.held.size, 0);
+        assert.equal(fs.files.size, 1);
+        assert.equal(await output.downloadSource(), null);
+        fs.clock.advance(day);
+        await TransferStorage.cleanup();
+        assert.equal(fs.files.size, 0);
+    }
+});
+
 test('startup cleanup removes only recognizable, expired protected files and retries failures', async () => {
     const fs = filesystem();
     const locks = lockManager();
@@ -314,12 +439,17 @@ test('unprotected entries remain writable and cleanup never sweeps them', async 
     const writer = await TransferStorage.open('opfs', { ...meta, size: 0 });
     const [name] = fs.files.keys();
     assert.match(name, /^local-/);
-    const { release } = await writer.close();
+    const output = await writer.close();
+    assert.equal(await output.downloadSource(), null);
+    await output.preserve();
     fs.clock.advance(day);
     await storage({ navigator: { storage: fs, locks: lockManager() }, Date: fs.clock.Date }).cleanup();
     assert.equal(fs.files.has(name), true);
-    await release();
-    assert.equal(fs.files.size, 0);
+    await output.release();
+    assert.equal(fs.files.has(name), true, 'a no-lock fallback is never auto-deleted');
+    const untouched = await (await TransferStorage.open('opfs', { ...meta, size: 0 })).close();
+    await untouched.release();
+    assert.deepEqual([...fs.files.keys()], [name], 'untouched entries can still be deleted explicitly');
 });
 
 test('abort overlapping an OPFS close discards the output after close settles', async () => {

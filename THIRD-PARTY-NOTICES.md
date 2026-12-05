@@ -12,7 +12,7 @@
 
 - 容器镜像与 CLI 压缩包必须由已发布到上述本仓库的 **commit/tag** 构建；镜像带 `org.opencontainers.image.source` 与 `org.opencontainers.image.revision` 标签（后者由 `docker/metadata-action` 在标签构建时生成），CLI 压缩包内附本文件、根 `LICENSE` 以及记录仓库、标签和 commit 的 `SOURCE` 文件。
 - 获取方式：按产物中记录的 commit 或 tag，在本仓库检出同源代码；GPL 要求的“对应源码”为本项目在该 commit 的完整源码，包含构建镜像与 CLI 所需的全部脚本。第三方运行时依赖的源码见下节各自的许可与上游地址。
-- 截至本文件编写时，本分支尚未提交、未打标签，也没有实际镜像或 CLI 产物；任何未绑定 commit/tag 的构建物都不得声称为候选版本。发布前须由发布负责人在本仓库的 `docs/development.md`（“CI、候选与发布”一节）重新核对；该文档不随镜像或 CLI 归档分发，因此本文件不链接产物内不存在的路径。
+- 源码候选与实际镜像/CLI 产物分别核验；任何未绑定 commit/tag 的构建物都不得声称对应已验证候选。发布负责人应依据源码仓库中的任务记录及开发说明核对候选、构建来源与分发内容。
 
 ## 随 `public/` 分发的内置组件
 

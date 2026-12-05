@@ -180,10 +180,19 @@ test('the bundled browser SHA-256 matches independently calculated vectors and v
 });
 
 test('negotiated SHA-256 verifies both empty and nonempty files before handing the batch to the UI', async t => {
-    const chunks = [];
-    const {Peer, events} = setup({open: async (_mode, expected) => ({
+    const chunks = [], outputs = [], releases = [];
+    const {Peer, events} = setup({modeFor: () => 'opfs', open: async (_mode, expected) => ({
         async write(chunk) { chunks.push(chunk); },
-        async close() { return {file: new File(chunks.splice(0), expected.name)}; },
+        async close() {
+            const output = {
+                file: new File(chunks.splice(0), expected.name),
+                async release() { releases.push(expected.name); },
+                preserve() { assert.fail('the transfer must not preserve completed output'); },
+                async downloadSource() { assert.fail('only the UI may request a source'); }
+            };
+            outputs.push(output);
+            return output;
+        },
         async abort() { assert.fail('a valid stream should not abort'); }
     })});
     const {peer: sender} = mockPeer(t, Peer.prototype);
@@ -206,7 +215,14 @@ test('negotiated SHA-256 verifies both empty and nonempty files before handing t
     assert.equal(done[1].sha256, createHash('sha256').update('测试\n').digest('hex'));
     const result = events.find(event => event.type === 'files-received');
     assert.equal(result.detail.integrityVerified, true);
+    assert.equal(result.detail.storageMode, 'opfs');
+    assert.deepEqual(Array.from(result.detail.outputs), outputs);
+    assert.deepEqual(Array.from(result.detail.files), outputs.map(output => output.file));
+    assert.deepEqual(events.filter(event => event.type === 'file-received').map(event => event.detail),
+        outputs.map(output => output.file), 'the Android event still receives the File');
     assert.equal(await result.detail.files[1].text(), '测试\n');
+    await result.detail.release();
+    assert.deepEqual(releases, ['empty.txt', 'complete.txt']);
 });
 
 test('a bad digest or byte count never commits a direct writer and reports the failure', async t => {
@@ -240,6 +256,42 @@ test('a bad digest or byte count never commits a direct writer and reports the f
         assert(!out.some(frame => frame.type === 'file-transfer-complete'));
         assert(out.some(frame => frame.reason === 'file-integrity-failed'));
     }
+});
+
+test('an invalid OPFS digest aborts the unchecked writer and releases earlier batch outputs', async t => {
+    const completed = { name: 'verified.bin', size: 0, mime: '' };
+    const pending = { name: 'unchecked.bin', size: 1, mime: '' };
+    const cleaned = [];
+    const {Peer, events} = setup({modeFor: () => 'opfs', open: async (_mode, header) => ({
+        async write() {},
+        async close() {
+            assert.equal(header.name, completed.name, 'a bad digest cannot commit');
+            return {
+                file: new File([], completed.name),
+                async release() { cleaned.push('released'); },
+                async downloadSource() { assert.fail('a failed batch cannot request a source'); }
+            };
+        },
+        async abort() { cleaned.push(`aborted:${header.name}`); }
+    })});
+    const {peer} = mockPeer(t, Peer.prototype);
+    peer.rtcSupported = true;
+    const transferId = '2'.repeat(32);
+    peer._onMessage(JSON.stringify({type: 'request', header: [completed, pending], totalSize: 1, integrity: 'sha256-v1', transferId}));
+    await peer._respondToFileTransferRequest(true);
+    const transfer = peer._fileTransfer;
+    const emptyDigest = createHash('sha256').digest('hex');
+    peer._onMessage(JSON.stringify({type: 'header', ...completed, fileId: `${transferId}:0`}));
+    peer._onMessage(JSON.stringify({type: 'file-transfer-done', fileId: `${transferId}:0`, totalBytes: 0, sha256: emptyDigest}));
+    await transfer.queue;
+    assert.equal(transfer.outputs.length, 1);
+    peer._onMessage(JSON.stringify({type: 'header', ...pending, fileId: `${transferId}:1`}));
+    peer._onMessage(Uint8Array.of(1).buffer);
+    peer._onMessage(JSON.stringify({type: 'file-transfer-done', fileId: `${transferId}:1`, totalBytes: 1, sha256: emptyDigest}));
+    await transfer.queue;
+    await nextTurn();
+    assert(!events.some(event => event.type === 'files-received'));
+    assert.deepEqual(cleaned, ['aborted:unchecked.bin', 'released']);
 });
 
 test('old RTC peers receive the original response shape and the upgraded receiver warns about no verification', async t => {
@@ -291,6 +343,8 @@ for (const kind of ['authentic prefix', 'different prefix', 'invalid offset']) {
         const {peer: sender} = mockPeer(t, env.Peer.prototype);
         const {peer: receiver} = mockPeer(t, env.Peer.prototype);
         sender.rtcSupported = receiver.rtcSupported = true;
+        receiver._peerId = 'receiver';
+        sender._fileChunkSize = () => 2;
         sender._send = message => {
             if (typeof message !== 'string') sentLengths.push(message.byteLength);
             else {
@@ -316,13 +370,72 @@ for (const kind of ['authentic prefix', 'different prefix', 'invalid offset']) {
         assert.equal(discarded, valid ? 0 : 1);
         assert.deepEqual(offers.map(offer => offer.restart), valid ? [false] : [false, true]);
         assert.deepEqual(accepts.map(frame => frame.offset), valid ? [2] : [2, 0]);
-        assert.deepEqual(sentLengths, valid ? [data.length - 2] : [data.length]);
-        assert.deepEqual(checkpoints, [data.length]);
+        assert.deepEqual(sentLengths, valid ? [2, 1] : [2, 2, 1]);
+        assert.deepEqual(checkpoints, valid ? [4, 5] : [2, 4, 5]);
+        const progress = env.events.filter(({type, detail}) => type === 'set-progress' &&
+            detail.peerId === 'receiver' && detail.status === 'transfer').map(({detail}) => detail.progress);
+        assert.deepEqual(progress, [0.4, 0.8, 1], 'unaccepted offsets never contribute to receive progress');
         const received = env.events.find(event => event.type === 'files-received')?.detail;
         assert.equal(received?.integrityVerified, true);
         assert.deepEqual(new Uint8Array(await received.files[0].arrayBuffer()), data);
     });
 }
+
+test('explicit receive cancellation is scoped to the current accepted request and discards its writer', async t => {
+    let discarded = 0;
+    const {Peer, events} = setup({open: async () => ({async abort() { discarded++; }})});
+    const {peer, out} = mockPeer(t, Peer.prototype);
+    const request = {type: 'request', header: [{name: 'sample.bin', size: 9}], totalSize: 9};
+    peer._onFilesTransferRequest(request);
+    peer._cancelReceivingTransfer(request);
+    assert.equal(peer._fileTransfer.phase, 'pending');
+    await peer._respondToFileTransferRequest(true);
+    peer._cancelReceivingTransfer({...request});
+    assert.equal(peer._fileTransfer.phase, 'accepted');
+    peer._cancelReceivingTransfer(request);
+    peer._cancelReceivingTransfer(request);
+    await nextTurn();
+    assert.equal(peer._fileTransfer, null);
+    assert.equal(discarded, 1);
+    assert.deepEqual(out, [
+        {type: 'files-transfer-response', accepted: true},
+        {type: 'files-transfer-response', accepted: false, reason: 'file-transfer-canceled'}
+    ]);
+    assert.deepEqual(events.filter(event => event.type === 'receive-transfer-active').map(event => event.detail.active), [true, false]);
+});
+
+test('only the local cancel action may discard an unadopted checkpoint during offer validation', async t => {
+    for (const local of [true, false]) {
+        const entered = gated();
+        let observed;
+        const resume = {
+            available: () => true,
+            prepare(_meta, {signal, discardOnAbort}) {
+                entered.resolve();
+                return new Promise(resolve => signal.addEventListener('abort', () => {
+                    observed = Boolean(discardOnAbort());
+                    resolve(null);
+                }, {once: true}));
+            }
+        };
+        const {Peer} = setup({modeFor: () => 'opfs'}, resume);
+        const {peer} = mockPeer(t, Peer.prototype);
+        peer.rtcSupported = true;
+        const transferId = '4'.repeat(32);
+        const meta = {name: 'test.bin', size: 20, mime: ''};
+        const request = {type: 'request', header: [meta], totalSize: meta.size,
+            integrity: 'sha256-v1', transferId, resume: 'opfs-resume-v1'};
+        peer._onFilesTransferRequest(request);
+        await peer._respondToFileTransferRequest(true);
+        peer._onMessage(JSON.stringify({type: 'file-offer', ...meta, fileId: `${transferId}:0`, fileFingerprint: '5'.repeat(64)}));
+        await entered.promise;
+        const transfer = peer._fileTransfer;
+        if (local) peer._cancelReceivingTransfer(request);
+        else peer._onFileTransferRequestResponded({accepted: false, reason: 'file-transfer-canceled'});
+        await transfer.queue;
+        assert.equal(observed, local);
+    }
+});
 
 test('transport interruption retains a durable session, while explicit failure discards it', async t => {
     for (const preserve of [false, true]) {

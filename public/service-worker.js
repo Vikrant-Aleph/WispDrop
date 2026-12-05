@@ -1,4 +1,6 @@
-const cacheVersion = 'v1.11.3-wispdrop.4';
+importScripts('scripts/worker/opfs-download.js');
+
+const cacheVersion = 'v1.11.3-wispdrop.7';
 const cacheTitle = `pairdrop-cache-${cacheVersion}`;
 const relativePathsToCache = [
     './',
@@ -10,6 +12,7 @@ const relativePathsToCache = [
     'scripts/localization.js',
     'scripts/main.js',
     'scripts/network.js',
+    'scripts/opfs-download.js',
     'scripts/persistent-storage.js',
     'scripts/resume-manager.js',
     'scripts/stream-writer.js',
@@ -19,6 +22,7 @@ const relativePathsToCache = [
     'scripts/vendor/sha256.js',
     'scripts/vendor/sha256.LICENSE.txt',
     'scripts/worker/canvas-worker.js',
+    'scripts/worker/opfs-download.js',
     'scripts/worker/opfs-writer.js',
     'scripts/libs/heic2any.min.js',
     'scripts/libs/no-sleep.min.js',
@@ -168,11 +172,15 @@ const updateCache = request => new Promise((resolve, reject) => {
         );
 });
 
+self.addEventListener('message', opfsDownload.register);
+
 // general strategy when making a request:
 // 1. Try to retrieve file from cache
 // 2. If cache is not available: Fetch from network and update cache.
 // This way, cached files are only updated if the cacheVersion is changed
 self.addEventListener('fetch', function(event) {
+    if (opfsDownload.route(event)) return;
+
     const swOrigin = new URL(self.location.href).origin;
     const requestOrigin = new URL(event.request.url).origin;
 
