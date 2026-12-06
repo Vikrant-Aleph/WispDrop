@@ -2633,33 +2633,20 @@ class Base64Dialog extends Dialog {
 
 class AboutUI {
     constructor() {
-        this.$donationBtn = $('donation-btn');
-        this.$twitterBtn = $('x-twitter-btn');
-        this.$mastodonBtn = $('mastodon-btn');
-        this.$blueskyBtn = $('bluesky-btn');
         this.$customBtn = $('custom-btn');
         this.$privacypolicyBtn = $('privacypolicy-btn');
-
-        const shareUrl = new URL('https://x.com/intent/tweet');
-        shareUrl.searchParams.set('text', 'WispDrop (based on PairDrop by https://github.com/schlagmichdoch/)');
-        shareUrl.searchParams.set('url', window.location.origin);
-        this.$twitterBtn.href = shareUrl.href;
 
         Events.on('config', e => this._onConfig(e.detail.buttons));
     }
 
     async _onConfig(btnConfig) {
-        await this._evaluateBtnConfig(this.$donationBtn, btnConfig.donation_button);
-        await this._evaluateBtnConfig(this.$twitterBtn, btnConfig.twitter_button);
-        await this._evaluateBtnConfig(this.$mastodonBtn, btnConfig.mastodon_button);
-        await this._evaluateBtnConfig(this.$blueskyBtn, btnConfig.bluesky_button);
         await this._evaluateBtnConfig(this.$customBtn, btnConfig.custom_button);
         await this._evaluateBtnConfig(this.$privacypolicyBtn, btnConfig.privacypolicy_button);
     }
 
     async _evaluateBtnConfig($btn, config) {
         // if config is not set leave everything as default
-        if (!Object.keys(config).length) return;
+        if (!config || !Object.keys(config).length) return;
 
         if (config.active === "false") {
             $btn.setAttribute('hidden', true);

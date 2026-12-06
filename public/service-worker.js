@@ -1,6 +1,6 @@
 importScripts('scripts/worker/opfs-download.js');
 
-const cacheVersion = 'v1.11.3-wispdrop.7';
+const cacheVersion = 'v1.11.3-wispdrop.13';
 const cacheTitle = `pairdrop-cache-${cacheVersion}`;
 const relativePathsToCache = [
     './',
@@ -24,12 +24,12 @@ const relativePathsToCache = [
     'scripts/worker/canvas-worker.js',
     'scripts/worker/opfs-download.js',
     'scripts/worker/opfs-writer.js',
-    'scripts/libs/heic2any.min.js',
     'scripts/libs/no-sleep.min.js',
     'scripts/libs/qr-code.min.js',
     'scripts/libs/zip.min.js',
     'sounds/blop.mp3',
     'sounds/blop.ogg',
+    'images/wispdrop.svg',
     'images/favicon-96x96.png',
     'images/favicon-96x96-notification.png',
     'images/android-chrome-192x192.png',

@@ -1,0 +1,594 @@
+{
+  "base": "172f18dae66921d2c7f04580fba3ae79c24034c7",
+  "branch": "master",
+  "forkBaseline": "372814cf19d13dcc77300b23f4ff9f638458bb42",
+  "excluded": "docs/tasks/T-0007-wispdrop-release/",
+  "algorithm": "SHA-256 (raw worktree bytes)",
+  "files": [
+    {
+      "status": " D",
+      "path": ".github/FUNDING.yml",
+      "sha256": null
+    },
+    {
+      "status": " M",
+      "path": ".github/ISSUE_TEMPLATE/bug-report.md",
+      "sha256": "3ca5d7335cf873eafb2e38594fe5239672248ae2225fc47238dbcb70108f2699"
+    },
+    {
+      "status": " M",
+      "path": "AGENTS.md",
+      "sha256": "3209ef5ad7ac9257658e3ab2f980f8bba340ad6de7e9e6180ce456f1a9c18e54"
+    },
+    {
+      "status": " M",
+      "path": "CONTRIBUTING.md",
+      "sha256": "390d881642e81d0c4175130b63ce7da2e6164a974ba2805f19541a2288ad5a75"
+    },
+    {
+      "status": " M",
+      "path": "Dockerfile",
+      "sha256": "e4cbf8ef76e9d4f9af6068771823b26a7d8c7683bd4c4b05bb1487154f247628"
+    },
+    {
+      "status": "??",
+      "path": "README.en.md",
+      "sha256": "f93aeeba24f4f9f0ea0a505970a9889a772f384d17205f0102466919424912bf"
+    },
+    {
+      "status": " M",
+      "path": "README.md",
+      "sha256": "b739c25c95a620c6b47150d7aea2d43c347c6ff58253cc631718ed42ec284756"
+    },
+    {
+      "status": " M",
+      "path": "THIRD-PARTY-NOTICES.md",
+      "sha256": "657ca6f0cffcce78722e9d9f1684e17811add5767c4286cb7a6cd1f6290d7ec4"
+    },
+    {
+      "status": "??",
+      "path": "dev/checks/cli-instance.test.mjs",
+      "sha256": "e5e45927489b8f7e2249a4b22146f77ff3f2938b6c7e833f20150a29679a4346"
+    },
+    {
+      "status": "??",
+      "path": "dev/checks/icon-assets.test.mjs",
+      "sha256": "4368fa0b195af7a6e173bda47b9a9ca58288dcc7c51b3281544b92fc19dc4f7f"
+    },
+    {
+      "status": " M",
+      "path": "dev/checks/opfs-download-worker.test.mjs",
+      "sha256": "1433ab6d50ae0d6e6382cbe2a1ed16ebf61923678af9d9233fda8595078618d4"
+    },
+    {
+      "status": "??",
+      "path": "dev/checks/readme-locales.test.mjs",
+      "sha256": "81ef4ff4cc18cd42a02ad7e44f98379b9a6d7024632b74e3a34d412f60601f38"
+    },
+    {
+      "status": " M",
+      "path": "dev/checks/transfer-flow.test.mjs",
+      "sha256": "2635ad921ba96d90d67c7f0b66e2cc0bdee98b802a9a6f6a2662584794da917d"
+    },
+    {
+      "status": " M",
+      "path": "docker-compose-coturn.yml",
+      "sha256": "394e84f507e4b2cb703558c7f73f4c56736e8195392c7c510ade7fb450121734"
+    },
+    {
+      "status": " M",
+      "path": "docker-compose-dev.yml",
+      "sha256": "787adf7a697867091472435150dde62ac53fd5dd7ea01337ac2dc4d262149882"
+    },
+    {
+      "status": " M",
+      "path": "docker-compose.yml",
+      "sha256": "6cc1c83f56c468e335b4f0ce8c0260e9ebebf5d1fb3cb713d2f8d436b6295f01"
+    },
+    {
+      "status": " M",
+      "path": "docs/development.md",
+      "sha256": "0d5a387ca16138d0ff372cff528a0cea4e9ce624c96218bd876964a6b8f4f93c"
+    },
+    {
+      "status": " M",
+      "path": "docs/faq.md",
+      "sha256": "8417a65e47c424db37f64b4acab51293e28104d71950bf85b156ed370bdc70d8"
+    },
+    {
+      "status": " M",
+      "path": "docs/host-your-own.md",
+      "sha256": "247e2003803870b08864f32afd52920371c2b3b9f3234734a3c7da9c319503b7"
+    },
+    {
+      "status": " M",
+      "path": "docs/how-to.md",
+      "sha256": "91da70517d0d225a7b8be71e0c95869736e4a9ed0db8e8b8f065f3828c527819"
+    },
+    {
+      "status": " D",
+      "path": "docs/pairdrop_screenshot_desktop.png",
+      "sha256": null
+    },
+    {
+      "status": " D",
+      "path": "docs/pairdrop_screenshot_mobile.gif",
+      "sha256": null
+    },
+    {
+      "status": " D",
+      "path": "docs/pwa-install.png",
+      "sha256": null
+    },
+    {
+      "status": " M",
+      "path": "docs/tasks/INDEX.md",
+      "sha256": "48d41ebf867420e10f98e4e049e771de1f17921f4e147d357f708ead1b3416f0"
+    },
+    {
+      "status": "??",
+      "path": "docs/tasks/T-0006-about-links/FIXES.md",
+      "sha256": "87894f62c4bb737283389cf1444ba6042f835f0de226d4b8a8157e6fc0a7bd0c"
+    },
+    {
+      "status": "??",
+      "path": "docs/tasks/T-0006-about-links/PROGRESS.md",
+      "sha256": "6084060e22ff632ff206edee763814e0ef104de86f9cbe23629f643151a768d4"
+    },
+    {
+      "status": "??",
+      "path": "docs/tasks/T-0006-about-links/REVIEW-001.md",
+      "sha256": "af1e705aee5e90d7acb277109543d583a8141c34489de31231fd4473350506dc"
+    },
+    {
+      "status": "??",
+      "path": "docs/tasks/T-0006-about-links/REVIEW-002.md",
+      "sha256": "984fd87479e8142bb5f2405d2b038f94f5c2fb2aae3d4554953012523908070b"
+    },
+    {
+      "status": "??",
+      "path": "docs/tasks/T-0006-about-links/TASK.md",
+      "sha256": "b972a27e8775a5f1482b21a9f31fdbcae981c3006842cbb7b0b83ff93a15ac77"
+    },
+    {
+      "status": "??",
+      "path": "docs/tasks/T-0006-about-links/evidence/candidate-manifest.txt",
+      "sha256": "a6715ac77dc5a47a174a8485ffd5ac61368e0c0eb70f8356530660268469a79f"
+    },
+    {
+      "status": "??",
+      "path": "docs/tasks/T-0006-about-links/evidence/legacy-config-probe.mjs",
+      "sha256": "aa4a3cf7bce3f18219c30d167aa34c26f9222b6545bbe7c573799e86542c93e4"
+    },
+    {
+      "status": "??",
+      "path": "docs/tasks/T-0006-about-links/evidence/sw-upgrade-verification.md",
+      "sha256": "4c5970a3b278e4a887d2030b7eb5ce2525df478dc8a1b68e13892d2e942b542b"
+    },
+    {
+      "status": "??",
+      "path": "docs/tasks/T-0006-about-links/tests/about-links.test.mjs",
+      "sha256": "36e70b95625f0e1ba8f6d0ea6bfed7cc66aced30b025981b2999b9f007714ff6"
+    },
+    {
+      "status": " M",
+      "path": "docs/technical-documentation.md",
+      "sha256": "17be1c7a63bfa28196b9247aba1b580049b10684dadf583071f8daf38995017a"
+    },
+    {
+      "status": " M",
+      "path": "package.json",
+      "sha256": "1b379333476537180877305928b1913c0039f9e15de30babc3316b3a6fd37403"
+    },
+    {
+      "status": " M",
+      "path": "pairdrop-cli/.pairdrop-cli-config.example",
+      "sha256": "9bdc34cd3906ed295f9b2ae3fd057ee50c09be8a0cc4573959dcaf24fafa88de"
+    },
+    {
+      "status": " M",
+      "path": "pairdrop-cli/pairdrop",
+      "sha256": "d81611b6a2982dde2666e1426ca9503cf08b5798f6d502e98e5f2f4f87caa99f"
+    },
+    {
+      "status": " M",
+      "path": "public/images/android-chrome-192x192-maskable.png",
+      "sha256": "5d5536b8b3f64cda7ee1b6f6cbbdb20e6a12a46c9f6416637bd0a4094bdc7a2f"
+    },
+    {
+      "status": " M",
+      "path": "public/images/android-chrome-192x192.png",
+      "sha256": "3d09935c7c47ee0d9c74c744351c979b16dab8c66ca7d1e3e2a68c08c3a63483"
+    },
+    {
+      "status": " M",
+      "path": "public/images/android-chrome-512x512-maskable.png",
+      "sha256": "8133fe9ed6ca4e7542ce5d5680d7f3c9a8326508af1bd6c25dbd445c27e5d142"
+    },
+    {
+      "status": " M",
+      "path": "public/images/android-chrome-512x512.png",
+      "sha256": "964f60214f542c03c8ca2a8b010e42816f7afa85d558ea4518d585151bbb50f5"
+    },
+    {
+      "status": " M",
+      "path": "public/images/apple-touch-icon.png",
+      "sha256": "97374265e71a11f57c42dc45ae0fe2f509b16d1e81868a3011f15ea48a1aea44"
+    },
+    {
+      "status": " M",
+      "path": "public/images/favicon-96x96-notification.png",
+      "sha256": "5e64aaf06dbb116b04520746db6a9aeda858db08861ecf130b13ec003d08652f"
+    },
+    {
+      "status": " M",
+      "path": "public/images/favicon-96x96.png",
+      "sha256": "aecb303e03b245a8af6fef6d130ff15a0b2f6b31ff0e45bba8c2961f41159050"
+    },
+    {
+      "status": " D",
+      "path": "public/images/logo_blue_512x512.png",
+      "sha256": null
+    },
+    {
+      "status": " D",
+      "path": "public/images/logo_transparent_white_512x512.png",
+      "sha256": null
+    },
+    {
+      "status": " M",
+      "path": "public/images/mstile-150x150.png",
+      "sha256": "49734440a531f26ba4e82c45f8c7ff635a66ee7de06e803bdec03af70d214229"
+    },
+    {
+      "status": " D",
+      "path": "public/images/pairdrop_screenshot_mobile_1.png",
+      "sha256": null
+    },
+    {
+      "status": " D",
+      "path": "public/images/pairdrop_screenshot_mobile_2.png",
+      "sha256": null
+    },
+    {
+      "status": " D",
+      "path": "public/images/pairdrop_screenshot_mobile_3.png",
+      "sha256": null
+    },
+    {
+      "status": " D",
+      "path": "public/images/pairdrop_screenshot_mobile_4.png",
+      "sha256": null
+    },
+    {
+      "status": " D",
+      "path": "public/images/pairdrop_screenshot_mobile_5.png",
+      "sha256": null
+    },
+    {
+      "status": " D",
+      "path": "public/images/pairdrop_screenshot_mobile_6.png",
+      "sha256": null
+    },
+    {
+      "status": " D",
+      "path": "public/images/pairdrop_screenshot_mobile_7.png",
+      "sha256": null
+    },
+    {
+      "status": " D",
+      "path": "public/images/pairdrop_screenshot_mobile_8.png",
+      "sha256": null
+    },
+    {
+      "status": " D",
+      "path": "public/images/safari-pinned-tab.svg",
+      "sha256": null
+    },
+    {
+      "status": " D",
+      "path": "public/images/snapdrop-graphics.sketch",
+      "sha256": null
+    },
+    {
+      "status": "??",
+      "path": "public/images/wispdrop.svg",
+      "sha256": "9597bd9c80dd12a984450eb59e7fbe67f7960205f43d91065a36c07778a1d9b4"
+    },
+    {
+      "status": " M",
+      "path": "public/index.html",
+      "sha256": "4d1bfdcd253dc7e98561f441c980229d79cf412df3d9be322c5af58625f70205"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/ar.json",
+      "sha256": "391913e55537e8b99fa0f749ba66bea93139ad0c6f6d0d4cbb1810c26e4c4636"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/az.json",
+      "sha256": "f57e6de43f8b3569ef1a6ffb796dc18509d6f165348e7b3bdbf81f1f99f49903"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/be.json",
+      "sha256": "a160806f6903606f81d586e55e16d93a182892fcfb36a037f2cddcb1d45d1d98"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/bg.json",
+      "sha256": "1422691e2dbedf22de9d4dc486240f05aec4e4de93f3e43b6bf688bd6963ab9d"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/bn.json",
+      "sha256": "1d7b0bdefe2916503f242f92fd481516c060d959b9193f2d2ae7b4e2a6cedd49"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/ca.json",
+      "sha256": "d4222c8906bd2bfadfa8906b5b6baab8b5db55275758c69b000946419b633fca"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/cs.json",
+      "sha256": "dcf623a3538880ffe94b37130deaaba652efa01925174356334bc206fe62e9ad"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/da.json",
+      "sha256": "f0aff7f73c91bfca249c99c2ebce1a9af421cf7d4d6121d29a1c8e3bcc0b88ed"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/de.json",
+      "sha256": "e78bc898582c6d2b7a44101cb7e03ee134b13425464ef32f72109759e7fd8432"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/el.json",
+      "sha256": "4dec654b872f0833d76706b4af8a87b93196a20d8f93a63d496622089e8aad45"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/en.json",
+      "sha256": "bb1838e033140bd541b9f9ca8c66d05446d931f0b5d2cca9ed90d85cfc189016"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/es.json",
+      "sha256": "b0c7209fb759bfa326250a5e086307f9c1b446d170ce746436bd42c13bd01929"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/et.json",
+      "sha256": "e519e4003d2e3062c7f0324b1e2b44c6cb67e1a1def70263206aa393dc12de3e"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/eu.json",
+      "sha256": "05928fe11017fb99d35af66fa204eaf5ad70721651b57cbba6746d8ba490032c"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/fa.json",
+      "sha256": "76c8fe7cc96f81b29c8ae626404f36f28c0092aacac45f1ffa32a81565a2a711"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/fi.json",
+      "sha256": "167beeab6313977818d81cd25c7645d1b2454a8d667359f0d73f17e8097ab350"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/fr.json",
+      "sha256": "63f1c28999216d393f144da4eb03ac22f294f5284196829eea10f227184c0d01"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/he.json",
+      "sha256": "88d2e83329be4ced5ed3c5bae5074faaccf08ff2ca21122f7a874fa49b42af45"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/hu.json",
+      "sha256": "75621cd97269a39f043f8e06c3dd33cb4c6edd76128a27d221d583f00d47b11c"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/id.json",
+      "sha256": "f0f1f01a64220dc5a6fa83f3dc7318488e88646c70a77e0b1602154e676f3a90"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/it.json",
+      "sha256": "9e5b087e32361b2ad5a06aaa95d2413cf6d4bc78491c7d967ad21f574213c641"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/ja.json",
+      "sha256": "68a551d71240d9769e9e89714d9e667b6925c56dc7a636d6c1761852f1444243"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/kab.json",
+      "sha256": "c826b23c54e06d84b3d9ef5f508814bc990f45dc06a85e8a2d030afdec3ce69b"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/kn.json",
+      "sha256": "3f732ce169aaea5c7cd4eb585598e9c526158efbe465da7a475311339f0d9d51"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/ko.json",
+      "sha256": "1821a0b525c77f841cef40c386f84d622c1ebade9b0db25da5b4e43e134eb697"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/lv.json",
+      "sha256": "b66fcdc8a28af843dd71d57c9d9674a6d23a12013026d60fa73189a340f9493c"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/ml.json",
+      "sha256": "56bfe9a7a6641fb3f59bdc037df460e57e0e0e009156f2ac268a334e98d0f634"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/nb.json",
+      "sha256": "48badb39cb479122dae3304ffad4f66334baee3b63389f4086fd18433abdd59f"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/nl.json",
+      "sha256": "d3cbb6c76265dfa562491612b920192034f5663a914dbb9572c05b1d58d2eb46"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/nn.json",
+      "sha256": "0edcc83a8f914c5d33673e01447acb19b24668bf642ab6fc15b1e9863b26ece3"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/pl.json",
+      "sha256": "c66f17d791f4c98c05ecaee20cad0d5169dccac9ed5f1687c674c77dfcf6654d"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/pt-BR.json",
+      "sha256": "8dccb520f167868b63619590dadf85751ced8abc02fbb3740d5d37e4bc2e97b5"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/pt.json",
+      "sha256": "3c7de3462b97085a3443ffc91db29b34b7881ca687e7c18edd7757ef3654739b"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/ro.json",
+      "sha256": "1bf976f1f120bfce7168a17e6837183a1bbf8cff48b7ebd957ae774bd908af87"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/ru.json",
+      "sha256": "8c1fafa2f1c86da38a59e009b7f08a279f2c6ad6f79643b83f77a7dd986a139b"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/sk.json",
+      "sha256": "e88deb78a6d4b6b565e0f390771f737e369d4d9fcfc1c732077749e49f1d773b"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/sl.json",
+      "sha256": "a7fceb179f82f0f065d24126e0147b7773a13bb4137fad8e703a562646b72063"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/sr.json",
+      "sha256": "42816c6795e835bbaa405ef176eb86d0122b0d84187c1b1a1a7c57b9324b3513"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/sv.json",
+      "sha256": "0ba67794f3b80359ed65a57c67187af92f330c5890d56c64010b602a7dd6f49e"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/ta.json",
+      "sha256": "5c4d1430f747dbce0c4714471bafde17ceb5ee1bde6b6fb33dbddba1e438108c"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/te.json",
+      "sha256": "aa9d8e18725935c07e57b9f865768511ec51b5afaa44abefddc97a0091421e7f"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/th.json",
+      "sha256": "17758957f1143b3783a584fe407cc59bf804a1015709056a0b37a4dce2da28d7"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/tr.json",
+      "sha256": "f7bd6393d61e35b9d5ae30f7153260815335d7e2f58acfa2b7abb3863c375f48"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/uk.json",
+      "sha256": "6a3337f906b6a8a42749c15857414a3efa05fa29392b0eb943296aee1d450914"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/uz.json",
+      "sha256": "a30e180d5d45ea220fd59fef523fac9ac72b2fce37659c536f02786e6a98d5c7"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/vi.json",
+      "sha256": "ec0fb6c1f9e8d9ecdac56ec26044414f3c3a28ed9bcbc4d984b0d1ef0c80cfac"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/zh-CN.json",
+      "sha256": "faea84eba8eb6ad6b1b9d391ccc2a893a96671776653c8844db1dce96e78e908"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/zh-HK.json",
+      "sha256": "6953f4fc8354dc3739646db882b0bdce3bc8e0f3fa2d2fc969e6df084e210e98"
+    },
+    {
+      "status": " M",
+      "path": "public/lang/zh-TW.json",
+      "sha256": "67b99df495b5ad4671acda85d48aad7790cc2af578443e40ad06458b393f594b"
+    },
+    {
+      "status": " M",
+      "path": "public/manifest.json",
+      "sha256": "fd51f973082b56fb0eba8ea6359bea6be8d26531e33d14f8598dfd0f9bebc471"
+    },
+    {
+      "status": " D",
+      "path": "public/scripts/libs/heic2any.min.js",
+      "sha256": null
+    },
+    {
+      "status": " M",
+      "path": "public/scripts/localization.js",
+      "sha256": "04115ecbfdc44afad8b1f2cb3b8789986a5b584ad5c2c560f6b07685d0ae4f85"
+    },
+    {
+      "status": " M",
+      "path": "public/scripts/main.js",
+      "sha256": "978948602d1de075218c937199ae2ba407701c5448222631f564b9818eb12ba7"
+    },
+    {
+      "status": " M",
+      "path": "public/scripts/ui.js",
+      "sha256": "36794e8883b9de2ed044aa8146d90d72d483f9207814f8541fc64a8c0f6f31a9"
+    },
+    {
+      "status": " M",
+      "path": "public/scripts/util.js",
+      "sha256": "236b2fb023aba892ac2fdd9b4195127805ae83c1fe697bd216e689f6f095639e"
+    },
+    {
+      "status": " M",
+      "path": "public/service-worker.js",
+      "sha256": "dc4f5db76d1f66414ef2acb5ca93f681876b29fa97b1a6f05f1536a0ff876cd6"
+    },
+    {
+      "status": " M",
+      "path": "public/styles/styles-main.css",
+      "sha256": "73ec77c0556f3ea58a83e66f5304d09512dec126850369f79e65cb49438dd562"
+    },
+    {
+      "status": " M",
+      "path": "server/index.js",
+      "sha256": "6390fe5fb2964eac98de9dbecd5e31b73a1ba7b9f2005b000e107366a3c9974d"
+    }
+  ]
+}

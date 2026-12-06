@@ -1,1 +1,2 @@
-DOMAIN=https://pairdrop.net/
+# Loopback example. Set this to the WispDrop instance you run or trust.
+DOMAIN=http://127.0.0.1:3000/

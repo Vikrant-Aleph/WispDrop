@@ -1,5 +1,7 @@
 # Frequently Asked Questions
 
+This FAQ covers WispDrop, the independently maintained PairDrop fork. Open the address of the WispDrop instance you want to use. For source code and support, see the [official GitHub project](../README.md#project-status).
+
 ## 如何接收大文件？
 
 小文件在「接收」后沿用浏览器的下载流程。桌面浏览器支持保存对话框时，单个大于 50 MiB 的文件会在点击「接收」时请你选择目标路径；关闭对话框会取消本次接收。其他浏览器需要可写的浏览器私有存储（OPFS）。文件先写入其中，再交由浏览器下载；多文件仍可打包为 ZIP。若自动流式下载没有开始，或浏览器不支持该方式，可在接收结果中点击「通过普通下载」。如果浏览器也拦截普通下载，请检查站点下载权限。若提示存储不可用或空间不足，释放空间或换用支持写盘的浏览器。大文件不会自动改用内存保存。
@@ -28,22 +30,20 @@ https://www.cdc.gov/niosh/mining/tools/installpwa.html
 
 
 **Chromium-based browser on Desktop (Chrome, Edge, Vivaldi, Brave, etc.)** \
-Easily install PairDrop PWA on your desktop by clicking the install-button in the top-right corner while on [pairdrop.net](https://pairdrop.net).
-
-<img width="400" src="pwa-install.png" alt="Example on how to install a pwa with Edge">
+Open your WispDrop instance. If the browser offers installation, use the install button in WispDrop or the browser's install menu. Check that the prompt shows WispDrop and the address of your own instance.
 
 **Desktop Firefox** \
 On Firefox, PWAs are installable via [this browser extensions](https://addons.mozilla.org/de/firefox/addon/pwas-for-firefox/)
 
 **Android** \
 PWAs are installable only by using Google Chrome or Samsung Browser:
-1. Visit [pairdrop.net](https://pairdrop.net)
+1. Visit your WispDrop instance
 2. Click _Install_ on the installation pop-up or use the three-dot-menu and click on _Add to Home screen_
 3. Click _Add_ on the pop-up
 
 **iOS** \
 PWAs are installable only by using Safari:
-1. Visit [pairdrop.net](https://pairdrop.net)
+1. Visit your WispDrop instance
 2. Click on the share icon
 3. Click _Add to Home Screen_
 4. Click _Add_ in the top right corner
@@ -52,7 +52,7 @@ PWAs are installable only by using Safari:
 
 **Self-Hosted Instance?** \
 To be able to install the PWA from a self-hosted instance, the connection needs to be [established through HTTPS](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Installable_PWAs).
-See [this host your own section](https://github.com/schlagmichdoch/PairDrop/blob/master/docs/host-your-own.md#testing-pwa-related-features) for more info.
+See [this host your own section](host-your-own.md#testing-pwa-related-features) for more info.
 
 <br>
 
@@ -81,17 +81,7 @@ Available shortcuts:
 
 <br>
 
-~~Apparently, iOS does not allow images shared from a website to be saved to the gallery directly.~~
-~~It simply does not offer that option for images shared from a website.~~
-
-~~iOS Shortcuts saves the day:~~ \
-I created a simple iOS shortcut that takes your photos and saves them to your gallery:
-https://routinehub.co/shortcut/13988/
-
-Update: \
-Apparently, this was only a bug that is fixed in recent iOS version (https://github.com/WebKit/WebKit/pull/13111). \
-If you use an older affected iOS version this might still be of use. \
-Luckily, you can now simply use `Save Image`/`Save X Images` 🎉
+Use **Save Image** or **Save Images** if offered by the iOS share sheet. Older versions were affected by a [WebKit issue](https://github.com/WebKit/WebKit/pull/13111). If the option is missing, download the file first and use the system share sheet. The older shortcut mentioned by upstream PairDrop is not a WispDrop integration.
 
 <br>
 
@@ -104,10 +94,11 @@ Luckily, you can now simply use `Save Image`/`Save X Images` 🎉
 
 <br>
 
-Yes, it finally is.
-* [Send files directly from the "Context" menu on Windows](/docs/how-to.md#send-files-directly-from-context-menu-on-windows)
-* [Send directly from the "Share" menu on iOS](/docs/how-to.md#send-directly-from-share-menu-on-ios)
-* [Send directly from the "Share" menu on Android](/docs/how-to.md#send-directly-from-share-menu-on-android)
+Android can use the browser's Share Target feature where supported. Windows can use the inherited CLI shortcut once you configure it for your own instance. The iOS shortcut in the guide is an upstream reference, not a WispDrop integration.
+
+* [Windows context menu](how-to.md#send-multiple-files-and-directories-directly-from-context-menu-on-windows)
+* [iOS sharing](how-to.md#send-directly-from-share-menu-on-ios)
+* [Android share menu](how-to.md#send-directly-from-share-menu-on-android)
 
 <br>
 
@@ -120,9 +111,7 @@ Yes, it finally is.
 
 <br>
 
-Yes.
-
-* [Send directly from a command-line interface](/docs/how-to.md#send-directly-via-command-line-interface)
+Yes. Use the [CLI from this repository](how-to.md#send-directly-via-command-line-interface) and configure a WispDrop instance before sending. An upstream PairDrop archive is not a WispDrop release.
 
 <br>
 
@@ -135,7 +124,7 @@ Yes.
 
 <br>
 
-These third-party apps are compatible with PairDrop:
+These third-party apps target the PairDrop/Snapdrop ecosystem. Compatibility with this WispDrop fork has not been verified; they are not WispDrop apps:
 
 1. [Snapdrop Android App](https://github.com/fm-sys/snapdrop-android)
 2. [Snapdrop for Firefox (Addon)](https://github.com/ueen/SnapdropFirefoxAddon)
@@ -152,21 +141,9 @@ These third-party apps are compatible with PairDrop:
 
 <br>
 
-It uses a WebRTC peer-to-peer connection.
-WebRTC needs a signaling server that is only used to establish a connection.
-The server is not involved in the file transfer.
+By default, file and text transfers use WebRTC. WispDrop's signaling server helps browsers discover one another and establish the connection. A successful connection may be direct or may use a configured TURN relay; seeing a peer does not guarantee either path. See [WebRTC, STUN and TURN](technical-documentation.md#encryption-webrtc-stun-and-turn).
 
-If the devices are on the same network,
-none of your files are ever sent to any server.
-
-If your devices are paired and behind a NAT,
-the PairDrop TURN Server is used to route your files and messages.
-See the [Technical Documentation](technical-documentation.md#encryption-webrtc-stun-and-turn)
-to learn more about STUN, TURN and WebRTC.
-
-If you host your own instance
-and want to support devices that do not support WebRTC,
-you can [start the PairDrop instance with an activated WebSocket fallback](https://github.com/schlagmichdoch/PairDrop/blob/master/docs/host-your-own.md#websocket-fallback-for-vpn).
+An operator can explicitly enable [WebSocket fallback](host-your-own.md#websocket-fallback-for-vpn) for peers without WebRTC. This sends the payload through that WispDrop instance rather than over WebRTC.
 
 <br>
 
@@ -179,18 +156,7 @@ you can [start the PairDrop instance with an activated WebSocket fallback](https
 
 <br>
 
-Files are sent directly between peers.
-PairDrop doesn't even use a database.
-If curious, study [the signaling server](https://github.com/schlagmichdoch/PairDrop/blob/master/server/ws-server.js).
-WebRTC encrypts the files in transit.
-
-If the devices are on the same network,
-none of your files are ever sent to any server.
-
-If your devices are paired and behind a NAT,
-the PairDrop TURN Server is used to route your files and messages.
-See the [Technical Documentation](technical-documentation.md#encryption-webrtc-stun-and-turn)
-to learn more about STUN, TURN and WebRTC.
+For WebRTC transfers, WispDrop's signaling server does not store or forward the file payload. A TURN relay, when used, forwards encrypted WebRTC traffic. The instance still handles signaling and connection metadata. If an operator has enabled WebSocket fallback and it is used, the instance can read the relayed payload. Check the privacy notice of the instance you use.
 
 <br>
 
@@ -203,9 +169,7 @@ to learn more about STUN, TURN and WebRTC.
 
 <br>
 
-Yes. Your files are sent using WebRTC, encrypting them in transit.
-Still you have to trust the PairDrop server. To ensure the connection is secure and there is no [MITM](https://en.m.wikipedia.org/wiki/Man-in-the-middle_attack) there is a plan to make PairDrop
-zero trust by encrypting the signaling and implementing a verification process. See [issue #180](https://github.com/schlagmichdoch/PairDrop/issues/180) to keep updated.
+WebRTC encrypts in transit. That does not remove the need to trust the WispDrop instance serving the application and handling signaling, and it does not apply to the separately configured WebSocket fallback. [PairDrop issue #180](https://github.com/schlagmichdoch/PairDrop/issues/180) is an upstream discussion, not a WispDrop security claim or release commitment.
 
 <br>
 
@@ -242,7 +206,7 @@ Then, all data should be sent directly between devices and not use your data pla
 
 <br>
 
-Snapdrop and PairDrop are a study in radical simplicity.
+WispDrop, like upstream PairDrop and Snapdrop, is a study in radical simplicity.
 The user interface is insanely simple.
 Features are chosen very carefully because complexity grows quadratically
 since every feature potentially interferes with each other feature.
@@ -259,17 +223,15 @@ and/or *Thinking, Fast and Slow* to learn more.
 
 <details>
 <summary style="font-size:1.25em;margin-top: 24px; margin-bottom: 16px; font-weight: var(--base-text-weight-semibold, 600); line-height: 1.25;">
-    PairDrop is awesome. How can I support it? 
+    WispDrop is awesome. How can I support it?
 </summary>
 
 <br>
 
-* [Buy me a coffee](https://www.buymeacoffee.com/pairdrop) to pay for the domain and the server, and support libre software.
-* [File bugs, give feedback, submit suggestions](https://github.com/schlagmichdoch/pairdrop/issues)
-* Share PairDrop on social media.
+* [File bugs, give feedback, submit suggestions](https://github.com/Vikrant-Aleph/WispDrop/issues)
+* Share WispDrop on social media.
 * Fix bugs and create a pull request.
 * Do some security analysis and make suggestions.
-* Participate in [active discussions](https://github.com/schlagmichdoch/PairDrop/discussions)
 
 <br>
 

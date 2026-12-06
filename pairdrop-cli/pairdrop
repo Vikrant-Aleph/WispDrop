@@ -1,8 +1,8 @@
 #!/bin/bash
 set -e
 
-# PairDrop version when this file was last changed
-version="v1.10.4"
+# Upstream PairDrop release the inherited CLI comes from.
+upstream_version="v1.10.4"
 
 ############################################################
 # Help                                                     #
@@ -10,17 +10,17 @@ version="v1.10.4"
 help()
 {
    # Display Help
-   echo "Send files or text with PairDrop via command-line interface."
-   echo "Current domain: ${DOMAIN}"
+   echo "Send files or text with WispDrop via command-line interface."
+   echo "Configured instance: ${DOMAIN:-not set}"
    echo
    echo "Usage:"
-   echo -e "Open PairDrop:\t\t$(basename "$0")"
+   echo -e "Open WispDrop:\t\t$(basename "$0")"
    echo -e "Send files:\t\t$(basename "$0") file1/directory1 (file2/directory2 file3/directory3 ...)"
    echo -e "Send text:\t\t$(basename "$0") -t \"text\""
-   echo -e "Specify domain:\t\t$(basename "$0") -d \"https://pairdrop.net/\""
+   echo -e "Set instance URL:\t$(basename "$0") -d \"http://127.0.0.1:3000/\""
    echo -e "Show this help text:\t$(basename "$0") (-h|--help)"
    echo
-   echo "This pairdrop-cli version was released alongside ${version}"
+   echo "Based on the PairDrop CLI from ${upstream_version}. See SOURCE in WispDrop release archives for their revision."
 }
 
 openPairDrop()
@@ -33,7 +33,7 @@ openPairDrop()
     url="${url}#${hash}"
   fi
 
-  echo "PairDrop is opening at $DOMAIN"
+  echo "Opening configured instance at $DOMAIN"
   if [[ $OS == "Windows" ]];then
     start "$url"
   elif [[ $OS == "Mac" ]];then
@@ -64,11 +64,35 @@ setOs()
   esac
 }
 
+isUpstreamDomain()
+{
+  [[ $DOMAIN == http://pairdrop.net/* || $DOMAIN == https://pairdrop.net/* ]]
+}
+
+requireDomain()
+{
+  if [[ -z $DOMAIN ]]; then
+    printf 'No WispDrop instance configured. Set one with %s -d "http://127.0.0.1:3000/".\n' "$(basename "$0")" >&2
+    return 1
+  fi
+  if isUpstreamDomain && [[ $DOMAIN_EXPLICIT != true ]]; then
+    printf 'Detected a legacy upstream PairDrop address in the CLI configuration (%s).\nSet your own WispDrop instance with %s -d "http://127.0.0.1:3000/" before sending.\n' "$DOMAIN" "$(basename "$0")" >&2
+    return 1
+  fi
+}
+
 specifyDomain()
 {
-  [[ ! $1 = http* ]] || [[ ! $1 = */ ]] && echo "Incorrect format. Specify domain like https://pairdrop.net/" && exit
-  echo "DOMAIN=${1}" > "$config_path"
-  echo -e "Domain is now set to:\n$1\n"
+  if [[ $1 != http://?*/ && $1 != https://?*/ ]]; then
+    echo 'Specify an http:// or https:// instance URL ending in /, e.g. http://127.0.0.1:3000/.' >&2
+    return 1
+  fi
+  DOMAIN=$1
+  if isUpstreamDomain; then
+    printf 'Note: %s is the upstream PairDrop service, not a WispDrop instance.\n' "$1" >&2
+  fi
+  printf 'DOMAIN=%s\nDOMAIN_EXPLICIT=true\n' "$1" > "$config_path"
+  printf 'Instance URL is now set to:\n%s\n' "$1"
 }
 
 sendText()
@@ -340,15 +364,15 @@ popd  > '/dev/null';
 
 config_path="${script_path}/.pairdrop-cli-config"
 
-# If config file does not exist, try to create it. If it fails log error message and exit
-[ ! -f "$config_path" ] &&
-  specifyDomain "https://pairdrop.net/" &&
-  [ ! -f "$config_path" ] &&
-  echo "Could not create config file. Add 'DOMAIN=https://pairdrop.net/' to a file called .pairdrop-cli-config in the same file as this 'pairdrop' bash file (${script_path})" &&
-  exit
-
-# Read config variables
-export "$(grep -v '^#' "$config_path" | xargs)"
+# Only open an instance the user has configured. Do not create or migrate a setting on launch.
+DOMAIN=
+DOMAIN_EXPLICIT=
+if [[ -f "$config_path" ]]; then
+  config_entry=$(grep -m 1 '^[[:blank:]]*DOMAIN=' "$config_path" | xargs)
+  DOMAIN=${config_entry#DOMAIN=}
+  explicit_entry=$(grep -m 1 '^[[:blank:]]*DOMAIN_EXPLICIT=' "$config_path" | xargs)
+  DOMAIN_EXPLICIT=${explicit_entry#DOMAIN_EXPLICIT=}
+fi
 
 setOs
 
@@ -356,8 +380,11 @@ setOs
 # Process the input options. Add options as needed.        #
 ############################################################
 # Get the options
-# open PairDrop if no options are given
-[[ $# -eq 0 ]] && openPairDrop && exit
+# Open the configured instance if no options are given.
+if [[ $# -eq 0 ]]; then
+  requireDomain || exit 1
+  openPairDrop
+fi
 
 #  display help and exit if first argument is "--help" or more than 2 arguments are given
 [ "$1" == "--help" ] && help && exit
@@ -366,10 +393,11 @@ while getopts "d:ht:*" option; do
   case $option in
     d) # specify domain - show help and exit if too many arguments
       [[ $# -gt 2 ]] && help && exit
-      specifyDomain "$2"
+      specifyDomain "$OPTARG"
       exit;;
     t) # Send text - show help and exit if too many arguments
       [[ $# -gt 2 ]] && help && exit
+      requireDomain || exit 1
       sendText
       exit;;
     h | ?) # display help and exit
@@ -378,5 +406,6 @@ while getopts "d:ht:*" option; do
     esac
 done
 
-# Send file(s)
+# Verify the destination before preparing file payloads or touching the clipboard.
+requireDomain || exit 1
 sendFiles "$@"

@@ -204,9 +204,13 @@ test('worker is imported and precached under the registration subpath; ordinary 
     const f = fixture();
     assert.deepEqual(f.calls.imports, [`${f.scope}scripts/worker/opfs-download.js`]);
     await f.dispatch('install').outcome;
-    assert.deepEqual(f.calls.caches[0], ['open', 'pairdrop-cache-v1.11.3-wispdrop.7']);
+    assert.deepEqual(f.calls.caches[0], ['open', 'pairdrop-cache-v1.11.3-wispdrop.13']);
     const [kind, paths] = f.calls.caches[1];
     assert.equal(kind, 'addAll');
+    assert.ok(paths.includes('images/wispdrop.svg'));
+    assert.ok(paths.includes('images/favicon-96x96.png'));
+    assert.ok(paths.includes('images/favicon-96x96-notification.png'));
+    assert.ok(!paths.includes('scripts/libs/heic2any.min.js'));
     assert.ok(paths.includes('scripts/opfs-download.js'));
     assert.ok(paths.includes('scripts/worker/opfs-download.js'));
     assert.ok(paths.every(path => !path.includes('__wispdrop_download')));

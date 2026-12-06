@@ -19,7 +19,7 @@ function setup(storage = {}, resume) {
     context.window = context;
     vm.runInContext(readFileSync(new URL('../../public/scripts/vendor/sha256.js', import.meta.url), 'utf8'), context);
     const {Peer, RTCPeer} = vm.runInContext(`${source}\n;({Peer, RTCPeer})`, context);
-    return {Peer, RTCPeer, events, sha256: context.sha256};
+    return {Peer, RTCPeer, events, context, sha256: context.sha256};
 }
 
 function mockPeer(t, prototype) {
@@ -36,6 +36,25 @@ function gated() {
     const promise = new Promise(done => { resolve = done; });
     return {resolve, promise};
 }
+
+test('HEIC and HEIF files are sent unchanged even though the browser does not generate a thumbnail', async t => {
+    const {Peer, context} = setup();
+    Object.assign(context, {navigator: {userAgent: '', clipboard: {}}, document: {}});
+    vm.runInContext(readFileSync(new URL('../../public/scripts/util.js', import.meta.url), 'utf8'), context);
+    for (const extension of ['heic', 'heif']) {
+        const {peer, out} = mockPeer(t, Peer.prototype);
+        const original = new Uint8Array([9, 2, 7, 0]);
+        const file = new File([original], `photo.${extension}`, {type: `image/${extension}`});
+        await assert.rejects(context.getThumbnailAsDataUrl(file), /HEIC\/HEIF/);
+        await peer.requestFileTransfer([file]);
+        assert.equal(out[0].thumbnailDataUrl, '');
+        assert.deepEqual(out[0].header, [{name: file.name, size: original.length, mime: file.type}]);
+        peer._onMessage('{"type":"files-transfer-response","accepted":true}');
+        await nextTurn();
+        assert.deepEqual(new Uint8Array(out[2]), original);
+        assert.equal(peer._fileTransfer.phase, 'sent');
+    }
+});
 
 class TestChannel extends EventTarget {
     readyState = 'open';

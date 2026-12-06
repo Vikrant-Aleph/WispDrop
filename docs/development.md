@@ -9,16 +9,17 @@
 
 | 源码工作区命令 | 用途与前置条件 |
 | --- | --- |
-| `npm run test:check` | 运行 [检查器测试](../dev/checks/check-project.test.mjs) 和 [安全单测](../dev/checks/security-unit.test.mjs)，用合成项目/纯模块验证正常与拒绝路径；无需安装依赖，不是产品行为测试。 |
+| `npm run test:check` | 运行 [检查器测试](../dev/checks/check-project.test.mjs)、[安全单测](../dev/checks/security-unit.test.mjs)和[图标资产门禁](../dev/checks/icon-assets.test.mjs)，用合成项目/纯模块验证正常与拒绝路径，并在无浏览器环境读取 PNG 像素、清单和 Service Worker 的 install/activate 事件；无需安装依赖，不是产品行为测试。 |
 | `npm run test:security` | 需要已装齐锁定依赖（express/ws）；运行回环 HTTP/WS 安全集成测试（房间/配对/来源/信令）。CI 的 [security-integration](../.github/workflows/security-integration.yml) 作业经负责人授权安装锁定依赖后执行它；结果只代表合成客户端，不代表浏览器或真实代理验收。 |
 | `npm run check` | [静态门禁](../dev/checks/check-project.mjs)：`server` / `public` 的 JS 语法、项目/公开 JSON、锁的包身份、根依赖与必需直接包解析记录、PWA 清单、SW 字面预缓存、启用语言、延迟资源、HTML 的直接 `src`/资源 `link`/图片 Meta 和通知图标。JS 部分检查项目约定的唯一字面赋值和通知方法的独立字面选项，不运行浏览器脚本。复合赋值、常见直接数组修改和通知选项的组合表达式会报错；动态或间接引用不是可验证的静态契约，变更写法时同步更新门禁。HTML 扫描跳过原始文本内容，并解码数值和常见属性字符引用。它不完整解析 HTML/JS、动态 URL 或图片内容，也不替代 npm 安装和供应链检查。按工作区实际文件名大小写匹配；本地可见的未跟踪资源不一定进入 CI。无需依赖和网络。 |
+| `node --test dev/checks/cli-instance.test.mjs` | 检查 CLI 未配置时不会启动浏览器或准备载荷，并保留已配置地址。使用临时目录和替身浏览器，不访问网络；需 Bash，Windows 可把 `WISPDROP_BASH` 指向 Git Bash 的 `bin/bash.exe`。 |
 | `npm start -- --localhost-only` | 装齐锁定包并设置下节的隔离配置后启动；`node --test dev/checks/loopback-start.test.mjs` 使用同一 Node 入口自动核对本地 HTTP、配置与 WS 心跳。`npm run start:prod` 加限流及自动重启，不用于默认本地验证。 |
 | `node dev/checks/browser-loopback.mjs --guard --stream --integrity --resume` | 使用已安装 Chromium（可传 `--browser`），在隔离临时 profile 中验证普通传输、微信/QQ UA、OPFS/ZIP、流式验真和 500 MiB 接收端刷新续传。HTTP/WS/CDP 只用回环，ICE 仅接受同一台机器的地址；禁用 STUN/TURN 与 WS 回退。预留数 GiB 临时空间，不使用真实用户文件。 |
 | `node dev/checks/browser-loopback.mjs --resume-review` | 同样隔离运行，覆盖发送页刷新、同指纹文件内容改变、接收过程中实际点击取消与下一次传输。 |
 | `node dev/checks/browser-loopback.mjs --download-lifecycle` | 对真实 Chromium 原生下载做取消后重试，并在测试用 Worker 实例通过 CDP 延缓 OPFS 读取至超过 60 秒；核对关闭结果后仍在读取、源保留、完整流读完后自动释放、下载字节数和独立 SHA-256。运行约 1–2 分钟，不改产品源码、不触达外部服务。 |
 | `node dev/checks/browser-loopback.mjs --download-fallback` | 在临时 Chromium 页面只抑制下载 iframe 的导航；确认流式入口不会自动重复下载，真实点击「通过普通下载」后取得原 OPFS 文件并核对独立 SHA-256。此夹具不是浏览器企业策略或其他平台的实机验证。 |
 | `node dev/checks/browser-loopback.mjs --resume --memory <新输出文件>` | Windows 上使用进程计数器和 CDP 记录两端实际内存时序；默认 500 MiB，可另用 `--memory-size 128` 获取对照。采样与比较命令见任务的 [内存验证记录](tasks/T-0005-resilient-transfers/FIXES.md)。 |
-| `docker build . -f Dockerfile -t pairdrop` | [Dockerfile](../Dockerfile) 会安装 Alpine/Node/npm 及锁定包，需要相应镜像、仓库或授权缓存。前端没有单独 bundle；开发检查位于 `dev/`，不进入 Docker 构建上下文。标准 Compose 指向第三方 `latest`，不代表当前源码构建。 |
+| `docker build . -f Dockerfile -t pairdrop` | [Dockerfile](../Dockerfile) 会安装 Alpine/Node/npm 及锁定包，需要相应镜像、仓库或授权缓存。前端没有单独 bundle；开发检查位于 `dev/`，不进入 Docker 构建上下文。标准和 coturn Compose 构建本工作区的 WispDrop；`pairdrop` 是保留的服务标识，不代表使用上游镜像。 |
 
 没有单独 Lint、类型检查、业务 `npm test` 或前端 `npm run build` 门禁。审计 `ENG-04` 的四条 `public/` 问题已按最小改动修复：OG/Twitter 元数据改用现有的 `images/android-chrome-512x512.png`，通知图标改用现有的 `images/favicon-96x96-notification.png`，已启用的 `lang/pt.json` 进入 SW 字面预缓存。T-0004 的历史候选在当时通过 `npm run check`（23 JS、56 JSON、166 资源引用，0 问题）、`npm run test:check`（24/24）和 `git diff --check`；没有忽略名单或绕过退出码。当前候选不沿用该取样，按上表运行并查看 [当前任务](tasks/INDEX.md) 的验证记录。`test:security` 的依赖安装由负责人授权的独立 `security-integration` 作业执行；现有 `offline-checks` 保持无依赖，托管 CI 本轮未执行。静态通过不替代安装、启动、容器或跨浏览器验证，实测边界见 [T-0004 实施记录](tasks/T-0004-runtime-baseline-and-license/IMPLEMENTATION-001.md)。
 
@@ -36,6 +37,14 @@ T-0004 历史本地运行记录（非当前缓存世代；仅回环，Node `24.1
 
 ## 许可与分发内容
 
-根 [`LICENSE`](../LICENSE) 为上游 GPL v3 原文，保持逐字节不变；`package.json` 与 `package-lock.json` 根记录声明 `GPL-3.0-only`，并恢复上游作者署名，消除旧的 `ISC`/空作者不一致。第三方组件、捆绑许可与源码获取方式集中在 [`THIRD-PARTY-NOTICES.md`](../THIRD-PARTY-NOTICES.md)，许可文本在 [`licenses/`](../licenses/)。镜像通过 `Dockerfile` 的 OCI 标签声明许可与源码地址，并保留 `LICENSE`、通知与 `licenses/`（`.dockerignore` 只对通知文件做显式反向包含）；GHCR 工作流在 `metadata-action` 中显式追加 `org.opencontainers.image.licenses=GPL-3.0-only`，避免其默认的空值或仓库自动识别的 SPDX 覆盖 Dockerfile 标签。CLI 发布工作流在打包前把 `LICENSE`、通知、`licenses/` 与记录仓库/标签/commit 的 `SOURCE` 文件放入归档，并固定 checkout 到触发发布的 tag 提交，避免再用浮动的 `master`。正式镜像或 ZIP 都必须由本仓库已发布的 commit/tag 构建。源码提交、本地修复候选与分发产物是不同状态；候选以 [任务索引](tasks/INDEX.md) 指向的任务记录为准，未经产物验证不得宣称镜像或 ZIP 来自候选。Font Awesome Pro 图标的再分发授权与 heic2any 捆绑 libheif 的 LGPL 义务仍未核实，列为公开分发前的阻断项。
+根 [`LICENSE`](../LICENSE) 为上游 GPL v3 原文，保持逐字节不变；`package.json` 与 `package-lock.json` 根记录声明 `GPL-3.0-only`，并恢复上游作者署名，消除旧的 `ISC`/空作者不一致。第三方组件、捆绑许可与源码获取方式集中在 [`THIRD-PARTY-NOTICES.md`](../THIRD-PARTY-NOTICES.md)，许可文本在 [`licenses/`](../licenses/)。镜像通过 `Dockerfile` 的 OCI 标签声明许可与源码地址，并保留 `LICENSE`、通知与 `licenses/`（`.dockerignore` 只对通知文件做显式反向包含）；GHCR 工作流在 `metadata-action` 中显式追加 `org.opencontainers.image.licenses=GPL-3.0-only`，避免其默认的空值或仓库自动识别的 SPDX 覆盖 Dockerfile 标签。CLI 发布工作流在打包前把 `LICENSE`、通知、`licenses/` 与记录仓库/标签/commit 的 `SOURCE` 文件放入归档，并固定 checkout 到触发发布的 tag 提交，避免再用浮动的 `master`。正式镜像或 ZIP 都必须由本仓库已发布的 commit/tag 构建。源码提交、本地修复候选与分发产物是不同状态；候选以 [任务索引](tasks/INDEX.md) 指向的任务记录为准，未经产物验证不得宣称镜像或 ZIP 来自候选。现行候选对旧图标和 HEIC 转换包的处理见[第三方声明](../THIRD-PARTY-NOTICES.md#随-public-分发的内置组件)。
 
 [现有镜像构建](../.github/workflows/docker-image.yml)与[标签镜像](../.github/workflows/github-image.yml)、[CLI 发布](../.github/workflows/zip-release.yml)相互独立。先绑定和验证实际候选，再单独批准合并、打标签、发布和部署。正式发版前核对对应源码与许可、构建来源、安装/升级、旧 PWA 缓存和协议兼容；事先确认可回到上一个已验证的提交/镜像以及存储兼容性，不擅自回滚或清理用户本地数据。
+
+### 公开网站发布前核对
+
+1. 先确定发布域名、交付形式和确切 commit/tag。从该候选构建，并核实临时工作区补丁未混入。线上保留许可、适用的第三方声明及可供访客下载的对应源码；仅链接上游或默认分支不够。
+2. Express 的 [静态根](../server/server.js#L36-L40)为 `public/`，不会自动向网站访客提供根目录的许可文件。部署时准备站点内可访问的许可/源码页面，附该候选的 [GPL 文本](../LICENSE)、[第三方声明](../THIRD-PARTY-NOTICES.md)及固定版本的源码获取方式。可用现有关于页自定义按钮入口指向它（见[自定义按钮说明](host-your-own.md#customizable-buttons-for-the-about-wispdrop-page)）；不需要为此公开整个仓库目录。以未登录访客身份核对许可证、声明、下载及版本匹配。
+3. 检查实际产物和已有 Service Worker 能否从旧缓存升级，确认移除的第三方脚本及旧品牌资产未被旧 CDN、镜像或缓存继续提供。核对计划分发的文档素材与目标地区、服务类别的商标权利。完成这些检查不等于获得正式发布授权。
+
+匹配 `v*.*.*` 的 Git 标签推送会触发 GHCR 镜像与 CLI Release 归档的分发，目的地取决于实际推送的仓库；它们不会部署公网服务。发标签前，先核对本地 Git 推送目标、用户确认的 WispDrop 发布仓库、镜像标签及源码位置。没有批准则不推送标签。

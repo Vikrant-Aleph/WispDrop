@@ -34,11 +34,11 @@ If applicable, add screenshots to help explain your problem.
  - Browser [e.g. stock browser, safari]
  - Version [e.g. 22]
 
-**Bug occurs on official PairDrop instance https://pairdrop.net/**
+**Bug occurs on upstream PairDrop instance https://pairdrop.net/**
 No | Yes
 Version: v1.11.3
 
-**Bug occurs on self-hosted PairDrop instance**
+**Bug occurs on self-hosted WispDrop instance**
 No | Yes
 
 **Self-Hosted Setup**

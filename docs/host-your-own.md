@@ -1,24 +1,17 @@
 # Deployment Notes
 
+> This guide is inherited from upstream PairDrop. WispDrop is a secondary development fork of PairDrop. The [official GitHub repository](../README.md#project-status) is the project home. This guide covers running your own instance; see the [public deployment checklist](development.md#公开网站发布前核对) if you expose it to the internet.
+
 ## TURN server for Internet Transfer
 
-Beware that you have to host your own TURN server to enable transfers between different networks.
+Some networks require TURN; others can use a direct WebRTC path. WispDrop does not configure a TURN relay by default. Configure a trusted relay you operate if your intended networks need it. See [Coturn and WispDrop via Docker Compose](#coturn-and-wispdrop-via-docker-compose) and the [ICE settings](#specify-stunturn-servers).
 
-Follow [this guide](https://gabrieltanner.org/blog/turn-server/) to either install coturn directly on your system (Step 1) 
-or deploy it via Docker (Step 5).
+## WispDrop via HTTPS
 
-You can use the `docker-compose-coturn.yml` in this repository. See [Coturn and PairDrop via Docker Compose](#coturn-and-pairdrop-via-docker-compose).
- 
-Alternatively, use a free, pre-configured TURN server like [OpenRelay](https://www.metered.ca/tools/openrelay/)
-
-<br>
-
-## PairDrop via HTTPS
-
-On some browsers PairDrop must be served over TLS in order for some features to work properly.
+Use HTTPS/WSS for a public WispDrop instance. Some browser features also require a secure context.
 These may include:
 - Copying an incoming message via the 'copy' button
-- Installing PairDrop as PWA
+- Installing WispDrop as a PWA
 - Persistent pairing of devices
 - Changing of the display name
 - Notifications
@@ -29,53 +22,16 @@ Naturally, this is also recommended to increase security.
 
 ## Deployment with Docker
 
-The easiest way to get PairDrop up and running is by using Docker.
-
-### Docker Image from Docker Hub
-
-```bash
-docker run -d --restart=unless-stopped --name=pairdrop -p 127.0.0.1:3000:3000 lscr.io/linuxserver/pairdrop
-```
-> This image is hosted by [linuxserver.io](https://linuxserver.io). For more information visit https://hub.docker.com/r/linuxserver/pairdrop
-
-
-<br>
-
-### Docker Image from GitHub Container Registry (ghcr.io)
-
-```bash
-docker run -d --restart=unless-stopped --name=pairdrop -p 127.0.0.1:3000:3000 ghcr.io/schlagmichdoch/pairdrop
-```
-
-
-<br>
+Build WispDrop from this checkout. The LinuxServer and schlagmichdoch PairDrop images are upstream artifacts and do not contain this fork's changes.
 
 ### Docker Image self-built
 
-#### Build the image
-
 ```bash
-docker build --pull . -f Dockerfile -t pairdrop
+docker build . -f Dockerfile -t wispdrop:local
+docker run -d --name wispdrop -p 127.0.0.1:3000:3000 wispdrop:local
 ```
 
-> A GitHub action is set up to do this step automatically at the release of new versions.
->
-> `--pull` ensures always the latest node image is used.
-
-#### Run the image
-
-```bash
-docker run -d --restart=unless-stopped --name=pairdrop -p 127.0.0.1:3000:3000 -it pairdrop
-```
-
-> You must use a server proxy to set the `X-Forwarded-For` header 
-> to prevent all clients from discovering each other (See [#HTTP-Server](#http-server)).
->
-> To prevent bypassing the proxy by reaching the docker container directly, 
-> `127.0.0.1` is specified in the run command.
-
-
-<br>
+This example binds the host port to loopback. It is for testing, not a public deployment. For a public instance, put a trusted HTTPS reverse proxy in front of it, match `TRUST_PROXY` to the proxy topology, and follow the [release checks](development.md#公开网站发布前核对).
 
 ### Flags
 
@@ -94,87 +50,40 @@ Set options by using the following flags in the `docker run` command:
 
 #### Set Environment Variables via Docker
 
-Environment Variables are set directly in the `docker run` command: \
-e.g. `docker run -p 127.0.0.1:3000:3000 -it pairdrop -e DEBUG_MODE="true"`
+Environment variables go before the image name. For example:
 
-Overview of available Environment Variables are found [here](#environment-variables).
-
-Example:
 ```bash
-docker run -d \
-    --name=pairdrop \
-    --restart=unless-stopped \
-    -p 127.0.0.1:3000:3000 \
-    -e PUID=1000 \
-    -e PGID=1000 \
-    -e WS_SERVER=false \
-    -e WS_FALLBACK=false \
-    -e RTC_CONFIG=false \
-    -e RATE_LIMIT=false \
-    -e DEBUG_MODE=false \
-    -e TZ=Etc/UTC \
-    lscr.io/linuxserver/pairdrop 
+docker run --rm -p 127.0.0.1:3000:3000 -e WS_FALLBACK=false wispdrop:local
 ```
 
-<br>
+See [environment variables](#environment-variables) for the supported settings. The WispDrop Dockerfile does not interpret LinuxServer's `PUID` or `PGID` variables.
 
 ## Deployment with Docker Compose
 
-Here's an example docker compose file:
+Use [the Compose file](../docker-compose.yml) in this checkout:
 
-```yaml
-version: "3"
-services:
-    pairdrop:
-        image: "lscr.io/linuxserver/pairdrop:latest"
-        container_name: pairdrop
-        restart: unless-stopped
-        environment:
-            - PUID=1000 # UID to run the application as
-            - PGID=1000 # GID to run the application as
-            - WS_FALLBACK=false # Set to true to enable websocket fallback if the peer to peer WebRTC connection is not available to the client.
-            - RATE_LIMIT=false # Set to true to limit clients to 1000 requests per 5 min.
-            - RTC_CONFIG=false # Set to the path of a file that specifies the STUN/TURN servers.
-            - DEBUG_MODE=false # Set to true to debug container and peer connections.
-            - TZ=Etc/UTC # Time Zone
-        ports:
-            - "127.0.0.1:3000:3000" # Web UI
+```bash
+docker compose -f docker-compose.yml up -d --build
 ```
 
-Run the compose file with `docker compose up -d`.
-
-> You must use a server proxy to set the `X-Forwarded-For` header
-> to prevent all clients from discovering each other (See [#HTTP-Server](#http-server)).
->
-> To prevent bypassing the proxy by reaching the Docker container 
-> directly, `127.0.0.1` is specified in the `ports` argument.
-
-<br>
+This builds WispDrop from the local source, publishes port 3000 only on the host loopback, and does not deploy a public endpoint. The inherited service/container identifier is still `pairdrop`. If that Compose project previously ran the LinuxServer image, rebuilding and starting it will replace that service with WispDrop; use a separate environment to compare both.
 
 ## Deployment with Node.js
 
 Clone this repository and enter the folder
 
 ```bash
-git clone https://github.com/schlagmichdoch/PairDrop.git && cd PairDrop
+git clone https://github.com/Vikrant-Aleph/WispDrop.git && cd WispDrop
 ```
 
-Install all dependencies with NPM:
+Install the locked dependencies and start a local instance:
 
 ```bash
-npm install
+npm ci
+npm start -- --localhost-only
 ```
 
-Start the server with:
-
-```bash
-npm start
-```
-
-> By default, the node server listens on port 3000.
-
-
-<br>
+The default port is 3000. For public hosting, use the [deployment checks](development.md#公开网站发布前核对); opening the Node port to the internet is not a substitute for HTTPS/WSS and the expected proxy setup.
 
 ### Options / Flags
 
@@ -197,14 +106,7 @@ PORT=3000
 npm start -- --localhost-only
 ```
 
-> Only allow connections from localhost.
->
-> You must use a server proxy to set the `X-Forwarded-For` header 
-> to prevent all clients from discovering each other (See [#HTTP-Server](#http-server)).
-> This fork also requires `TRUST_PROXY=1` (or the number of trusted proxies) before that header is read.
->
-> Use this when deploying PairDrop with node to prevent 
-> bypassing the reverse proxy by reaching the Node.js server directly.
+> Listen on loopback only. A local smoke test needs no proxy. If a public HTTPS reverse proxy runs on the same host, loopback prevents direct access to the Node port. Set `TRUST_PROXY` to the actual trusted hop count and see [HTTP server](#http-server) for forwarded headers.
 
 #### Automatic restart on error
 
@@ -246,7 +148,7 @@ PORT=3000 RTC_CONFIG="rtc_config.json" npm start
 On Windows
 
 ```bash
-$env:PORT=3000 RTC_CONFIG="rtc_config.json"; npm start
+$env:PORT="3000"; $env:RTC_CONFIG="rtc_config.json"; npm start
 ```
 
 Overview of available Environment Variables are found [here](#environment-variables).
@@ -271,27 +173,7 @@ DEBUG_MODE="true"
 > is configured correctly, so the auto-discovery feature works correctly.
 > Otherwise, all clients discover each other mutually, independently of their network status.
 >
-> If this flag is set to `"true"` each peer that connects to the PairDrop server will produce a log to STDOUT like this:
->
-> ```
-> ----DEBUGGING-PEER-IP-START----
-> remoteAddress: ::ffff:172.17.0.1
-> x-forwarded-for: 19.117.63.126
-> cf-connecting-ip: undefined
-> PairDrop uses: 19.117.63.126
-> IP is private: false
-> if IP is private, '127.0.0.1' is used instead
-> ----DEBUGGING-PEER-IP-END----
-> ```
->
-> If the IP address "PairDrop uses" matches the public IP address of the client device, everything is set up correctly. \
-> To find out the public IP address of the client device visit https://whatsmyip.com/.
->
-> To preserve your clients' privacy: \
-> **Never use this environment variable in production!**
-
-
-<br>
+> Keep `DEBUG_MODE` off on public instances. It prints connection details, including the source address selected by the server. Use it only on a controlled test instance with synthetic traffic, then disable it. The inherited log label `PairDrop uses:` is a diagnostic field, not the name of a public service.
 
 ### Rate limiting requests
 
@@ -314,9 +196,9 @@ RATE_LIMIT=1
 > In this fork `RATE_LIMIT` only enables the middleware. Declare the exact
 > number of trusted reverse proxies with `TRUST_PROXY` (1–10; `0` disables):
 >
-> 1. Start PairDrop with `DEBUG_MODE=True` and `TRUST_PROXY=1`.
-> 2. Make a `get` request to `/ip` of the PairDrop instance (e.g. `https://pairdrop-example.net/ip`)
-> 3. Check if the IP address returned in the response matches your public IP address (find out by visiting e.g. https://whatsmyip.com/)
+> 1. Start WispDrop in a controlled test environment with `DEBUG_MODE=true` and `TRUST_PROXY=1` for a single trusted proxy.
+> 2. Request `/ip` on your WispDrop test instance, e.g. `https://wispdrop.example.com/ip`.
+> 3. Compare it to the expected source address for the test client.
 > 4. If it matches, keep the value. If your chain has more trusted proxies, raise
 >    `TRUST_PROXY` only up to the real hop count. Numeric `RATE_LIMIT` values no
 >    longer set proxy hops; forwarded headers are ignored while `TRUST_PROXY` is unset.
@@ -336,7 +218,7 @@ TRUST_PROXY=1
 
 > Default: `0` (no forwarded headers are trusted)
 >
-> Number of trusted reverse proxies in front of PairDrop (0–10). The client IP
+> Number of trusted reverse proxies in front of WispDrop (0–10). The client IP
 > used for discovery and rate limiting is taken from the rightmost
 > `X-Forwarded-For` value written by the last trusted proxy. Configure the proxy
 > to overwrite the header (for example `proxy_set_header X-Forwarded-For $remote_addr;`).
@@ -383,25 +265,7 @@ WS_FALLBACK=true
 
 > Default: `false`
 >
-> Provides PairDrop to clients with an included websocket fallback \
-> if the peer to peer WebRTC connection is not available to the client.
->
-> This is not used on the official https://pairdrop.net website, 
-> but you can activate it on your self-hosted instance.\
-> This is especially useful if you connect to your instance via a VPN (as most VPN services block WebRTC completely in 
-> order to hide your real IP address). ([Read more here](https://privacysavvy.com/security/safe-browsing/disable-webrtc-chrome-firefox-safari-opera-edge/)).
->
-> **Warning:** \
-> All traffic sent between devices using this fallback
-> is routed through the server and therefor not peer to peer!
-> 
-> Beware that the traffic routed via this fallback is readable by the server. \
-> Only ever use this on instances you can trust.
-> 
-> Additionally, beware that all traffic using this fallback debits the servers data plan.
-
-
-<br>
+> This can relay data through your WispDrop instance for peers without WebRTC. It does not activate when two WebRTC peers fail to find a usable path. When the fallback is used, the instance can read the relayed payload. Decide whether to allow it before publishing the service.
 
 ### Specify STUN/TURN Servers
 
@@ -413,12 +277,7 @@ RTC_CONFIG="rtc_config.json"
 
 > Default: `false`
 >
-> Specify the STUN/TURN servers PairDrop clients use by setting \
-> `RTC_CONFIG` to a JSON file including the configuration. \
-> You can use `rtc_config_example.json` as a starting point.
->
-> To host your own TURN server you can follow this guide: https://gabrieltanner.org/blog/turn-server/
-> Alternatively, use a free, pre-configured TURN server like [OpenRelay](<[url](https://www.metered.ca/tools/openrelay/)>)
+> Set `RTC_CONFIG` to a JSON file to specify the STUN/TURN servers used by the browser. Use `rtc_config_example.json` as a starting point and point it at infrastructure trusted by the operator.
 >
 > Default configuration:
 >
@@ -435,47 +294,19 @@ RTC_CONFIG="rtc_config.json"
 
 <br>
 
-You can host an instance that uses another signaling server
-This can be useful if you don't want to trust the client files that are hosted on another instance but still want to connect to devices that use https://pairdrop.net.
-
 ### Specify Signaling Server
 
+Leave `SIGNALING_SERVER` unset or `false` to use the WispDrop instance's own signaling server. If you operate a separate compatible signaling endpoint, configure its hostname without the scheme:
+
 ```bash
-SIGNALING_SERVER="pairdrop.net"
+SIGNALING_SERVER="signaling.example.com"
 ```
 
-> Default: `false`
->
-> By default, clients connecting to your instance use the signaling server of your instance to connect to other devices.
-> 
-> By using `SIGNALING_SERVER`, you can host an instance that uses another signaling server.
-> 
-> This can be useful if you want to ensure the integrity of the client files and don't want to trust the client files that are hosted on another PairDrop instance but still want to connect to devices that use the other instance.
-> E.g. host your own client files under *pairdrop.your-domain.com* but use the official signaling server under *pairdrop.net*
-> This way devices connecting to *pairdrop.your-domain.com* and *pairdrop.net* can discover each other.
-> 
-> Beware that the version of your PairDrop server must be compatible with the version of the signaling server.
->
-> `SIGNALING_SERVER` must be a valid url without the protocol prefix. 
-> Examples of valid values: `pairdrop.net`, `pairdrop.your-domain.com:3000`, `your-domain.com/pairdrop`
+This disables local signaling. The external signaling service supplies the RTC and fallback settings; do not combine it with local `RTC_CONFIG`, `WS_FALLBACK` or `IPV6_LOCALIZE` options. `pairdrop.net` is upstream PairDrop, not the WispDrop service or a default signaling endpoint. Cross-instance interoperability has not been verified.
 
-<br>
-
-### Customizable buttons for the _About PairDrop_ page
+### Customizable buttons for the About WispDrop page
 
 ```bash
-DONATION_BUTTON_ACTIVE=true
-DONATION_BUTTON_LINK="https://www.buymeacoffee.com/pairdrop"
-DONATION_BUTTON_TITLE="Buy me a coffee"
-TWITTER_BUTTON_ACTIVE=true
-TWITTER_BUTTON_LINK="https://twitter.com/account"
-TWITTER_BUTTON_TITLE="Find me on Twitter"
-MASTODON_BUTTON_ACTIVE=true
-MASTODON_BUTTON_LINK="https://mastodon.social/account"
-MASTODON_BUTTON_TITLE="Find me on Mastodon"
-BLUESKY_BUTTON_ACTIVE=true
-BLUESKY_BUTTON_LINK="https://bsky.app/profile/account"
-BLUESKY_BUTTON_TITLE="Find me on Bluesky"
 CUSTOM_BUTTON_ACTIVE=true
 CUSTOM_BUTTON_LINK="https://your-custom-social-network.net/account"
 CUSTOM_BUTTON_TITLE="Find me on this custom social network"
@@ -486,13 +317,11 @@ PRIVACYPOLICY_BUTTON_TITLE="Open our privacy policy"
 
 > Default: unset
 >
-> By default, clients will show the default button configuration: GitHub, BuyMeACoffee, Twitter, and FAQ on GitHub.
+> By default, clients show the GitHub and FAQ on GitHub buttons. Both are essential, so they are always shown.
 > 
-> The GitHub and FAQ on GitHub buttons are essential, so they are always shown.
-> 
-> The other buttons can be customized:
+> The custom and privacy policy buttons are natively hidden and can be customized:
 >
-> * `*_BUTTON_ACTIVE`: set this to `true` to show a natively hidden button or to `false` to hide a normally shown button
+> * `*_BUTTON_ACTIVE`: set this to `true` to show the button or to `false` to hide it
 > * `*_BUTTON_LINK`: set this to any URL to overwrite the href attribute of the button
 > * `*_BUTTON_TITLE`: set this to overwrite the hover title of the button. This will prevent the title from being translated.
 
@@ -508,7 +337,7 @@ PRIVACYPOLICY_BUTTON_TITLE="Open our privacy policy"
 
 ## HTTP-Server
 
-When running PairDrop, the `X-Forwarded-For` header has to be set by a proxy. \
+When running WispDrop behind a proxy, the `X-Forwarded-For` header has to be set by a proxy. \
 Otherwise, all clients will be mutually visible.
 
 This fork only reads forwarded headers when `TRUST_PROXY` is set to the number
@@ -640,11 +469,10 @@ service apache2 reload
 
 <br>
 
-## Coturn and PairDrop via Docker Compose
+## Coturn and WispDrop via Docker Compose
 
 ### Setup container
-To run coturn and PairDrop at once by using the `docker-compose-coturn.yml` with TURN over TLS enabled
-you need to follow these steps:
+To run coturn and WispDrop using `docker-compose-coturn.yml`, first prepare a trusted TURN server. The Compose file exposes relay ports; it is not a local-only setup.
 
 1. Generate or retrieve certificates for your `<DOMAIN>` (e.g. letsencrypt / certbot)
 2. Create `./ssl` folder: `mkdir ssl`
@@ -653,10 +481,10 @@ you need to follow these steps:
 5. Create a dh-params file: `openssl dhparam -out ./ssl/dhparams.pem 4096` 
 6. Copy `rtc_config_example.json` to `rtc_config.json`
 7. Copy `turnserver_example.conf` to `turnserver.conf`
-8. Change `<DOMAIN>` in both files to the domain where your PairDrop instance is running 
-9. Change `username` and `password` in `turnserver.conf` and `rtc-config.json`
+8. In both files set `<DOMAIN>` to the actual TURN hostname used by your clients.
+9. Configure TURN authentication. The application sends `rtc_config.json` to clients; do not put server secrets or management credentials in that file.
 10. To start the container including coturn run: \
-  `docker compose -f docker-compose-coturn.yml up -d`
+  `docker compose -f docker-compose-coturn.yml up -d --build`
 
 <br>
 
@@ -673,7 +501,7 @@ To stop the container including coturn run: \
 <br>
 
 ### Firewall
-To run PairDrop including its own coturn-server you need to punch holes in the firewall. These ports must be opened additionally:
+For a public TURN relay, review the firewall and restrict any ports you do not use. The inherited Compose mapping includes:
 - 3478 tcp/udp
 - 5349 tcp/udp
 - 10000:20000 tcp/udp
@@ -694,7 +522,7 @@ First, [Install docker with docker compose.](https://docs.docker.com/compose/ins
 Then, clone the repository and run docker compose:
 
 ```bash
-git clone https://github.com/schlagmichdoch/PairDrop.git && cd PairDrop
+git clone https://github.com/Vikrant-Aleph/WispDrop.git && cd WispDrop
 ```
 ```bash
 docker compose -f docker-compose-dev.yml up --no-deps --build
@@ -709,45 +537,6 @@ Now point your web browser to `http://localhost:8080`.
 
 #### Testing PWA related features
 
-PWAs requires the app to be served under a correctly set up and trusted TLS endpoint.
-
-The NGINX container creates a CA certificate and a website certificate for you. 
-To correctly set the common name of the certificate, 
-you need to change the FQDN environment variable in `docker-compose-dev.yml`
-to the fully qualified domain name of your workstation. (Default: localhost)
-
-If you want to test PWA features, you need to trust the CA of the certificate for your local deployment. \
-For your convenience, you can download the crt file from `http://<Your FQDN>:8080/ca.crt`. \
-Install that certificate to the trust store of your operating system. \
-
-##### Windows
-- Make sure to install it to the `Trusted Root Certification Authorities` store.
-
-##### macOS
-- Double-click the installed CA certificate in `Keychain Access`,
-- expand `Trust`, and select `Always Trust` for SSL.
-
-##### Firefox
-Firefox uses its own trust store. To install the CA:
-- point Firefox at `http://<Your FQDN>:8080/ca.crt` (Default: `http://localhost:8080/ca.crt`)
-- When prompted, select `Trust this CA to identify websites` and click _OK_.
-
-Alternatively:
-1. Download `ca.crt` from `http://<Your FQDN>:8080/ca.crt` (Default: `http://localhost:8080/ca.crt`)
-2. Go to `about:preferences#privacy` scroll down to `Security` and `Certificates` and click `View Certificates`
-3. Import the downloaded certificate file (step 1)
-
-##### Chrome
-- When using Chrome, you need to restart Chrome so it reloads the trust store (`chrome://restart`).
-- Additionally, after installing a new cert, you need to clear the Storage (DevTools → Application → Clear storage → Clear site data).
-
-##### Google Chrome
-- To skip the installation of the certificate, you can also open `chrome://flags/#unsafely-treat-insecure-origin-as-secure`
-- The feature `Insecure origins treated as secure` must be enabled and the list must include your PairDrop test instance. E.g.: `http://127.0.0.1:3000,https://127.0.0.1:8443`
-
-Please note that the certificates (CA and webserver cert) expire after a day.
-Also, whenever you restart the NGINX Docker container new certificates are created.
-
-The site is served on `https://<Your FQDN>:8443` (Default: `https://localhost:8443`).
+Use loopback for local smoke tests where the browser supports it. For device-to-device or installation tests use HTTPS with a certificate trusted by the test devices. The development Nginx setup can create short-lived local certificates; use them only in an isolated development environment. On the public service, use a certificate for its actual hostname and do not ask visitors to change certificate trust or browser security settings.
 
 [< Back](/README.md)

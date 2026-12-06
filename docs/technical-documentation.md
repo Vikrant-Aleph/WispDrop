@@ -1,82 +1,19 @@
-# Technical Documentation
+# Technical documentation
+
+> This document is inherited from upstream PairDrop. WispDrop is a secondary development fork of PairDrop. The [architecture notes](architecture.md) describe this fork's implementation; upstream references explain its PairDrop/Snapdrop lineage.
+
 ## Encryption, WebRTC, STUN and TURN
 
-Encryption is mandatory for WebRTC connections and completely done by the browser itself.
+The instance that serves WispDrop also handles device discovery, pairing and WebRTC signaling by default. Signaling exchanges the information the browsers need to establish a connection. When hosting the app publicly, serve both the page and signaling over HTTPS/WSS.
 
-When the peers are first connecting, \
-a channel is created by exchanging their signaling info. \
-This signaling information includes some sort of public key \
-and is specific to the clients IP address. \
-That is what the STUN Server is used for: \
-it simply returns your public IP address \
-as you only know your local ip address \
-if behind a NAT (router).
+WebRTC encrypts traffic on its DataChannel. The browsers try usable ICE candidate pairs: a connection may work directly, use STUN to discover a usable address, or relay through a TURN server if one is configured. Sharing a network, being paired, or having IPv6 does not by itself guarantee a direct path. TURN relays the WebRTC traffic; STUN does not carry file data.
 
-The transfer of the signaling info is done by the \
-PairDrop / Snapdrop server using secure websockets. \
-After that the channel itself is completely peer-to-peer \
-and all info can only be decrypted by the receiver. \
-When the two peers are on the same network \
-or when they are not behind any NAT system \
-(which they are always for classic \
-Snapdrop and for not paired users on PairDrop) \
-the files are send directly peer-to-peer.
+The `WS_FALLBACK` option is separate from TURN. It is off by default. When enabled and used because a peer lacks WebRTC, the instance server relays the payload and can read it. It is not an automatic fallback when WebRTC peers fail to establish a usable path. See [the deployment guide](host-your-own.md#specify-stunturn-servers) for configuring ICE servers and [the FAQ](faq.md) for what the transfer path means for privacy.
 
-When a user is behind a NAT (behind a router) \
-the contents are channeled through a TURN server. \
-But again, the contents send via the channel \
-can only be decrypted by the receiver. \
-So a rogue TURN server could only \
-see that there is a connection, but not what is sent. \
-Obviously, connections which are channeled through a TURN server \
-are not as fast as peer-to-peer.
+## Device pairing
 
-The selection whether a TURN server is needed \
-or not is also done automatically by the web browser. \
-It simply iterated through the configured \
-RTC iceServers and checks what works. \
-Only if the STUN server is not sufficient, \
-the TURN server is used.
+Devices exchange a short code through the instance server and store the resulting pairing secrets locally in IndexedDB. On later connections, the server uses shared secrets to make paired devices discoverable. Pairing adds to local discovery; it does not create a user account or guarantee that devices on different networks can transfer files.
 
-![img](https://www.wowza.com/wp-content/uploads/WeRTC-Encryption-Diagrams-01.jpg)
-_Diagram created by wowza.com_
+This design comes from PairDrop and builds on earlier [Snapdrop discussions](https://github.com/RobinLinus/snapdrop/pull/214). For this fork's code expiry, room membership and proxy behavior, see the [architecture notes](architecture.md).
 
-Good thing: if your device has an IPv6 address \
-it is uniquely reachable by that address. \
-As I understand it, when both devices are using \
-IPv6 addresses there is no need for a TURN server in any scenario.
-
-Learn more by reading https://www.wowza.com/blog/webrtc-encryption-and-security \
-which gives a good insight into STUN, TURN and WebRTC.
-
-
-## Device Pairing
-
-The pairing functionality uses the [IndexedDB API](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API).
-
-It works by creating long secrets that are served \
-by the server to the initiating and requesting pair peer, \
-when the inserted key is correct. \
-These long secrets are then saved to an \
-indexedDB database in the web browser. \
-IndexedDB is somewhat the successor of localStorage \
-as saved data is shared between all tabs. \
-It goes one step further by making the data persistent \
-and available offline if implemented to a PWA.
-
-All secrets a client has saved to its database \
-are sent to the PairDrop server. \
-Peers with a common secret are discoverable \
-to each other analog to peers with the same \
-IP address are discoverable by each other.
-
-What I really like about this approach (and the reason I implemented it) \
-is that devices on the same network are always \
-visible regardless whether any devices are paired or not. \
-The main user flow is never obstructed. \
-Paired devices are simply shown additionally. \
-This makes it in my idea better than the idea of \
-using a room system as [discussed here](https://github.com/RobinLinus/snapdrop/pull/214).
-
-
-[< Back](/README.md)
+[Back to the README](../README.md)

@@ -474,24 +474,13 @@ function base64ToArrayBuffer(base64) {
     return bytes.buffer;
 }
 
-async function fileToBlob (file) {
-    return new Blob([new Uint8Array(await file.arrayBuffer())], {type: file.type});
-}
-
 function getThumbnailAsDataUrl(file, width = undefined, height = undefined, quality = 0.7) {
     return new Promise(async (resolve, reject) => {
         try {
             if (file.type === "image/heif" || file.type === "image/heic") {
-                // hotfix: Converting heic images taken on iOS 18 crashes page. Waiting for PR #350
-                reject(new Error(`Hotfix: Converting of HEIC/HEIF images currently disabled.`));
+                // Thumbnail conversion is intentionally disabled; transfer still sends the original file.
+                reject(new Error(`Converting HEIC/HEIF thumbnails is not supported.`));
                 return;
-                // // browsers can't show heic files --> convert to jpeg before creating thumbnail
-                // let blob = await fileToBlob(file);
-                // file = await heic2any({
-                //     blob,
-                //     toType: "image/jpeg",
-                //     quality: quality
-                // });
             }
 
             let imageUrl = URL.createObjectURL(file);

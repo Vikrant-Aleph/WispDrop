@@ -1074,22 +1074,6 @@ body {
     transition: background-color 0.5s ease;
 }
 
-/* Gradient for wifi-tether icon */
-#primaryGradient .start-color {
-    stop-color: var(--primary-color);
-}
-
-@supports (stop-color: color-mix(in srgb, blue 50%, black)) {
-    #primaryGradient .start-color {
-        stop-color: color-mix(in srgb, var(--primary-color) 80%, white);
-    }
-}
-
-#primaryGradient .stop-color {
-    stop-color: var(--primary-color);
-}
-
-
 /*
     Edge specific styles
 */

@@ -17,7 +17,6 @@ class PairDrop {
             "scripts/resume-manager.js",
             "scripts/opfs-download.js",
             "scripts/ui.js",
-            "scripts/libs/heic2any.min.js",
             "scripts/libs/no-sleep.min.js",
             "scripts/libs/qr-code.min.js",
             "scripts/libs/zip.min.js"

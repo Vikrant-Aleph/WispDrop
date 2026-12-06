@@ -6,7 +6,7 @@ WORKDIR /home/node/app
 # Keep LICENSE, THIRD-PARTY-NOTICES.md and licenses/ in the build context
 # (see .dockerignore).
 LABEL org.opencontainers.image.licenses="GPL-3.0-only" \
-      org.opencontainers.image.source="https://github.com/Vikrant-Aleph/PairDrop"
+      org.opencontainers.image.source="https://github.com/Vikrant-Aleph/WispDrop"
 
 COPY package*.json ./
 

@@ -153,7 +153,7 @@
         "notifications-permissions-error": "Notifikačné oprávnenie bolo zablokované, keďže užívateľ niekoľkokrát odmietol notifikačnú výzvu. Toto sa dá resetovat v nastavení webu, po kliknutí na ikonu zámku pri URL paneli."
     },
     "about": {
-        "github_title": "PairDrop na GitHube",
+        "github_title": "WispDrop na GitHube",
         "claim": "Jednoduchý spôsob posielania súborov medzi zariadeniami",
         "buy-me-a-coffee_title": "Kúp mi kávičku!",
         "tweet_title": "Tweetuj o WispDrop",

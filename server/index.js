@@ -84,26 +84,12 @@ else {
 conf.rateLimit = rateLimit;
 
 conf.buttons = {
-    "donation_button": {
-        "active": process.env.DONATION_BUTTON_ACTIVE,
-        "link": process.env.DONATION_BUTTON_LINK,
-        "title": process.env.DONATION_BUTTON_TITLE
-    },
-    "twitter_button": {
-        "active": process.env.TWITTER_BUTTON_ACTIVE,
-        "link": process.env.TWITTER_BUTTON_LINK,
-        "title": process.env.TWITTER_BUTTON_TITLE
-    },
-    "mastodon_button": {
-        "active": process.env.MASTODON_BUTTON_ACTIVE,
-        "link": process.env.MASTODON_BUTTON_LINK,
-        "title": process.env.MASTODON_BUTTON_TITLE
-    },
-    "bluesky_button": {
-        "active": process.env.BLUESKY_BUTTON_ACTIVE,
-        "link": process.env.BLUESKY_BUTTON_LINK,
-        "title": process.env.BLUESKY_BUTTON_TITLE
-    },
+    // Empty placeholders keep clients cached before T-0006 from throwing on
+    // missing config while the service worker cache rolls over.
+    "donation_button": {},
+    "twitter_button": {},
+    "mastodon_button": {},
+    "bluesky_button": {},
     "custom_button": {
         "active": process.env.CUSTOM_BUTTON_ACTIVE,
         "link": process.env.CUSTOM_BUTTON_LINK,
@@ -147,7 +133,7 @@ if (conf.signalingServer) {
     const endsWithSlash = /\/$/.test(conf.signalingServer)
     if (!isValidUrl || containsProtocol) {
         console.error("SIGNALING_SERVER must be a valid url without the protocol prefix.\n" +
-            "Examples of valid values: `pairdrop.net`, `pairdrop.example.com:3000`, `example.com/pairdrop`");
+            "Examples of valid values: `signaling.example.com`, `signaling.example.com:3000`, `example.com/signaling`");
         process.exit(1);
     }
 
@@ -204,4 +190,4 @@ if (!conf.signalingServer) {
     console.log("This instance does not include a signaling server. Clients on this instance connect to the following signaling server:", conf.signalingServer);
 }
 
-console.log('\nPairDrop is running on port', conf.port);
+console.log('\nWispDrop is running on port', conf.port);

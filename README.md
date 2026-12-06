@@ -1,148 +1,56 @@
-<div align="center">
-  <a href="https://github.com/schlagmichdoch/PairDrop">
-    <img src="public/images/android-chrome-512x512.png" alt="Logo"  width="150" height="150">
-  </a>
- 
-  # _Send it_, with [PairDrop](https://pairdrop.net)
-
-  <p>
-    Local file sharing <a href="https://pairdrop.net"><strong>in your web browser</strong></a>. 
-    <br>
-    Inspired by Apple's AirDrop.
-    <br> 
-    Fork of Snapdrop.
-    <br>
-    <br>
-    <a href="https://github.com/schlagmichdoch/PairDrop/issues">Report a bug</a>
-    <br />
-    <a href="https://github.com/schlagmichdoch/PairDrop/issues">Request feature</a>
-  </p>
-</div>
-<br>
-
-## Features
-File sharing on your local network that works on all platforms.
-
-- A multi-platform AirDrop-like solution that works.
-  - Send images, documents or text via peer-to-peer connection to devices on the same local network.
-- Internet transfers
-  - Join temporary public rooms to transfer files easily over the Internet.
-- Web-app 
-  - Works on all devices with a modern web-browser.
- 
-Send a file from your phone to your laptop?
-<br>Share photos in original quality with friends using Android and iOS?
-<br>Share private files peer-to-peer between Linux systems?
-
-<img src="docs/pairdrop_screenshot_mobile.gif" alt="Screenshot GIF showing PairDrop in use" style="width: 300px">
-
-## Differences to the [Snapdrop](https://github.com/RobinLinus/snapdrop) it is based on
-<details><summary>View all differences</summary>
-
-### Paired Devices and Public Rooms — Internet Transfer
-* Transfer files over the Internet between paired devices or by entering temporary public rooms.
-* Connect to devices in complex network environments (public Wi-Fi, company network, iCloud Private Relay, VPN, etc.).
-* Connect to devices on your mobile hotspot.
-* Devices outside of your local network that are behind a NAT are auto-connected via the PairDrop TURN server.
-* Devices from the local network, in the same public room, or previously paired are shown.
-
-#### Persistent Device Pairing
-
-Always connect to known devices
-
-* Pair devices via a 6-digit code or a QR-Code.
-* Paired devices always find each other via shared secrets independently of their local network. 
-* Pairing is persistent. You find your devices even after reopening PairDrop.
-* You can edit and unpair devices easily.
-
-#### Temporary Public Rooms
-
-Connect to others in complex network situations, or over the Internet.
-
-* Enter a public room via a 5-letter code or a QR-code.
-* Enter a public room to temporarily connect to devices outside your local network.
-* All devices in the same public room see each other.
-* Public rooms are temporary. Closing PairDrop  leaves all rooms.
-
-### [Improved UI for Sending/Receiving Files](https://github.com/RobinLinus/snapdrop/issues/560)
-* Files are transferred after a request is accepted. Files are auto-downloaded upon completing a transfer, if possible.
-* Multiple files are downloaded as a ZIP file
-* Download, share or save to gallery via the "Share" menu on Android and iOS.
-* Multiple files are transferred at once with an overall progress indicator.
-
-### Send Files or Text Directly From Share Menu, Context Menu or CLI
-* [Send files directly from context menu on Ubuntu (using Nautilus)](docs/how-to.md#send-multiple-files-and-directories-directly-from-context-menu-on-ubuntu-using-nautilus)
-* [Send files directly from the context menu on Windows](docs/how-to.md#send-files-directly-from-context-menu-on-windows)
-* [Send directly from the "Share" menu on iOS](docs/how-to.md#send-directly-from-share-menu-on-ios)
-* [Send directly from the "Share" menu on Android](docs/how-to.md#send-directly-from-share-menu-on-android)
-* [Send directly via the command-line interface](docs/how-to.md#send-directly-via-command-line-interface)
-
-### Other Changes
-* Change your display name to easily differentiate your devices.
-* [Paste files/text and choose the recipient afterwards ](https://github.com/RobinLinus/snapdrop/pull/534)
-* [Prevent devices from sleeping on file transfer](https://github.com/RobinLinus/snapdrop/pull/413)
-* Warn user before PairDrop is closed on file transfer
-* Open PairDrop on multiple tabs simultaneously (Thanks [@willstott101](https://github.com/willstott101))
-* [Video and audio preview](https://github.com/RobinLinus/snapdrop/pull/455) (Thanks [@victorwads](https://github.com/victorwads))
-* Switch theme back to auto/system after dark or light mode is on
-* Node-only implementation (Thanks [@Bellisario](https://github.com/Bellisario))
-* Auto-restart on error (Thanks [@KaKi87](https://github.com/KaKi87))
-* Lots of stability fixes (Thanks [@MWY001](https://github.com/MWY001) [@skiby7](https://github.com/skiby7) and [@willstott101](https://github.com/willstott101))
-* To host PairDrop on your local network (e.g. on Raspberry Pi): [All peers connected with private IPs are discoverable by each other](https://github.com/RobinLinus/snapdrop/pull/558)
-* When hosting PairDrop yourself, you can [set your own STUN/TURN servers](docs/host-your-own.md#specify-stunturn-servers)
-* Translations.
-
-</details>
-
-## Translate PairDrop on [Hosted Weblate](https://hosted.weblate.org/engage/pairdrop/)
-<a href="https://hosted.weblate.org/engage/pairdrop/">
-<img src="https://hosted.weblate.org/widget/pairdrop/horizontal-blue.svg" alt="Translation status" style="width: 300px" />
+<a href="https://github.com/Vikrant-Aleph/WispDrop">
+  <img src="public/images/wispdrop.svg" alt="WispDrop 图标" width="96" height="96">
 </a>
 
-## Built with the following awesome technologies:
-* Vanilla HTML5 / JS ES6 / CSS 3 frontend
-* [WebRTC](http://webrtc.org/) / WebSockets
-* [Node.js](https://nodejs.org/en/) backend
-* [Progressive web app (PWA)](https://en.wikipedia.org/wiki/Progressive_web_app) unified functionality
-* [IndexedDB API](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API) storage handling
-* [zip.js](https://gildas-lormeau.github.io/zip.js/) library
-* [cyrb53](https://github.com/bryc/code/blob/master/jshash/experimental/cyrb53.js) super-fast hash function
-* [NoSleep](https://github.com/richtr/NoSleep.js) display sleep, add wake lock ([MIT](licenses/MIT-NoSleep))
-* [heic2any](https://github.com/alexcorvi/heic2any) HEIC/HEIF to PNG/GIF/JPEG ([MIT](licenses/MIT-heic2any))
-* [Weblate](https://weblate.org/) web-based localization tool
-* [BrowserStack](https://www.browserstack.com/) This project is tested with BrowserStack
+# WispDrop
 
-[FAQ](docs/faq.md)
+**简体中文** · [English](README.en.md)
 
-[Host your own instance with Docker or Node.js](docs/host-your-own.md).
+WispDrop 让手机和电脑直接在浏览器里互传文件、链接和文字，无需注册或安装专用客户端。两台设备打开同一个 WispDrop 实例，选中对方即可发送；发送文件时，需要对方先接受。
 
-## Support
-<a href="https://www.buymeacoffee.com/pairdrop" target="_blank">
-<img src="https://cdn.buymeacoffee.com/buttons/v2/default-blue.png" alt="Buy me a coffee" style="height: 60px !important;width: 217px !important;" >
-</a>
-<br />
-<br />
+WispDrop 基于 [PairDrop](https://github.com/schlagmichdoch/PairDrop) 二次开发，由本项目独立维护。PairDrop 又源于 [Snapdrop](https://github.com/RobinLinus/snapdrop)。局域网设备发现、通过配对码或二维码保存设备配对关系、临时公共房间和 PWA 安装均来自 PairDrop。
 
-PairDrop is libre, and always will be. \
-If you find it useful and want to support free and open-source software, please consider donating using the button above. \
-I footed the bill for the domain and the server, and you can help create and maintain great software by supporting me. \
-Thank you very much for your contribution!
+<a name="project-status"></a>
 
-## License and provenance
-This project is a fork of [PairDrop](https://github.com/schlagmichdoch/PairDrop) and is distributed under the
-**GNU General Public License v3.0** (SPDX: `GPL-3.0-only`). The verbatim upstream license text is kept unchanged in
-[LICENSE](LICENSE); upstream author attribution, copyright notices and links are preserved throughout the source.
+## 项目入口
 
-- This repository: <https://github.com/Vikrant-Aleph/PairDrop>
-- Upstream: <https://github.com/schlagmichdoch/PairDrop>
-- Third-party components, their bundled license texts and the source-availability information are listed in
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). Bundled licenses live in [licenses/](licenses/).
-- Container images and CLI archives must be built from a published commit/tag of this repository. Published images
-carry `org.opencontainers.image.source`, `org.opencontainers.image.revision` and `org.opencontainers.image.licenses`
-labels; the CLI archive ships the license, notices and a `SOURCE` file recording its repository, tag and commit.
-Obtain the corresponding source by checking out that same commit/tag.
+本 GitHub 仓库是 WispDrop 的正式项目入口，提供源代码、文档和问题反馈。要运行自己的实例，请看[部署指南](docs/host-your-own.md)。`pairdrop.net` 是上游 PairDrop 的服务地址，不是 WispDrop 的实例地址。
 
-## Contributing
-Feel free to [open an issue](https://github.com/schlagmichdoch/pairdrop/issues/new/choose) or a
-[pull request](https://github.com/schlagmichdoch/pairdrop/pulls), following the
-[Contributing Guidelines](CONTRIBUTING.md).
+## 相比 PairDrop 有哪些改进？
+
+以下比较以本项目分叉时的 [PairDrop 1.11.3](https://github.com/schlagmichdoch/PairDrop/tree/372814cf19d13dcc77300b23f4ff9f638458bb42) 为基线，不代表与上游最新版的比较结果。
+
+| 改进 | 实际作用 |
+| --- | --- |
+| 大文件流式传输 | 发送端控制 WebRTC 发送队列；在支持的浏览器中，接收端可以分块写入用户选择的磁盘文件，或写入浏览器的源私有文件系统（OPFS），无需在内存中保留完整文件。较大的多文件 ZIP 也可以写入 OPFS。 |
+| 文件完整性校验 | 两端均支持时，接收端在传输完成前逐文件进行增量 SHA-256 校验。仍可以接收旧版对端的文件，但会提示未校验。 |
+| 断点续传与保存重试 | 两端与浏览器兼容、且仍有 OPFS 断点时，中断后重新选择同一文件，可以从已匹配的数据继续。若传输已完成但保存失败，只要暂存文件仍在，就可以重试保存，无需重传。 |
+| 信令加固 | 配对码会过期，且只能使用一次。服务端限制配对尝试，转发信令前检查房间成员资格；只有配置了可信代理跳数才会使用转发的客户端 IP。 |
+| 微信与 QQ 内置浏览器提示 | 识别到这些内置浏览器时，会提示用户用设备的默认浏览器打开 WispDrop。 |
+
+文件数据通常通过 WebRTC DataChannel 传输。服务端提供应用页面，并负责设备发现、配对和信令。跨网络时，看到对方不代表一定能传文件：部分网络需要配置 TURN 中继，WebSocket 回退默认关闭。流式传输、续传和安装取决于浏览器支持，不能据此保证所有浏览器都支持或承诺统一的文件大小上限。
+
+## 从源码运行
+
+安装 Node.js 和 npm 后，在项目根目录运行：
+
+```sh
+npm ci
+npm start -- --localhost-only
+```
+
+在运行服务的机器上打开 `http://127.0.0.1:3000`。这只用于本机验证，其他设备无法通过该回环地址访问。如果要在多台设备上使用，请参考[部署指南](docs/host-your-own.md)及[开发说明](docs/development.md)中的 HTTPS、可信代理和 ICE 配置。上游 PairDrop 镜像不包含本项目的改动。
+
+- [使用指南](docs/how-to.md) · [常见问题](docs/faq.md) · [项目架构](docs/architecture.md)
+- [报告问题或提出需求](https://github.com/Vikrant-Aleph/WispDrop/issues/new/choose) · [贡献指南](CONTRIBUTING.md)
+- 翻译文件继承自 PairDrop。上游翻译通过 [Hosted Weblate](https://hosted.weblate.org/engage/pairdrop/) 维护。
+
+## 许可证与项目来源
+
+本仓库采用 **GNU 通用公共许可证第 3 版**（`GPL-3.0-only`），保留了上游的[许可证原文](LICENSE)。传输、信令和 WispDrop 品牌等修改记录于本分支（2026 年 12 月）。感谢 PairDrop 作者 **schlagmichdoch** 及其贡献者，也感谢 Snapdrop 作者 **Robin Linus** 及其贡献者。源码保留原有版权声明；继承功能的致谢详见[上游 README](https://github.com/schlagmichdoch/PairDrop/blob/372814cf19d13dcc77300b23f4ff9f638458bb42/README.md)。
+
+- 本仓库：<https://github.com/Vikrant-Aleph/WispDrop>
+- 上游：<https://github.com/schlagmichdoch/PairDrop>
+- [第三方声明与对应源码](THIRD-PARTY-NOTICES.md) · [随附的许可文本](licenses/)
+
+公开发布的产物应从本仓库已公开的提交或标签构建，并标明确切版本。容器产物可查看 OCI 源码与修订标签，CLI 压缩包可查看随附的 `SOURCE` 文件。公开网站应让访客能找到许可证、第三方声明和对应版本的源码，具体见[发布前核对清单](docs/development.md#公开网站发布前核对)。
