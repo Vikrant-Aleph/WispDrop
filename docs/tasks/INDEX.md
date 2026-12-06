@@ -3,7 +3,7 @@
 - 归档策略：稳定路径、原地归档。结束后在索引标为历史，不移动目录，不改变任务 ID。
 - 当前默认活动任务：无（T-0007 已按用户 2026-12-07“归档吧”指示原地归档并移入历史）。按用户指示及分支/worktree 定位，不默认选择编号最大者。
 - 下一个待协调编号：T-0008。由项目负责人或指定索引维护者统一分配，合并前检查重复；不是各 worktree 可自行消耗的计数器。
-- 最近更新：2026-12-07（Asia/Shanghai）。T-0007 第 3 轮复审通过后已归档；生命周期、集成和发布状态以各任务入口为准。历史候选哈希仅代表任务快照时点。
+- 最近更新：2026-12-07（Asia/Shanghai）。T-0007 第 3 轮复审通过后已归档；主提交 `f1394d623e761a4ee4151d75e01b1f619c0eb21f` 已推送到 fork `origin/master`。生命周期、集成和发布状态以各任务入口为准。历史候选哈希仅代表任务快照时点。
 
 ## 活动任务
 
@@ -21,6 +21,6 @@
 | T-0004 | 运行基线与许可/产物核对 | engineering + license | DONE（REVIEW-002 复审通过并原地归档；分发产物未构建，许可待确认项未关闭，Docker/CI 未验证） | NOT_MERGED / NOT_RELEASED | [任务入口](T-0004-runtime-baseline-and-license/TASK.md) | 主开发 Agent；独立审查 Agent |
 | T-0005 | 信令与大文件传输 | security + transfer | DONE（REVIEW-004 复审通过并原地归档；已作为 `da917fc` 提交并本地快进合并到 `master`；限本机 Chrome/Node 回环；跨平台、2 GB/1.5 GB、企业策略、Docker/发行产物未验证） | MERGED（本地 master，未推送） / NOT_RELEASED | [任务入口](T-0005-resilient-transfers/TASK.md) | 主开发 Agent；独立审查 Agent |
 | T-0006 | 构建网页原作者个人链接清理 | brand + UI（轻量） | DONE（REVIEW-002 复审通过；用户 2026-12-06 指示原地归档；R-001/R-002/R-003、U-001～U-005 已 `VERIFIED`，R-004 维持 `DEFERRED`；用户入口视觉确认未单独记录、远程仓库/FAQ 未联网核验、真实 PWA 升级未验证） | NOT_MERGED / NOT_RELEASED | [任务入口](T-0006-about-links/TASK.md) | 主开发 Agent；独立审查 Agent |
-| T-0007 | 图标接入、双语 README 与公开发布清理（交接） | brand + release（交接 / 局部修复） | DONE（REVIEW-003 复审通过并原地归档；R-001～R-006 已 `VERIFIED`，U-008 记录确认；真实 PWA、远程仓库、Docker/CI、完整首发未验证） | NOT_MERGED / NOT_RELEASED | [任务入口](T-0007-wispdrop-release/TASK.md) | 主开发 Agent；独立审查 Agent |
+| T-0007 | 图标接入、双语 README 与公开发布清理（交接） | brand + release（交接 / 局部修复） | DONE（REVIEW-003 复审通过并原地归档；R-001～R-006 已 `VERIFIED`，U-008 记录确认；已提交并推送 fork master；真实 PWA、远程仓库、Docker/CI、完整首发未验证） | MERGED（本地 master 与 fork master；未合并上游） / NOT_RELEASED | [任务入口](T-0007-wispdrop-release/TASK.md) | 主开发 Agent；独立审查 Agent |
 
 历史证据：[接手审计 AUDIT-001](../../AUDIT-001.md) 保留原路径；现已随 `da917fc` 提交到本地 `master`，不是活动任务或实施授权。其他工作区若缺该文件，应标明可访问性限制；不要重建一份冒充原件。
