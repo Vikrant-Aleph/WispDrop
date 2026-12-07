@@ -5,6 +5,13 @@
 | ID | 首次发现 | 原级别 / 本轮优先级 | 核实及处理 | 状态 / 复审依据 |
 | --- | --- | --- | --- | --- |
 | R-001 | [REVIEW-001](REVIEW-001.md#L65-L75) | P3 / P3（不阻断，局部低风险） | 已复现：断线期间报告离线，信令恢复时两个模块重复派发「已连接」；收敛为 UI 单次派发。 | `VERIFIED`（[REVIEW-002](REVIEW-002.md#L65)）；修复前 8/9、当前 9/9、浏览器回环 63.0 s；原 P3 已关闭。 |
+| R-002 | [REVIEW-003](REVIEW-003.md#L57-L69) | P2 / P2（审查时阻断 AC-008） | 原 URL/错误对象日志改为固定消息；缓存更新错误由原失败分支处理。 | `VERIFIED`（[REVIEW-004](REVIEW-004.md#L39-L47) 对旧 28 路径候选的独立结论）；缓存键残余另列。 |
+| R-003 | [REVIEW-003](REVIEW-003.md#L71-L75) | P3 / P3 | [实施报告](IMPLEMENTATION-003.md#当前候选)绑定当轮 28 路径（含两份 README），不覆盖历史报告。 | `VERIFIED`（[REVIEW-004](REVIEW-004.md#L39-L47)）。 |
+| R-004 | [REVIEW-003](REVIEW-003.md#L77-L81) | P3 / P3 | beta 命名规则、分类器与发布标记已泛化，稳定标签行为不变。 | `VERIFIED`（[REVIEW-005](REVIEW-005.md#L45)）；托管 GitHub 行为仍未运行，属 AC-007 验证边界。 |
+| R-005 | [REVIEW-003](REVIEW-003.md#L83-L86) | P3 / P3（非阻断） | 原始文件启动参数、显示名和本地键值日志已移除，行为不变。 | `VERIFIED`（[REVIEW-004](REVIEW-004.md#L39-L47) 仅原点名三类）；额外身份日志残余见下行。 |
+| R-002 / P3 残余 | [REVIEW-004](REVIEW-004.md#L47) | P3 / P3 | 敏感参数只走网络、不读写运行期缓存；应用壳取网失败仅回退精确无查询串预缓存页；保留重定向防护。 | `VERIFIED`（[REVIEW-005](REVIEW-005.md#L46)）；缓存世代 `.18`。 |
+| R-005 / P3 残余 | [REVIEW-004](REVIEW-004.md#L65-L68) | P3 / P3 | 广播原文与 RTC/WS peer ID 日志已泛化，事件与断线行为未变。 | `VERIFIED`（[REVIEW-005](REVIEW-005.md#L47)）。 |
+| R-006 | [REVIEW-005](REVIEW-005.md#L67-L75) | P3 / P3（用户本轮要求复核后修复） | 缺键/占位符损坏时日志含 `data` 值，可含配对码或显示名。改为只记录键名与占位符名；缓存 `.19`。 | `VERIFIED`（[REVIEW-006](REVIEW-006.md)）；当前隐私 17/17、浏览器通过；原 P3 已关闭。 |
 
 ## R-001：重连成功提示重复
 
@@ -40,3 +47,15 @@ Windows / Node `24.18.0` / npm `11.16.0` / Chrome `158.0.8127.108`。使用现�
 ## 第 2 轮复审结论（2026-12-07）
 
 [REVIEW-002](REVIEW-002.md) 独立复验：修复前定向 8/9（重复 `connected`），当前 9/9；真实 Chrome 回环 `--network-recovery --guard --stream --integrity --resume` 退出 0（63.0 s），通知序列 `offline, connected` 各一次；`npm run check` 0 问题、`test:check` 37/37、`test:security` 10/10；候选指纹 `fe90d3ded6a56937db6de0a30823d745b74437e4b4308bbefe033b6744377761`。R-001 → `VERIFIED`，未发现新增缺陷。任务仍 `IN_PROGRESS`；U-001 实网复验与最终验收未完成。
+
+## 第 3 轮返修交接（2026-12-07）
+
+原 [REVIEW-003](REVIEW-003.md) 只绑定 25 路径 `bcf856…6bfc`，该候选未通过；报告原文保留。修复后 [IMPLEMENTATION-003](IMPLEMENTATION-003.md) 绑定 `D:\project\WispDrop-beta.2` 的 28 路径候选 `5b3912…801e`，记录 R-002/R-005 的旧版失败、代码位置、新版定向与 Chromium 证据；R-002、R-003、R-005 待独立复审。本轮不改变后续 beta 标签策略（R-004），不发布，不关闭实网验证项。
+
+## 第 4 轮复审与 P3 残余返修（2026-12-07）
+
+[REVIEW-004](REVIEW-004.md) 对 28 路径 `5b3912…801e` 作有条件通过：R-002/R-003/R-005 独立复核为 `VERIFIED`，R-004 维持 `DEFERRED`，并列出三项 P3 残余。用户随后要求修复 P3 残余，本轮据此处理 R-004、身份日志和敏感缓存键；产物见 [IMPLEMENTATION-004](IMPLEMENTATION-004.md)，绑定 33 路径候选 `7b7ad1…89fd`。三项均只完成本地自检，状态 `FIXED_PENDING_REVIEW`，等待独立复审；不得据此宣称已通过、已发布或已验收。剩余非阻断观察（数字型 IndexedDB 键与翻译键日志）记录在实施报告，不扩大本轮范围。
+
+## 第 5 轮复审与 R-006 修复（2026-12-08）
+
+[REVIEW-005](REVIEW-005.md) 对 33 路径 `7b7ad18…89fd` 作有条件通过：R-004、R-002 缓存残余、R-005 身份残余独立复验为 `VERIFIED`，R-001/002/003/005 历史项维持 `VERIFIED`，新增可选 R-006（缺键日志含 `data` 值）。主开发复核了报告的候选指纹、门禁数字与 R-006 事实：候选一致；R-006 真实（52 个语言包中 5 个缺键、均未启用；占位符损坏时同样触发）。用户本轮要求复核该报告，[IMPLEMENTATION-005](IMPLEMENTATION-005.md) 记录复核结论与 R-006 修复后的 34 路径候选 `e231ed…a55b`。R-006 状态 `FIXED_PENDING_REVIEW`，需独立复审；报告其余 P3 观察不扩大本轮范围。

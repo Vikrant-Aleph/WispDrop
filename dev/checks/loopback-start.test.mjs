@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdtemp, writeFile, rm, rmdir} from 'node:fs/promises';
+import {mkdtemp, readFile, writeFile, rm, rmdir} from 'node:fs/promises';
 import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -12,14 +12,8 @@ import {WebSocket} from 'ws';
 
 const cwd = fileURLToPath(new URL('../../', import.meta.url));
 
-test('product entry serves the application, local RTC config, and WS heartbeats', {timeout: 15000}, async t => {
-    const temp = await mkdtemp(join(tmpdir(), 'wispdrop-loopback-'));
-    const path = join(temp, 'rtc_config.json');
+async function expectRtcConfig(t, path, rtcConfig) {
     // The synthetic WS client only inspects the payload; no ICE server is contacted.
-    const rtcConfig = {iceServers: [{urls: ['stun:primary.invalid:3478', 'stun:secondary.invalid:3478']}]};
-    await writeFile(path, JSON.stringify(rtcConfig));
-    t.after(async () => { await rm(path, {force: true}); await rmdir(temp); });
-
     const probe = createServer();
     probe.listen(0, '127.0.0.1');
     await once(probe, 'listening');
@@ -56,6 +50,9 @@ test('product entry serves the application, local RTC config, and WS heartbeats'
     const page = await fetch(base, {signal: AbortSignal.timeout(2000)});
     assert.equal(page.status, 200);
     assert.match(await page.text(), /<title>WispDrop/);
+    const diagnostic = await fetch(`${base}/ice-probe.html`, {redirect: 'error', signal: AbortSignal.timeout(2000)});
+    assert.equal(diagnostic.status, 200);
+    assert.match(await diagnostic.text(), /<script src="scripts\/ice-probe\.js" defer><\/script>/);
 
     await new Promise((resolve, reject) => {
         const socket = new WebSocket(`ws://127.0.0.1:${port}/server`);
@@ -87,4 +84,22 @@ test('product entry serves the application, local RTC config, and WS heartbeats'
             }
         });
     });
+}
+
+test('product entry serves a local RTC_CONFIG file and keeps WS heartbeats', {timeout: 15000}, async t => {
+    const temp = await mkdtemp(join(tmpdir(), 'wispdrop-loopback-'));
+    const path = join(temp, 'rtc_config.json');
+    const rtcConfig = {iceServers: [{urls: ['stun:primary.invalid:3478', 'stun:secondary.invalid:3478']}]};
+    await writeFile(path, JSON.stringify(rtcConfig));
+    t.after(async () => { await rm(path, {force: true}); await rmdir(temp); });
+    await expectRtcConfig(t, path, rtcConfig);
 });
+
+test('product entry serves the beta.2 RTC file verbatim with no WS fallback', {timeout: 15000}, async t => {
+    const path = fileURLToPath(new URL('../../rtc_config.beta.json', import.meta.url));
+    const config = JSON.parse(await readFile(path, 'utf8'));
+    await expectRtcConfig(t, path, config);
+});
+
+test('RTC_CONFIG=false retains the upstream Node default', {timeout: 15000}, t =>
+    expectRtcConfig(t, 'false', {sdpSemantics: 'unified-plan', iceServers: [{urls: 'stun:stun.l.google.com:19302'}]}));

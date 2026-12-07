@@ -1,6 +1,6 @@
 importScripts('scripts/worker/opfs-download.js');
 
-const cacheVersion = 'v1.11.3-wispdrop.15';
+const cacheVersion = 'v1.11.3-wispdrop.19';
 const cacheTitle = `pairdrop-cache-${cacheVersion}`;
 const relativePathsToCache = [
     './',
@@ -93,6 +93,8 @@ const relativePathsToCache = [
 const relativePathsNotToCache = [
     'config'
 ]
+// Match evaluateUrlParams in scripts/main.js: share_target also covers title, text and url.
+const privateQueryKeys = ['pair_key', 'room_id', 'base64text', 'base64zip', 'share_target'];
 
 self.addEventListener('install', function(event) {
     // Perform install steps
@@ -110,29 +112,30 @@ self.addEventListener('install', function(event) {
     );
 });
 
+class RedirectedResponseError extends Error {}
+
 // fetch the resource from the network
-const fromNetwork = (request, timeout) =>
+const fromNetwork = (request, timeout, shouldUpdateCache = true) =>
     new Promise((resolve, reject) => {
         const timeoutId = setTimeout(reject, timeout);
         fetch(request, {cache: "no-store"})
             .then(response => {
                 if (response.redirected) {
-                    throw new Error("Fetch is redirect. Abort usage and cache!");
+                    throw new RedirectedResponseError("Fetch is redirect. Abort usage and cache!");
                 }
 
                 clearTimeout(timeoutId);
                 resolve(response);
 
-                // Prevent requests that are in relativePathsNotToCache from being cached
-                if (doNotCacheRequest(request)) return;
+                if (!shouldUpdateCache) return;
 
                 updateCache(request)
-                    .then(() => console.log("Cache successfully updated for", request.url))
-                    .catch(err => console.log("Cache could not be updated for", request.url, err));
+                    .then(() => console.log('Service Worker: cache updated'))
+                    .catch(() => console.error('Service Worker: cache update failed'));
             })
             .catch(error => {
-                // Handle any errors that occurred during the fetch
-                console.error(`Could not fetch ${request.url}.`);
+                // Request URLs and error details can include pairing or sharing parameters.
+                console.error('Service Worker: network fetch failed');
                 reject(error);
             });
     });
@@ -145,6 +148,23 @@ const fromCache = request =>
             cache.match(request)
         );
 
+// The original URL goes to the network, never to runtime cache lookup or update.
+const fromNetworkForPrivateUrl = (request, url) => {
+    const response = fromNetwork(request, 10000, false);
+    if (request.method !== 'GET' || request.mode !== 'navigate') return response;
+
+    const scope = new URL(self.registration.scope);
+    if (url.pathname !== scope.pathname && url.pathname !== new URL('index.html', scope).pathname) return response;
+
+    // Only the app's exact, queryless pre-cached shell may be read on network failure.
+    return response.catch(async error => {
+        if (error instanceof RedirectedResponseError) throw error;
+        const shell = await fromCache(url.origin + url.pathname).catch(() => undefined);
+        if (shell) return shell;
+        throw error;
+    });
+};
+
 const rootUrl = location.href.substring(0, location.href.length - "service-worker.js".length);
 const rootUrlLength = rootUrl.length;
 
@@ -154,23 +174,15 @@ const doNotCacheRequest = request => {
 };
 
 // cache the current page to make it available for offline
-const updateCache = request => new Promise((resolve, reject) => {
-    caches
-        .open(cacheTitle)
-        .then(cache =>
-            fetch(request, {cache: "no-store"})
-                .then(response => {
-                    if (response.redirected) {
-                        throw new Error("Fetch is redirect. Abort usage and cache!");
-                    }
+const updateCache = async request => {
+    const cache = await caches.open(cacheTitle);
+    const response = await fetch(request, {cache: "no-store"});
+    if (response.redirected) {
+        throw new Error("Fetch is redirect. Abort usage and cache!");
+    }
 
-                    cache
-                        .put(request, response)
-                        .then(() => resolve());
-                })
-                .catch(reason => reject(reason))
-        );
-});
+    await cache.put(request, response);
+};
 
 self.addEventListener('message', opfsDownload.register);
 
@@ -182,9 +194,9 @@ self.addEventListener('fetch', function(event) {
     if (opfsDownload.route(event)) return;
 
     const swOrigin = new URL(self.location.href).origin;
-    const requestOrigin = new URL(event.request.url).origin;
+    const requestUrl = new URL(event.request.url);
 
-    if (swOrigin !== requestOrigin) {
+    if (swOrigin !== requestUrl.origin) {
         // Do not handle requests from other origin
         event.respondWith(fetch(event.request));
     }
@@ -195,13 +207,15 @@ self.addEventListener('fetch', function(event) {
             return Response.redirect(encodeURI(share_url), 302);
         })());
     }
+    else if (privateQueryKeys.some(key => requestUrl.searchParams.has(key))) {
+        event.respondWith(fromNetworkForPrivateUrl(event.request, requestUrl));
+    }
     else {
-        // Regular requests not related to Web Share Target:
-        // If request is excluded from cache -> respondWith fromNetwork
-        // else -> try fromCache first
+        // If request is excluded from cache, go to the network without an update.
+        // Otherwise try its exact cache key first.
         event.respondWith(
             doNotCacheRequest(event.request)
-                ? fromNetwork(event.request, 10000)
+                ? fromNetwork(event.request, 10000, false)
                 : fromCache(event.request)
                     .then(rsp => {
                         // if fromCache resolves to undefined fetch from network instead
@@ -210,8 +224,8 @@ self.addEventListener('fetch', function(event) {
                         }
                         return rsp;
                     })
-                    .catch(error => {
-                        console.error("Could not retrieve request from cache:", event.request.url, error);
+                    .catch(() => {
+                        console.log('Service Worker: cache miss or read failure; fetching from network');
                         return fromNetwork(event.request, 10000);
                     })
         );

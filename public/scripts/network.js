@@ -70,7 +70,7 @@ class ServerConnection {
                     console.warn('Invalid config object; retrying.');
                     return retry();
                 }
-                console.log('Config loaded:', config);
+                console.log('Config loaded');
                 this._config = config;
                 Events.fire('config', config);
                 resolve();
@@ -100,7 +100,7 @@ class ServerConnection {
         ws.onopen = _ => { if (this._socket === ws) this._onOpen(); };
         ws.onmessage = e => { if (this._socket === ws) this._onMessage(e.data); };
         ws.onclose = e => { if (this._socket === ws) this._onDisconnect(e); };
-        ws.onerror = e => { if (this._socket === ws) this._onError(e); };
+        ws.onerror = _ => { if (this._socket === ws) console.error('WS: connection error'); };
         this._socket = ws;
     }
 
@@ -152,7 +152,7 @@ class ServerConnection {
 
     _onMessage(msg) {
         msg = JSON.parse(msg);
-        if (msg.type !== 'ping') console.log('WS receive:', msg);
+        // Raw signaling frames may contain ICE addresses, pairing secrets or credentials.
         switch (msg.type) {
             case 'ws-config':
                 this._setWsConfig(msg.wsConfig);
@@ -225,13 +225,12 @@ class ServerConnection {
                 }
                 break;
             default:
-                console.error('WS receive: unknown message type', msg);
+                console.error('WS receive: unknown message type');
         }
     }
 
     send(msg) {
         if (!this._isConnected()) return;
-        if (msg.type !== 'pong') console.log("WS send:", msg)
         this._socket.send(JSON.stringify(msg));
     }
 
@@ -323,10 +322,6 @@ class ServerConnection {
         return this._socket && this._socket.readyState === this._socket.CONNECTING;
     }
 
-    _onError(e) {
-        console.error(e);
-    }
-
     _reconnect() {
         if (!this._config || this._pageHidden) return;
         this._disconnect();
@@ -396,7 +391,7 @@ class Peer {
             PersistentStorage
                 .deleteRoomSecret(this._getPairSecret())
                 .then(deletedRoomSecret => {
-                    if (deletedRoomSecret) console.log("Successfully deleted duplicate room secret with same peer: ", deletedRoomSecret);
+                    if (deletedRoomSecret) console.log('Successfully deleted duplicate room secret for the same peer');
                 });
         }
 
@@ -1030,7 +1025,7 @@ class RTCPeer extends Peer {
     _openConnection() {
         this._conn = new RTCPeerConnection(this.rtcConfig);
         this._conn.onicecandidate = e => this._onIceCandidate(e);
-        this._conn.onicecandidateerror = e => this._onError(e);
+        this._conn.onicecandidateerror = _ => this._onError('ICE candidate gathering error');
         this._conn.onconnectionstatechange = _ => this._onConnectionStateChange();
         this._conn.oniceconnectionstatechange = e => this._onIceConnectionStateChange(e);
     }
@@ -1044,12 +1039,12 @@ class RTCPeer extends Peer {
         });
         channel.bufferedAmountLowThreshold = RTC_BUFFER_LOW;
         channel.onopen = e => this._onChannelOpened(e);
-        channel.onerror = e => this._onError(e);
+        channel.onerror = _ => this._onError('DataChannel open error');
 
         this._conn
             .createOffer()
             .then(d => this._onDescription(d))
-            .catch(e => this._onError(e));
+            .catch(() => this._onError('Could not create an offer'));
     }
 
     _onDescription(description) {
@@ -1057,7 +1052,7 @@ class RTCPeer extends Peer {
         this._conn
             .setLocalDescription(description)
             .then(_ => this._sendSignal({ sdp: description }))
-            .catch(e => this._onError(e));
+            .catch(() => this._onError('Could not set or send the local description'));
     }
 
     _onIceCandidate(event) {
@@ -1078,17 +1073,17 @@ class RTCPeer extends Peer {
                             .then(d => this._onDescription(d));
                     }
                 })
-                .catch(e => this._onError(e));
+                .catch(() => this._onError('Could not process the remote description'));
         }
         else if (message.ice) {
             this._conn
                 .addIceCandidate(new RTCIceCandidate(message.ice))
-                .catch(e => this._onError(e));
+                .catch(() => this._onError('Could not add the remote ICE candidate'));
         }
     }
 
     _onChannelOpened(event) {
-        console.log('RTC: channel opened with', this._peerId);
+        console.log('RTC: channel opened');
         const channel = event.channel || event.target;
         channel.binaryType = 'arraybuffer';
         channel.bufferedAmountLowThreshold = RTC_BUFFER_LOW;
@@ -1183,7 +1178,7 @@ class RTCPeer extends Peer {
     }
 
     _onChannelClosed() {
-        console.log('RTC: channel closed', this._peerId);
+        console.log('RTC: channel closed');
         Events.fire('peer-disconnected', this._peerId);
         if (!this._isCaller) return;
         this._connect(); // reopen the channel
@@ -1213,8 +1208,9 @@ class RTCPeer extends Peer {
         }
     }
 
-    _onError(error) {
-        console.error(error);
+    _onError(stage) {
+        // RTC error objects can include a STUN URL, candidate address or SDP.
+        console.error('RTC:', stage);
     }
 
     _send(message) {
@@ -1410,7 +1406,7 @@ class PeersManager {
 
     _onPeerLeft(message) {
         if (this._peerExists(message.peerId) && this._webRtcSupported(message.peerId)) {
-            console.log('WSPeer left:', message.peerId);
+            console.log('WS: peer left');
         }
         if (message.disconnect === true) {
             // if user actively disconnected from PairDrop server, disconnect all peer to peer connections immediately

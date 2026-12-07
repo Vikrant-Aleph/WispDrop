@@ -234,7 +234,6 @@ class FooterUI {
 
         if (!displayNameSaved) return;
 
-        console.log("Retrieved edited display name:", displayNameSaved)
         Events.fire('self-display-name-changed', displayNameSaved);
     }
 

@@ -2939,8 +2939,6 @@ class WebFileHandlersUI {
         if (!"launchQueue" in window) return;
 
         launchQueue.setConsumer(async launchParams => {
-            console.log("Launched with: ", launchParams);
-
             if (!launchParams.files.length) return;
 
             let files = [];

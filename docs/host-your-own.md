@@ -296,6 +296,18 @@ RTC_CONFIG="rtc_config.json"
 
 <br>
 
+### WispDrop beta.2: built-in STUN list and ICE diagnostics
+
+This section applies only to the `v1.11.5-beta.2` test image. A deployment that uses this image and does not override `RTC_CONFIG` uses its built-in `rtc_config.beta.json`. It sends all four STUN URLs to the browser for the same connection: `stun:stun.miwifi.com:3478`, `stun:stun.chat.bilibili.com:3478`, `stun:stun.cloudflare.com:3478`, and `stun:stun.l.google.com:19302`. WispDrop does not rotate or rank them; the browser controls when it sends requests. The image defaults to `WS_FALLBACK=false` and contains no TURN configuration. Regular images and Node's default configuration are unchanged.
+
+STUN services learn the source IP address and port of requests, not the files or text you transfer. These public services are independent third parties, have no availability guarantee, and can be blocked on either network. Getting a `srflx` candidate does not guarantee that two devices can establish a direct connection.
+
+The Service Worker does not keep request URLs or responses for links with WispDrop pairing, room, or share parameters in its runtime Cache Storage. If the app's start page cannot be fetched, a navigation can still use the already cached copy of that page without storing the link. Browser history, server access logs, or network traces can still contain the URL.
+
+On **both devices**, open `/ice-probe.html` on the same instance (keep its deployment path prefix), then select **开始诊断** (Start). The page uses the instance's own WebSocket briefly, does not join a room, and shows each supported STUN URL with `host`, `srflx` and `relay` counts. Select **复制摘要** (Copy summary) to share only the endpoint names and ports, counts, and results. Do not share browser network traces, raw signaling messages, or `DEBUG_MODE` logs. If no `srflx` appears, the probe did not observe one; that alone does not prove the endpoint is blocked. Then try a pairing code or a public room and report whether a device appeared and a transfer completed. `relay` is expected to stay zero in this STUN-only configuration.
+
+To roll back, replace the test image tag with the previously tested `v1.11.5-beta.1` and recreate the container the same way you changed its tag. There is no data migration. If you can edit the container environment instead, `RTC_CONFIG=false` disables the built-in list and restores the upstream single Google STUN default; an explicit trusted RTC config file still overrides the built-in one. For this beta test, do not enable `WS_FALLBACK`, supply TURN credentials, or use `SIGNALING_SERVER`: an external signaling service supplies its own ICE configuration, and the diagnostic is intentionally same-origin.
+
 ### Specify Signaling Server
 
 Leave `SIGNALING_SERVER` unset or `false` to use the WispDrop instance's own signaling server. If you operate a separate compatible signaling endpoint, configure its hostname without the scheme:

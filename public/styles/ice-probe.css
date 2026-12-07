@@ -1,0 +1,28 @@
+:root {
+    color-scheme: light dark;
+    font-family: system-ui, sans-serif;
+    line-height: 1.5;
+}
+
+main {
+    max-width: 44rem;
+    margin: 2rem auto;
+    padding: 0 1rem;
+    overflow-wrap: anywhere;
+}
+
+button, textarea {
+    font: inherit;
+}
+
+button {
+    min-height: 44px;
+    padding: 0.25rem 0.75rem;
+}
+
+textarea {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    margin: 0.5rem 0;
+}
