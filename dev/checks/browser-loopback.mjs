@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { createInflateRaw } from 'node:zlib';
 
 // Run with Node 24, existing project dependencies and locally installed Chromium:
-// node dev/checks/browser-loopback.mjs [--root <checkout>] [--browser <binary>] [--guard] [--stream] [--integrity] [--resume] [--resume-review] [--download-lifecycle] [--download-fallback]
+// node dev/checks/browser-loopback.mjs [--root <checkout>] [--browser <binary>] [--guard] [--stream] [--integrity] [--resume] [--resume-review] [--download-lifecycle] [--download-fallback] [--network-recovery]
 // Add --resume --memory <output.json> [--memory-size <MiB>] to sample the resumable OPFS transfer.
 const options = { root: fileURLToPath(new URL('../..', import.meta.url)), browser: process.env.BROWSER_BIN };
 for (let i = 2; i < process.argv.length; i++) {
@@ -26,6 +26,7 @@ for (let i = 2; i < process.argv.length; i++) {
     else if (arg === '--resume-review') options.resumeReview = true;
     else if (arg === '--download-lifecycle') options.downloadLifecycle = true;
     else if (arg === '--download-fallback') options.downloadFallback = true;
+    else if (arg === '--network-recovery') options.networkRecovery = true;
     else if (['--root', '--browser', '--memory', '--memory-size'].includes(arg) && process.argv[i + 1] && !process.argv[i + 1].startsWith('--')) {
         options[arg.slice(2)] = process.argv[++i];
     } else throw new Error(`Unknown or incomplete option: ${arg}`);
@@ -351,6 +352,54 @@ async function normalPortion(a, b, port) {
     assert.equal(received.length, bytes.length);
     assert.equal(sha256(received), sha256(bytes));
     console.log(`PASS: accepted file transfer downloaded ${received.length} B, SHA-256 ${sha256(received)}`);
+}
+
+async function networkRecoveryPortion(a, b) {
+    phase = 'reopen signaling while the browser reports offline';
+    const { cdp } = a;
+    const forceOfflineHint = `Object.defineProperty(navigator, 'onLine', {get: () => false})`;
+    const attempts = a.sockets.length;
+    await cdp.eval(`${forceOfflineHint};
+        window.__loopbackProbe.recoveryNotices = [];
+        window.addEventListener('notify-user', ({detail}) => {
+            const message = detail.message ?? detail;
+            for (const kind of ['offline', 'connected']) {
+                if (message === Localization.getTranslation('notifications.' + kind)) window.__loopbackProbe.recoveryNotices.push(kind);
+            }
+        });
+        window.addEventListener('ws-disconnected', () => window.dispatchEvent(new Event('offline')), {once: true});
+        window.addEventListener('peers', event => {
+            if (event.detail.roomType === 'ip' && event.detail.peers.length === 1) window.__loopbackProbe.rediscovered = true;
+        });
+        pairDrop.server._socket.close();`);
+    await waitFor('a new signaling connection and room discovery', async () =>
+        a.sockets.length > attempts && await cdp.eval(`!navigator.onLine && window.__loopbackProbe.rediscovered
+            && pairDrop.server._socket?.readyState === WebSocket.OPEN && !!document.querySelector('x-peer')`)
+        && await b.cdp.eval(`!!document.querySelector('x-peer')`), 6000);
+    assert.deepEqual(await cdp.eval('window.__loopbackProbe.recoveryNotices'), ['offline', 'connected'], 'signaling recovery must replace the offline notice exactly once');
+
+    phase = 'reload with the cached app and the same false offline hint';
+    const reloadAttempts = a.sockets.length;
+    const probe = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: forceOfflineHint });
+    await cdp.send('Page.reload');
+    await waitFor('signaling and discovery after reload', async () =>
+        a.sockets.length > reloadAttempts && await cdp.eval(`!navigator.onLine && !!navigator.serviceWorker.controller
+            && !!document.querySelector('x-peer') && document.querySelector('#toast span')?.innerText === Localization.getTranslation('notifications.connected')`));
+    await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: probe.identifier });
+    console.log('PASS: signaling and device discovery recover after socket close and page reload, without a browser online event');
+
+    phase = 'about page locale switching';
+    for (const locale of ['en', 'zh-CN', 'zh-HK', 'zh-TW', 'fr']) {
+        const pack = JSON.parse(await readFile(join(root, 'public/lang', locale === 'fr' ? 'en.json' : `${locale}.json`), 'utf8'));
+        const content = await cdp.eval(`(async () => {
+            location.hash = 'about';
+            await Localization.setTranslation(${JSON.stringify(locale)});
+            return ['baseline', 'attribution', 'summary'].map(key =>
+                document.querySelector('#about [data-i18n-key="about.' + key + '"]')?.innerText);
+        })()`);
+        assert.deepEqual(content, ['baseline', 'attribution', 'summary'].map(key => pack.about[key]), locale);
+    }
+    console.log('PASS: About text switches in English and three Chinese locales; French uses the existing English fallback');
 }
 
 const MiB = 1024 * 1024;
@@ -1539,6 +1588,7 @@ try {
     if (options.downloadLifecycle) await downloadLifecyclePortion(a, b, downloadProbe);
     if (options.downloadFallback) await downloadFallbackPortion(a, b, downloadProbe);
     if (options.guard) await guardPortion(port, proxyPort);
+    if (options.networkRecovery) await networkRecoveryPortion(a, b);
     console.log(`PASS: browser loopback smoke (${((Date.now() - started) / 1000).toFixed(1)} s)`);
 } catch (error) {
     console.error(`FAIL during ${phase}:`, error);

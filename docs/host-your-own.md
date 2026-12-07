@@ -269,7 +269,9 @@ WS_FALLBACK=true
 
 ### Specify STUN/TURN Servers
 
-For a direct-only deployment, mount your own `rtc_config.json` read-only (for example `./rtc_config.json:/etc/pairdrop/rtc_config.json:ro` in Compose) and set `RTC_CONFIG=/etc/pairdrop/rtc_config.json` and `WS_FALLBACK=false`. Put only STUN endpoints reachable from your users’ networks in `iceServers`. Clients receive this configuration, so do not put private server credentials in the file. STUN does not relay file traffic; some network pairs will not connect without a relay. An unset `RTC_CONFIG` still uses the upstream default below.
+For a direct-only deployment, mount your own `rtc_config.json` read-only (for example `./rtc_config.json:/etc/pairdrop/rtc_config.json:ro` in Compose) and set `RTC_CONFIG=/etc/pairdrop/rtc_config.json` and `WS_FALLBACK=false`. To use more than one STUN server, supply an array of URLs in an `iceServers` entry, for example `{ "iceServers": [{ "urls": ["stun:stun-a.example.com:3478", "stun:stun-b.example.com:3478"] }] }`. Replace the example hosts with operator-approved endpoints reachable from your users’ networks. The browser gathers candidates using that list; WispDrop does not rotate endpoints or guarantee an attempt order. Clients receive this configuration, so do not put private server credentials in the file. STUN does not relay file traffic; some network pairs will not connect without a relay. An unset `RTC_CONFIG` still uses the upstream default below.
+
+If devices do not appear, first check that both browsers can reach the instance’s `/config` and open its signaling WebSocket. Automatic discovery also requires the same server-side IP room: a client proxy or VPN can change the IP that the instance sees. A pairing code or public room can put devices in the same signaling room across different IPs, but cannot bypass ICE: the page only shows a device once its WebRTC data channel opens (unless the configured WebSocket fallback applies).
 
 ```bash
 RTC_CONFIG="rtc_config.json"

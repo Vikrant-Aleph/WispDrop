@@ -10,8 +10,19 @@ const TRANSFER_DIGEST = /^[0-9a-f]{64}$/;
 class ServerConnection {
 
     constructor() {
-        Events.on('pagehide', _ => this._disconnect());
-        Events.on(window.visibilityChangeEvent, _ => this._onVisibilityChange());
+        Events.on('pagehide', _ => {
+            this._pageHidden = true;
+            clearTimeout(this._reconnectTimer);
+            this._disconnect();
+        });
+        Events.on('pageshow', e => {
+            if (!e.persisted) return;
+            this._pageHidden = false;
+            this._connect();
+        });
+        Events.on('visibilitychange', _ => {
+            if (!document.hidden) this._connect();
+        });
 
         if (navigator.connection) {
             navigator.connection.addEventListener('change', _ => this._reconnect());
@@ -29,46 +40,44 @@ class ServerConnection {
         Events.on('join-public-room', e => this._onJoinPublicRoom(e.detail.roomId, e.detail.createIfInvalid));
         Events.on('leave-public-room', _ => this._onLeavePublicRoom());
 
-        Events.on('offline', _ => clearTimeout(this._reconnectTimer));
         Events.on('online', _ => this._connect());
 
         this._getConfig().then(() => this._connect());
     }
 
     _getConfig() {
-        console.log("Loading config...")
-        return new Promise((resolve, reject) => {
-            let xhr = new XMLHttpRequest();
-            xhr.addEventListener("load", () => {
-                if (xhr.status === 200) {
-                    // Config received
-                    let config = JSON.parse(xhr.responseText);
-                    console.log("Config loaded:", config)
-                    this._config = config;
-                    Events.fire('config', config);
-                    resolve()
-                } else if (xhr.status < 200 || xhr.status >= 300) {
-                    retry(xhr);
-                }
-            })
-
-            xhr.addEventListener("error", _ => {
-                retry(xhr);
-            });
-
-            function retry(request) {
-                setTimeout(function () {
-                    openAndSend(request)
-                }, 1000)
-            }
-
-            function openAndSend() {
+        console.log('Loading config...');
+        return new Promise(resolve => {
+            const xhr = new XMLHttpRequest();
+            const load = () => {
                 xhr.open('GET', 'config');
                 xhr.send();
-            }
+            };
+            const retry = () => setTimeout(load, 1000);
 
-            openAndSend(xhr);
-        })
+            xhr.addEventListener('load', () => {
+                if (xhr.status !== 200) return retry();
+
+                let config;
+                try {
+                    config = JSON.parse(xhr.responseText);
+                } catch (_) {
+                    // A proxy or gateway can temporarily return HTML with status 200.
+                    console.warn('Invalid JSON from /config; retrying.');
+                    return retry();
+                }
+                if (!config || typeof config !== 'object' || Array.isArray(config)) {
+                    console.warn('Invalid config object; retrying.');
+                    return retry();
+                }
+                console.log('Config loaded:', config);
+                this._config = config;
+                Events.fire('config', config);
+                resolve();
+            });
+            xhr.addEventListener('error', retry);
+            load();
+        });
     }
 
     _setWsConfig(wsConfig) {
@@ -78,7 +87,8 @@ class ServerConnection {
 
     _connect() {
         clearTimeout(this._reconnectTimer);
-        if (this._isConnected() || this._isConnecting() || this._isOffline()) return;
+        // navigator.onLine is only a browser hint, not a test of the signaling endpoint.
+        if (!this._config || this._pageHidden || this._isConnected() || this._isConnecting()) return;
         if (this._isReconnect && !this._pairingPolicyReconnect) {
             Events.fire('notify-user', {
                 message: Localization.getTranslation("notifications.connecting"),
@@ -87,19 +97,16 @@ class ServerConnection {
         }
         const ws = new WebSocket(this._endpoint());
         ws.binaryType = 'arraybuffer';
-        ws.onopen = _ => this._onOpen();
-        ws.onmessage = e => this._onMessage(e.data);
-        ws.onclose = event => this._onDisconnect(event);
-        ws.onerror = e => this._onError(e);
+        ws.onopen = _ => { if (this._socket === ws) this._onOpen(); };
+        ws.onmessage = e => { if (this._socket === ws) this._onMessage(e.data); };
+        ws.onclose = e => { if (this._socket === ws) this._onDisconnect(e); };
+        ws.onerror = e => { if (this._socket === ws) this._onError(e); };
         this._socket = ws;
     }
 
     _onOpen() {
         console.log('WS: server connected');
-        Events.fire('ws-connected');
-        if (this._isReconnect && !this._pairingPolicyReconnect) {
-            Events.fire('notify-user', Localization.getTranslation("notifications.connected"));
-        }
+        Events.fire('ws-connected', {showReconnectNotice: this._isReconnect === true && !this._pairingPolicyReconnect});
         this._pairingPolicyReconnect = false;
     }
 
@@ -296,21 +303,16 @@ class ServerConnection {
     }
 
     _onDisconnect(event) {
+        this._socket = null;
+        this._isReconnect = true;
         if (event.code === 4008) {
             this._pairingPolicyReconnect = true;
             Events.fire('notify-user', Localization.getTranslation('notifications.pairing-too-many-misses'));
         }
         console.log('WS: server disconnected');
-        setTimeout(() => {
-            this._isReconnect = true;
-            Events.fire('ws-disconnected');
-            this._reconnectTimer = setTimeout(() => this._connect(), 1000);
-        }, 100); //delay for 100ms to prevent flickering on page reload
-    }
-
-    _onVisibilityChange() {
-        if (window.hiddenProperty) return;
-        this._connect();
+        // Keep the retry delay, but publish the closure before a new connection can open.
+        this._reconnectTimer = setTimeout(() => this._connect(), 1100);
+        Events.fire('ws-disconnected');
     }
 
     _isConnected() {
@@ -321,15 +323,12 @@ class ServerConnection {
         return this._socket && this._socket.readyState === this._socket.CONNECTING;
     }
 
-    _isOffline() {
-        return !navigator.onLine;
-    }
-
     _onError(e) {
         console.error(e);
     }
 
     _reconnect() {
+        if (!this._config || this._pageHidden) return;
         this._disconnect();
         this._connect();
     }

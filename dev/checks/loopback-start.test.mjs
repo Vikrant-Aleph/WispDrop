@@ -15,7 +15,8 @@ const cwd = fileURLToPath(new URL('../../', import.meta.url));
 test('product entry serves the application, local RTC config, and WS heartbeats', {timeout: 15000}, async t => {
     const temp = await mkdtemp(join(tmpdir(), 'wispdrop-loopback-'));
     const path = join(temp, 'rtc_config.json');
-    const rtcConfig = {iceServers: []};
+    // The synthetic WS client only inspects the payload; no ICE server is contacted.
+    const rtcConfig = {iceServers: [{urls: ['stun:primary.invalid:3478', 'stun:secondary.invalid:3478']}]};
     await writeFile(path, JSON.stringify(rtcConfig));
     t.after(async () => { await rm(path, {force: true}); await rmdir(temp); });
 

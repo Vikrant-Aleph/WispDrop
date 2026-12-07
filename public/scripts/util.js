@@ -40,22 +40,6 @@ if (!navigator.clipboard) {
 // Polyfills
 window.isRtcSupported = !!(window.RTCPeerConnection || window.mozRTCPeerConnection || window.webkitRTCPeerConnection);
 
-window.hiddenProperty = 'hidden' in document
-    ? 'hidden'
-    : 'webkitHidden' in document
-        ? 'webkitHidden'
-        : 'mozHidden' in document
-            ? 'mozHidden'
-            : null;
-
-window.visibilityChangeEvent = 'visibilitychange' in document
-    ? 'visibilitychange'
-    : 'webkitvisibilitychange' in document
-        ? 'webkitvisibilitychange'
-        : 'mozvisibilitychange' in document
-            ? 'mozvisibilitychange'
-            : null;
-
 window.iOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
 window.android = /android/i.test(navigator.userAgent);
 window.isMobile = window.iOS || window.android;
