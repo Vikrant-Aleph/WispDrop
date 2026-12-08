@@ -1,20 +1,21 @@
 # 任务索引
 
 - 归档策略：稳定路径、原地归档。结束后在索引标为历史，不移动目录，不改变任务 ID。
-- 当前默认活动任务：T-0008（用户 2026-12-07 要求调查信令恢复、发现与关于页本地化）。按用户指示及分支/worktree 定位，不默认选择编号最大者。
+- 当前默认活动任务：无。T-0008 于 2026-12-08 原地归档；后续任务按用户指示新建并分配编号。
 - 下一个待协调编号：T-0009。由项目负责人或指定索引维护者统一分配，合并前检查重复；不是各 worktree 可自行消耗的计数器。
-- 最近更新：2026-12-07（Asia/Shanghai）。生命周期、集成和发布状态以各任务入口为准。历史候选哈希仅代表任务快照时点。
+- 最近更新：2026-12-08（Asia/Shanghai）。生命周期、集成和发布状态以各任务入口为准。历史候选哈希仅代表任务快照时点。
 
 ## 活动任务
 
 | 任务 ID | 名称 | 类型 | 生命周期 | 集成 / 发布 | 入口 | 负责角色 |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-0008 | 信令恢复与关于页本地化 | bugfix（标准） | IN_PROGRESS（REVIEW-010 通过、`v1.11.5` 已发布；真实跨网实测后验） | RELEASED（v1.11.5，GHCR/Release 已核对） | [任务入口](T-0008-connectivity-about/TASK.md) | 主开发 Agent |
+| — | 当前无活动任务 | — | — | — | — | — |
 
 ## 历史任务（原地保留）
 
 | 任务 ID | 名称 | 类型 | 生命周期 | 集成 / 发布 | 入口 | 负责角色 |
 | --- | --- | --- | --- | --- | --- | --- |
+| T-0008 | 信令恢复与关于页本地化 | bugfix（标准） | DONE（2026-12-08 原地归档；[REVIEW-010](T-0008-connectivity-about/REVIEW-010.md) 通过后发布 `v1.11.5`；其后的徽标中轴修复 `bf65936` 经 [REVIEW-012](T-0008-connectivity-about/REVIEW-012.md) 通过但用户决定不发布新版本；R-001～R-016 全部 `VERIFIED`，R-004 维持 `DEFERRED`；真实跨网实测、深色主题与跨浏览器未验证） | MERGED（master，含未打标签的 `bf65936`） / RELEASED（v1.11.5） | [任务入口](T-0008-connectivity-about/TASK.md) | 主开发 Agent；独立审查 Agent |
 | T-0001 | 工程基础与上下文恢复 | governance | DONE | NOT_MERGED / NOT_RELEASED | [任务入口](T-0001-engineering-foundation/TASK.md) | 主开发 Agent |
 | T-0002 | 信令层安全加固（SEC-01–SEC-04） | security | DONE（C04 正式验收，托管 CI/真实环境未验证） | NOT_MERGED / NOT_RELEASED | [任务入口](T-0002-signaling-hardening/TASK.md) | 主开发 Agent；独立审查 `security-review` |
 | T-0003 | WispDrop 品牌重命名 | brand | DONE（C02 正式验收并原地归档；R-001 缓存风险已接受；视觉与整站浏览器/PWA 未验证） | NOT_MERGED / NOT_RELEASED | [任务入口](T-0003-wispdrop-brand/TASK.md) | 主开发 Agent；独立审查 Agent |
