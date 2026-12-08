@@ -68,3 +68,9 @@ REVIEW-009 作有条件通过（R-007～R-011 全部 `VERIFIED`），提出 3 �
 用户指示「等审查通过了再发布」，已记为 [D-008](DECISIONS.md#重评条件)：只有独立审查对当前 `master` 候选给出通过结论后，才执行打 `v1.11.5` 标签、推送 `master`、触发镜像与 Release。
 
 当前状态：`master` = `715a821`（含 R-012～R-014 修复），领先 `origin/master` 10 个提交；工作区干净；无 `v1.11.5` 标签。R-012～R-014 为 `FIXED_PENDING_REVIEW`，等待复审。复审通过前不做任何发布动作。
+
+## 第 10 轮复审与发布（2026-12-08）
+
+[REVIEW-010](REVIEW-010.md) 对 `master`（`d8e1275`，含 D-008 门禁与 R-012～R-014 修复）作**通过**并结束审查循环：R-007～R-014 全部 `VERIFIED`；产品侧自 `3db6dca` 起只有 `styles-main.css` 删除 4 行无消费者规则，无回归。复跑 `check` 0 问题、`test:check` 84/84、`test:security` 10/10、完整套件 173/176（3 项为既有 CLI CRLF，隔离 LF + Git Bash 3/3）、浏览器回环 67.1 s、`git diff --check` 干净。
+
+[D-008](DECISIONS.md#重评条件) 的发布前置条件（独立审查通过）已满足。用户随后明确授权发布 `v1.11.5`；据此执行：提交记录同步 → 打 `v1.11.5` 标签 → 推送 `master` 与标签 → 由既有标签工作流构建 GHCR 镜像与 Release，并核对 CI/镜像/Release 结果。`master` 原为 `9540077`，beta.1/2/3 标签不移动，不合并上游。

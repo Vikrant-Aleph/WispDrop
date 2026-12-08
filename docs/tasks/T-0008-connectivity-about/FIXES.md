@@ -11,14 +11,14 @@
 | R-005 | [REVIEW-003](REVIEW-003.md#L83-L86) | P3 / P3（非阻断） | 原始文件启动参数、显示名和本地键值日志已移除，行为不变。 | `VERIFIED`（[REVIEW-004](REVIEW-004.md#L39-L47) 仅原点名三类）；额外身份日志残余见下行。 |
 | R-002 / P3 残余 | [REVIEW-004](REVIEW-004.md#L47) | P3 / P3 | 敏感参数只走网络、不读写运行期缓存；应用壳取网失败仅回退精确无查询串预缓存页；保留重定向防护。 | `VERIFIED`（[REVIEW-005](REVIEW-005.md#L46)）；缓存世代 `.18`。 |
 | R-005 / P3 残余 | [REVIEW-004](REVIEW-004.md#L65-L68) | P3 / P3 | 广播原文与 RTC/WS peer ID 日志已泛化，事件与断线行为未变。 | `VERIFIED`（[REVIEW-005](REVIEW-005.md#L47)）。 |
-| R-011 | [REVIEW-008](REVIEW-008.md#L70-L79) | P3 / P3 | 006 绑定 `3d8fa16…29fe` 却混入返修后的 83/83、172/175、86.7 s 与两条新增阶段。已恢复为该快照当时的 82/82、171/174、75.3 s 并删去两条新增行，顶部标注快照边界与 007 指针。 | `FIXED_PENDING_REVIEW`；核对指纹与验证表对应同一快照，未改产品代码。 |
-| R-012 | [REVIEW-009](REVIEW-009.md#L71-L78) | P3 / P3 | 属实。`e65be5f…3eb9` 是提交前对工作区计算的，未记录状态前缀与字节来源，事后无法重建。作废该指纹，改为引用 `git diff 2265d85 2189860` 的 7 个产品路径。 | `FIXED_PENDING_REVIEW`；按新口径给出的提交区间可完整复核。 |
-| R-013 | [REVIEW-009](REVIEW-009.md#L80-L87) | P3 / P3 | 属实。`.nat-type-row` 无任何 HTML/JS/测试消费者（全仓 grep 仅命中 CSS 自身），左移布局改用 `.discovery-row` 后遗留。删除 3 行规则。 | `FIXED_PENDING_REVIEW`；`grep nat-type-row` 为空，静态门禁 0 问题、常设 84/84、浏览器回环通过。 |
-| R-014 | [REVIEW-009](REVIEW-009.md#L89-L96) | P3 / P3 | 属实。[IMPLEMENTATION-008](IMPLEMENTATION-008.md#L6) 写「转正式版并发布」与实测（无标签、未推送、无镜像）矛盾；TASK 第 14 行也只说「转为正式版」。改为「元数据已就绪、尚未发布」，并注明发布需另行授权。 | `FIXED_PENDING_REVIEW`；文字与 `git tag` / `git ls-remote` / 无镜像记录一致。 |
-| R-007 | [REVIEW-007](REVIEW-007.md#L69-L76) | P3 / P3 | 候选拆分与完整套件计数不准确；TASK 分支与「无未提交差异」自相矛盾。已更正为 27 修改 + 2 未跟踪、171/174、4 项红灯，并修正 TASK 状态。 | `FIXED_PENDING_REVIEW`；复算 `git status` 分类与套件计数一致。 |
-| R-008 | [REVIEW-007](REVIEW-007.md#L78-L85) | P3 / P3 | 徽标 `nat-type` 接线与 `translation-loaded` 重放无自动化断言。新增真实 `FooterUI` 用例；删除接线行使其单独失败。 | `FIXED_PENDING_REVIEW`；变异实验通过，见 [IMPLEMENTATION-006](IMPLEMENTATION-006.md#验证)。 |
-| R-009 | [REVIEW-007](REVIEW-007.md#L87-L94) | P3 / P3 | 浏览器回环未触发 `navigator.connection` 的 `change`。新增阶段断言 socket 仍 OPEN、无替换 socket、无 `disconnect`、peerId 与卡片保留；回退旧逻辑时该阶段失败。 | `FIXED_PENDING_REVIEW`；浏览器 86.7 s 通过，旧逻辑红灯已验证。 |
-| R-010 | [REVIEW-007](REVIEW-007.md#L96-L103) | P3 / P3 | README 多 STUN 行仍标「仅 beta.2」，与 beta.3 锚点不一致。双语标签改为「beta.2 / beta.3」。 | `FIXED_PENDING_REVIEW`；`readme-locales` 2/2。 |
+| R-011 | [REVIEW-008](REVIEW-008.md#L70-L79) | P3 / P3 | 006 绑定 `3d8fa16…29fe` 却混入返修后的 83/83、172/175、86.7 s 与两条新增阶段。已恢复为该快照当时的 82/82、171/174、75.3 s 并删去两条新增行，顶部标注快照边界与 007 指针。 | `VERIFIED`（[REVIEW-010](REVIEW-010.md)）；006 仍为 `3d8fa16…29fe` 快照数字。 |
+| R-012 | [REVIEW-009](REVIEW-009.md#L71-L78) | P3 / P3 | 属实。`e65be5f…3eb9` 是提交前对工作区计算的，未记录状态前缀与字节来源，事后无法重建。作废该指纹，改为引用 `git diff 2265d85 2189860` 的 7 个产品路径。 | `VERIFIED`（[REVIEW-010](REVIEW-010.md)）；独立复算该区间为 10 条路径、其中 7 个产品路径。 |
+| R-013 | [REVIEW-009](REVIEW-009.md#L80-L87) | P3 / P3 | 属实。`.nat-type-row` 无任何 HTML/JS/测试消费者（全仓 grep 仅命中 CSS 自身），左移布局改用 `.discovery-row` 后遗留。删除 3 行规则。 | `VERIFIED`（[REVIEW-010](REVIEW-010.md)）；全仓 `nat-type-row` 零命中。 |
+| R-014 | [REVIEW-009](REVIEW-009.md#L89-L96) | P3 / P3 | 属实。[IMPLEMENTATION-008](IMPLEMENTATION-008.md#L6) 写「转正式版并发布」与实测（无标签、未推送、无镜像）矛盾；TASK 第 14 行也只说「转为正式版」。改为「元数据已就绪、尚未发布」，并注明发布需另行授权。 | `VERIFIED`（[REVIEW-010](REVIEW-010.md)）；文字与 `git tag` / `git ls-remote` / 无镜像记录一致。 |
+| R-007 | [REVIEW-007](REVIEW-007.md#L69-L76) | P3 / P3 | 候选拆分与完整套件计数不准确；TASK 分支与「无未提交差异」自相矛盾。已更正为 27 修改 + 2 未跟踪、171/174、4 项红灯，并修正 TASK 状态。 | `VERIFIED`（[REVIEW-010](REVIEW-010.md)）。 |
+| R-008 | [REVIEW-007](REVIEW-007.md#L78-L85) | P3 / P3 | 徽标 `nat-type` 接线与 `translation-loaded` 重放无自动化断言。新增真实 `FooterUI` 用例；删除接线行使其单独失败。 | `VERIFIED`（[REVIEW-010](REVIEW-010.md)）。 |
+| R-009 | [REVIEW-007](REVIEW-007.md#L87-L94) | P3 / P3 | 浏览器回环未触发 `navigator.connection` 的 `change`。新增阶段断言 socket 仍 OPEN、无替换 socket、无 `disconnect`、peerId 与卡片保留；回退旧逻辑时该阶段失败。 | `VERIFIED`（[REVIEW-010](REVIEW-010.md)）；REVIEW-010 浏览器实跑通过该阶段。 |
+| R-010 | [REVIEW-007](REVIEW-007.md#L96-L103) | P3 / P3 | README 多 STUN 行仍标「仅 beta.2」，与 beta.3 锚点不一致。双语标签改为「beta.2 / beta.3」。 | `VERIFIED`（[REVIEW-010](REVIEW-010.md)）；README 已重写且锚点有效。 |
 | R-006 | [REVIEW-005](REVIEW-005.md#L67-L75) | P3 / P3（用户本轮要求复核后修复） | 缺键/占位符损坏时日志含 `data` 值，可含配对码或显示名。改为只记录键名与占位符名；缓存 `.19`。 | `VERIFIED`（[REVIEW-006](REVIEW-006.md)）；当前隐私 17/17、浏览器通过；原 P3 已关闭。 |
 
 ## R-001：重连成功提示重复

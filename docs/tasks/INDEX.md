@@ -9,7 +9,7 @@
 
 | 任务 ID | 名称 | 类型 | 生命周期 | 集成 / 发布 | 入口 | 负责角色 |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-0008 | 信令恢复与关于页本地化 | bugfix（标准） | IN_PROGRESS（SPEC-004 beta.3 本地实施中，未推送；跨网/发布后验） | NOT_MERGED / NOT_RELEASED | [任务入口](T-0008-connectivity-about/TASK.md) | 主开发 Agent |
+| T-0008 | 信令恢复与关于页本地化 | bugfix（标准） | IN_PROGRESS（REVIEW-010 通过、审查循环结束；发布进行中，跨网实测后验） | MERGED（master，发布链路待回传） | [任务入口](T-0008-connectivity-about/TASK.md) | 主开发 Agent |
 
 ## 历史任务（原地保留）
 
