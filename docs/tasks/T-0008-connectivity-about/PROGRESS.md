@@ -74,3 +74,12 @@ REVIEW-009 作有条件通过（R-007～R-011 全部 `VERIFIED`），提出 3 �
 [REVIEW-010](REVIEW-010.md) 对 `master`（`d8e1275`，含 D-008 门禁与 R-012～R-014 修复）作**通过**并结束审查循环：R-007～R-014 全部 `VERIFIED`；产品侧自 `3db6dca` 起只有 `styles-main.css` 删除 4 行无消费者规则，无回归。复跑 `check` 0 问题、`test:check` 84/84、`test:security` 10/10、完整套件 173/176（3 项为既有 CLI CRLF，隔离 LF + Git Bash 3/3）、浏览器回环 67.1 s、`git diff --check` 干净。
 
 [D-008](DECISIONS.md#重评条件) 的发布前置条件（独立审查通过）已满足。用户随后明确授权发布 `v1.11.5`；据此执行：提交记录同步 → 打 `v1.11.5` 标签 → 推送 `master` 与标签 → 由既有标签工作流构建 GHCR 镜像与 Release，并核对 CI/镜像/Release 结果。`master` 原为 `9540077`，beta.1/2/3 标签不移动，不合并上游。
+
+**发布结果（2026-12-08，已联网核对）**：
+
+- 记录提交 `d9cc33b`，annotated 标签 `v1.11.5`（标签对象 `f98317d`）指向它；原子推送 `master` 与标签，`origin/master` 由 `9540077` 前进到 `d9cc33b`。
+- 该提交的 5 条标签/推送工作流全部 `success`：Engineering checks、Security integration checks、GHCR Image CI、Docker Image CI、Zip Release。
+- GHCR `ghcr.io/vikrant-aleph/wispdrop:v1.11.5` 已发布，4 个平台；`latest` 与 `v1.11.5` 清单一致（稳定版正确接管 `latest`）。beta.1/2/3 镜像标签保留未动。
+- GitHub Release `v1.11.5` 已创建：`prerelease=false`、`draft=false`，含 `pairdrop-cli.zip`（25,686 B）。
+- 名称「Docker Image CI」的实际运行同样为 success；其目标仓库未在本轮逐项核对，按工作流既有定义执行。
+- 仍未验证：两台真实 Wi-Fi 的 NAT4/直连结果、跨浏览器与移动端、以及镜像的实际拉取运行。
