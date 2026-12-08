@@ -6,7 +6,13 @@ on:
   pull_request:
     branches: [dev-custom, master]
   push:
-    branches: [dev-custom, master]
+    branches:
+      - dev-custom
+      - master
+      - 'beta/v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+'
+      # The digit glob allows leading zeros; exclude them in every component.
+      - '!beta/v0[0-9]*'
+      - '!beta/v*.0[0-9]*'
 
 permissions:
   contents: read

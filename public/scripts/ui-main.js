@@ -199,6 +199,8 @@ class FooterUI {
         this.$footer = $$('footer');
         this.$displayName = $('display-name');
         this.$discoveryWrapper = $$('footer .discovery-wrapper');
+        this.$natBadge = $('nat-type');
+        this._natType = 'unknown';
 
         this.$displayName.addEventListener('keydown', e => this._onKeyDownDisplayName(e));
         this.$displayName.addEventListener('focus', e => this._onFocusDisplayName(e));
@@ -207,6 +209,21 @@ class FooterUI {
         Events.on('display-name', e => this._onDisplayName(e.detail.displayName));
         Events.on('self-display-name-changed', e => this._insertDisplayName(e.detail));
         Events.on('evaluate-footer-badges', _ => this._evaluateFooterBadges());
+        Events.on('nat-type', e => this._setNatBadge(e.detail.type));
+        Events.on('translation-loaded', _ => this._setNatBadge(this._natType));
+    }
+
+    _setNatBadge(type) {
+        // The badge is optional so a page cached before this feature does not throw.
+        if (!this.$natBadge) return;
+        this._natType = ['nat4-like', 'stun-blocked'].includes(type) ? type : 'unknown';
+        const key = this._natType === 'nat4-like'
+            ? 'footer.nat-type_nat4-like'
+            : this._natType === 'stun-blocked'
+                ? 'footer.nat-type_stun-blocked'
+                : 'footer.nat-type_unknown';
+        this.$natBadge.innerText = Localization.getTranslation(key);
+        this.$natBadge.title = Localization.getTranslation('footer.nat-type_title');
     }
 
     async showLoading() {
@@ -234,7 +251,6 @@ class FooterUI {
 
         if (!displayNameSaved) return;
 
-        console.log("Retrieved edited display name:", displayNameSaved)
         Events.fire('self-display-name-changed', displayNameSaved);
     }
 

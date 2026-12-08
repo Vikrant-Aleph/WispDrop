@@ -12,7 +12,6 @@ class BrowserTabsConnector {
     }
 
     _onMessage(e) {
-        console.log('Broadcast:', e.data)
         switch (e.data.type) {
             case 'self-display-name-changed':
                 Events.fire('self-display-name-changed', e.data.detail);
@@ -43,8 +42,11 @@ class BrowserTabsConnector {
     }
 
     static async removePeerIdFromLocalStorage(peerId) {
+        if (!peerId) return peerId;
         let peerIdsBrowser = JSON.parse(localStorage.getItem('peer_ids_browser'));
+        if (!Array.isArray(peerIdsBrowser)) return peerId;
         const index = peerIdsBrowser.indexOf(peerId);
+        if (index === -1) return peerId;
         peerIdsBrowser.splice(index, 1);
         localStorage.setItem('peer_ids_browser', JSON.stringify(peerIdsBrowser));
         return peerId;

@@ -296,6 +296,22 @@ RTC_CONFIG="rtc_config.json"
 
 <br>
 
+### Built-in STUN list, ICE diagnostics, and NAT heuristic
+
+A deployment that does not override `RTC_CONFIG` uses the built-in `rtc_config.default.json` (the same list is the image default). It sends all four STUN URLs to the browser for the same connection: `stun:stun.miwifi.com:3478`, `stun:stun.chat.bilibili.com:3478`, `stun:stun.cloudflare.com:3478`, and `stun:stun.l.google.com:19302`. WispDrop does not rotate or rank them; the browser controls when it sends requests. `WS_FALLBACK` defaults to `false` and the default list contains no TURN server. Set `RTC_CONFIG` to your own file to use different endpoints.
+
+STUN services learn the source IP address and port of requests, not the files or text you transfer. These public services are independent third parties, have no availability guarantee, and can be blocked on either network. Getting a `srflx` candidate does not guarantee that two devices can establish a direct connection.
+
+The Service Worker does not keep request URLs or responses for links with WispDrop pairing, room, or share parameters in its runtime Cache Storage. If the app's start page cannot be fetched, a navigation can still use the already cached copy of that page without storing the link. Browser history, server access logs, or network traces can still contain the URL.
+
+On **both devices**, open `/ice-probe.html` on the same instance (keep its deployment path prefix), then select **开始诊断** (Start). The page uses the instance's own WebSocket briefly, does not join a room, and shows each supported STUN URL with `host`, `srflx` and `relay` counts. Select **复制摘要** (Copy summary) to share only the endpoint names and ports, counts, and results. Do not share browser network traces, raw signaling messages, or `DEBUG_MODE` logs. If no `srflx` appears, the probe did not observe one; that alone does not prove the endpoint is blocked. Then try a pairing code or a public room and report whether a device appeared and a transfer completed. `relay` stays zero in this STUN-only configuration.
+
+The same page also has a **检查 NAT 行为** (Check NAT behaviour) section. It creates one ICE connection with all configured STUN URLs and compares the mapped endpoints the servers report. Its result is a heuristic: `NAT4-like` means two or more servers saw different mapped endpoints, `STUN blocked` means only host candidates were observed, and `unknown` means the evidence was insufficient. It is not an RFC 5780 NAT1–NAT4 classification, and it never reports `cone-like` because Chromium de-duplicates identical mappings. The app footer shows the same heuristic as `NAT4-like`, `STUN blocked` or `unknown`; before the first peer connection it shows `unknown`. A failed direct connection may also show a one-time notice suggesting symmetric NAT/CGNAT, a firewall or a TURN-capable build. All of these hints are possibilities, not guarantees, and the default configuration has no TURN relay.
+
+After a Wi-Fi or network-interface change, the page waits for the server heartbeat and reconnects only if the socket is silent. It keeps the same peerId and room instead of sending a disconnect on every network-information change, but peers may still see a brief reconnect and an in-progress transfer may be interrupted.
+
+To roll back to the upstream single-STUN default, set `RTC_CONFIG=false`; an explicit trusted RTC config file overrides the built-in one. To return to an earlier release, replace the image tag with the previously tested version and recreate the container the same way you changed its tag. There is no data migration. Do not enable `WS_FALLBACK` with this default if you do not want payloads relayed through the instance, and do not combine it with `SIGNALING_SERVER`: an external signaling service supplies its own ICE configuration, and the diagnostic is intentionally same-origin.
+
 ### Specify Signaling Server
 
 Leave `SIGNALING_SERVER` unset or `false` to use the WispDrop instance's own signaling server. If you operate a separate compatible signaling endpoint, configure its hostname without the scheme:

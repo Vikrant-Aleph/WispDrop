@@ -215,7 +215,9 @@ class Localization {
             ? Localization.defaultLocale.toUpperCase()
             : Localization.locale.toUpperCase();
 
-        console.warn(`Missing or broken translation for language ${usedLocale}.\n`, 'key:', key, 'attr:', attr, 'data:', data);
+        // Placeholder names are safe to log; their values can be pairing keys or names.
+        console.warn(`Missing or broken translation for language ${usedLocale}.\n`, 'key:', key, 'attr:', attr,
+            'placeholders:', Object.keys(data));
     }
 
     static logHelpCall() {

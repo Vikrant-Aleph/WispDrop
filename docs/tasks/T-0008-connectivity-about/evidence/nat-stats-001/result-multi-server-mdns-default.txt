@@ -1,0 +1,98 @@
+﻿{
+  "two-identical-mappings": {
+    "configuredServers": 2,
+    "srflxCount": 1,
+    "distinctMapped": [
+      "203.0.113.10:40001"
+    ],
+    "distinctLocalBases": [
+      "undefined:undefined"
+    ],
+    "srflx": [
+      {
+        "type": "srflx",
+        "protocol": "udp",
+        "url": "stun:127.0.0.1:53927",
+        "address": "203.0.113.10",
+        "port": 40001
+      }
+    ],
+    "hostCount": 4
+  },
+  "two-different-mappings": {
+    "configuredServers": 2,
+    "srflxCount": 2,
+    "distinctMapped": [
+      "203.0.113.10:50001",
+      "203.0.113.20:50002"
+    ],
+    "distinctLocalBases": [
+      "undefined:undefined"
+    ],
+    "srflx": [
+      {
+        "type": "srflx",
+        "protocol": "udp",
+        "url": "stun:127.0.0.1:53929",
+        "address": "203.0.113.10",
+        "port": 50001
+      },
+      {
+        "type": "srflx",
+        "protocol": "udp",
+        "url": "stun:127.0.0.1:53930",
+        "address": "203.0.113.20",
+        "port": 50002
+      }
+    ],
+    "hostCount": 4
+  },
+  "three-two-identical-one-different": {
+    "configuredServers": 3,
+    "srflxCount": 2,
+    "distinctMapped": [
+      "203.0.113.10:40002",
+      "203.0.113.10:40001"
+    ],
+    "distinctLocalBases": [
+      "undefined:undefined"
+    ],
+    "srflx": [
+      {
+        "type": "srflx",
+        "protocol": "udp",
+        "url": "stun:127.0.0.1:53933",
+        "address": "203.0.113.10",
+        "port": 40002
+      },
+      {
+        "type": "srflx",
+        "protocol": "udp",
+        "url": "stun:127.0.0.1:53931",
+        "address": "203.0.113.10",
+        "port": 40001
+      }
+    ],
+    "hostCount": 4
+  },
+  "single-server": {
+    "configuredServers": 1,
+    "srflxCount": 1,
+    "distinctMapped": [
+      "203.0.113.10:60001"
+    ],
+    "distinctLocalBases": [
+      "undefined:undefined"
+    ],
+    "srflx": [
+      {
+        "type": "srflx",
+        "protocol": "udp",
+        "url": "stun:127.0.0.1:53934",
+        "address": "203.0.113.10",
+        "port": 60001
+      }
+    ],
+    "hostCount": 4
+  }
+}

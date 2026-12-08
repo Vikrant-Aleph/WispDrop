@@ -4,7 +4,19 @@
 
 | ID | 首次发现 | 原级别 / 本轮优先级 | 核实及处理 | 状态 / 复审依据 |
 | --- | --- | --- | --- | --- |
-| R-001 | [REVIEW-001](REVIEW-001.md#L65-L75) | P3 / P3（不阻断，局部低风险） | 已复现：断线期间报告离线，信令恢复时两个模块重复派发「已连接」；收敛为 UI 单次派发。 | `FIXED_PENDING_REVIEW`；按下方复现、回归与候选指纹独立复验，尚无新复审结论。 |
+| R-001 | [REVIEW-001](REVIEW-001.md#L65-L75) | P3 / P3（不阻断，局部低风险） | 已复现：断线期间报告离线，信令恢复时两个模块重复派发「已连接」；收敛为 UI 单次派发。 | `VERIFIED`（[REVIEW-002](REVIEW-002.md#L65)）；修复前 8/9、当前 9/9、浏览器回环 63.0 s；原 P3 已关闭。 |
+| R-002 | [REVIEW-003](REVIEW-003.md#L57-L69) | P2 / P2（审查时阻断 AC-008） | 原 URL/错误对象日志改为固定消息；缓存更新错误由原失败分支处理。 | `VERIFIED`（[REVIEW-004](REVIEW-004.md#L39-L47) 对旧 28 路径候选的独立结论）；缓存键残余另列。 |
+| R-003 | [REVIEW-003](REVIEW-003.md#L71-L75) | P3 / P3 | [实施报告](IMPLEMENTATION-003.md#当前候选)绑定当轮 28 路径（含两份 README），不覆盖历史报告。 | `VERIFIED`（[REVIEW-004](REVIEW-004.md#L39-L47)）。 |
+| R-004 | [REVIEW-003](REVIEW-003.md#L77-L81) | P3 / P3 | beta 命名规则、分类器与发布标记已泛化，稳定标签行为不变。 | `VERIFIED`（[REVIEW-005](REVIEW-005.md#L45)）；托管 GitHub 行为仍未运行，属 AC-007 验证边界。 |
+| R-005 | [REVIEW-003](REVIEW-003.md#L83-L86) | P3 / P3（非阻断） | 原始文件启动参数、显示名和本地键值日志已移除，行为不变。 | `VERIFIED`（[REVIEW-004](REVIEW-004.md#L39-L47) 仅原点名三类）；额外身份日志残余见下行。 |
+| R-002 / P3 残余 | [REVIEW-004](REVIEW-004.md#L47) | P3 / P3 | 敏感参数只走网络、不读写运行期缓存；应用壳取网失败仅回退精确无查询串预缓存页；保留重定向防护。 | `VERIFIED`（[REVIEW-005](REVIEW-005.md#L46)）；缓存世代 `.18`。 |
+| R-005 / P3 残余 | [REVIEW-004](REVIEW-004.md#L65-L68) | P3 / P3 | 广播原文与 RTC/WS peer ID 日志已泛化，事件与断线行为未变。 | `VERIFIED`（[REVIEW-005](REVIEW-005.md#L47)）。 |
+| R-011 | [REVIEW-008](REVIEW-008.md#L70-L79) | P3 / P3 | 006 绑定 `3d8fa16…29fe` 却混入返修后的 83/83、172/175、86.7 s 与两条新增阶段。已恢复为该快照当时的 82/82、171/174、75.3 s 并删去两条新增行，顶部标注快照边界与 007 指针。 | `FIXED_PENDING_REVIEW`；核对指纹与验证表对应同一快照，未改产品代码。 |
+| R-007 | [REVIEW-007](REVIEW-007.md#L69-L76) | P3 / P3 | 候选拆分与完整套件计数不准确；TASK 分支与「无未提交差异」自相矛盾。已更正为 27 修改 + 2 未跟踪、171/174、4 项红灯，并修正 TASK 状态。 | `FIXED_PENDING_REVIEW`；复算 `git status` 分类与套件计数一致。 |
+| R-008 | [REVIEW-007](REVIEW-007.md#L78-L85) | P3 / P3 | 徽标 `nat-type` 接线与 `translation-loaded` 重放无自动化断言。新增真实 `FooterUI` 用例；删除接线行使其单独失败。 | `FIXED_PENDING_REVIEW`；变异实验通过，见 [IMPLEMENTATION-006](IMPLEMENTATION-006.md#验证)。 |
+| R-009 | [REVIEW-007](REVIEW-007.md#L87-L94) | P3 / P3 | 浏览器回环未触发 `navigator.connection` 的 `change`。新增阶段断言 socket 仍 OPEN、无替换 socket、无 `disconnect`、peerId 与卡片保留；回退旧逻辑时该阶段失败。 | `FIXED_PENDING_REVIEW`；浏览器 86.7 s 通过，旧逻辑红灯已验证。 |
+| R-010 | [REVIEW-007](REVIEW-007.md#L96-L103) | P3 / P3 | README 多 STUN 行仍标「仅 beta.2」，与 beta.3 锚点不一致。双语标签改为「beta.2 / beta.3」。 | `FIXED_PENDING_REVIEW`；`readme-locales` 2/2。 |
+| R-006 | [REVIEW-005](REVIEW-005.md#L67-L75) | P3 / P3（用户本轮要求复核后修复） | 缺键/占位符损坏时日志含 `data` 值，可含配对码或显示名。改为只记录键名与占位符名；缓存 `.19`。 | `VERIFIED`（[REVIEW-006](REVIEW-006.md)）；当前隐私 17/17、浏览器通过；原 P3 已关闭。 |
 
 ## R-001：重连成功提示重复
 
@@ -34,5 +46,31 @@ Windows / Node `24.18.0` / npm `11.16.0` / Chrome `158.0.8127.108`。使用现�
 
 - 修复后仍是 `D:\project\WispDrop` / `master` / `9540077ad15db0ec79df5ba733545ca68f78edf1` 加未提交差异，19 个非任务目录路径（18 已跟踪修改、1 未跟踪定向测试）。按 [IMPLEMENTATION-001 的算法](IMPLEMENTATION-001.md#L35)复算 SHA-256 `fe90d3ded6a56937db6de0a30823d745b74437e4b4308bbefe033b6744377761`。与原候选 `e772…67d8` 对比，除上文 7 个源码/测试路径与[任务索引](../INDEX.md#L12)外，其余候选文件字节未变；任务目录不参与指纹。未提交记录和测试不会自动跨 worktree 可见。
 - 原 [REVIEW-001](REVIEW-001.md) 与 [IMPLEMENTATION-001](IMPLEMENTATION-001.md) 字节未改；二者只绑定原候选，不能视为已复审新候选。现有报告仍说明基础实施；本台账补足局部差异与重新验证。原规格/计划未变，不生成新实施报告。
-- 无被驳回或暂缓的审查缺陷。[U-001～U-008](REVIEW-001.md#L77-L87) 仍是验证边界：真实大陆链路/多 ICE、真实代理或半开连接、非 Chrome/移动端、旧安装 PWA 现场升级、CI/Docker/发布产物、繁中文案母语审校及窄屏视觉均未复验，不标已解决。无独立前端构建步骤，未运行外部构建、打包或发布。未提交、合并、推送或部署。
+- 无被驳回或暂缓的审查缺陷。[U-001～U-008](REVIEW-001.md#L77-L87) 仍是验证边界：真实大陆链路/多 ICE、真实代理或半开连接、非 Chrome/移动端、旧安装 PWA 现场升级、CI/Docker/发布产物、繁中文案母语审校及窄屏视觉均未复验，不标已解决。无独立前端构建步骤；原候选未提交到 `master`、未合并、未部署；beta 测试标签按用户授权另行推送。
 - 复审范围：对照原 R-001 和当前指纹，复跑定向通知序列及回环 `--network-recovery`；确认 4008 后提示不被普通重连提示覆盖、后续正常断线仍会提示，以及 `.15` 缓存与测试一致。
+
+## 第 2 轮复审结论（2026-12-07）
+
+[REVIEW-002](REVIEW-002.md) 独立复验：修复前定向 8/9（重复 `connected`），当前 9/9；真实 Chrome 回环 `--network-recovery --guard --stream --integrity --resume` 退出 0（63.0 s），通知序列 `offline, connected` 各一次；`npm run check` 0 问题、`test:check` 37/37、`test:security` 10/10；候选指纹 `fe90d3ded6a56937db6de0a30823d745b74437e4b4308bbefe033b6744377761`。R-001 → `VERIFIED`，未发现新增缺陷。任务仍 `IN_PROGRESS`；U-001 实网复验与最终验收未完成。
+
+## 第 3 轮返修交接（2026-12-07）
+
+原 [REVIEW-003](REVIEW-003.md) 只绑定 25 路径 `bcf856…6bfc`，该候选未通过；报告原文保留。修复后 [IMPLEMENTATION-003](IMPLEMENTATION-003.md) 绑定 `D:\project\WispDrop-beta.2` 的 28 路径候选 `5b3912…801e`，记录 R-002/R-005 的旧版失败、代码位置、新版定向与 Chromium 证据；R-002、R-003、R-005 待独立复审。本轮不改变后续 beta 标签策略（R-004），不发布，不关闭实网验证项。
+
+## 第 4 轮复审与 P3 残余返修（2026-12-07）
+
+[REVIEW-004](REVIEW-004.md) 对 28 路径 `5b3912…801e` 作有条件通过：R-002/R-003/R-005 独立复核为 `VERIFIED`，R-004 维持 `DEFERRED`，并列出三项 P3 残余。用户随后要求修复 P3 残余，本轮据此处理 R-004、身份日志和敏感缓存键；产物见 [IMPLEMENTATION-004](IMPLEMENTATION-004.md)，绑定 33 路径候选 `7b7ad1…89fd`。三项均只完成本地自检，状态 `FIXED_PENDING_REVIEW`，等待独立复审；不得据此宣称已通过、已发布或已验收。剩余非阻断观察（数字型 IndexedDB 键与翻译键日志）记录在实施报告，不扩大本轮范围。
+
+## 第 5 轮复审与 R-006 修复（2026-12-08）
+
+[REVIEW-005](REVIEW-005.md) 对 33 路径 `7b7ad18…89fd` 作有条件通过：R-004、R-002 缓存残余、R-005 身份残余独立复验为 `VERIFIED`，R-001/002/003/005 历史项维持 `VERIFIED`，新增可选 R-006（缺键日志含 `data` 值）。主开发复核了报告的候选指纹、门禁数字与 R-006 事实：候选一致；R-006 真实（52 个语言包中 5 个缺键、均未启用；占位符损坏时同样触发）。用户本轮要求复核该报告，[IMPLEMENTATION-005](IMPLEMENTATION-005.md) 记录复核结论与 R-006 修复后的 34 路径候选 `e231ed…a55b`。R-006 状态 `FIXED_PENDING_REVIEW`，需独立复审；报告其余 P3 观察不扩大本轮范围。
+
+## REVIEW-007 处理（2026-12-08）
+
+[REVIEW-007](REVIEW-007.md) 对 beta.3 的 29 路径候选（`3d8fa16…29fe`）作通过，提出 4 项 P3。逐项复核均属实：R-007 用 `git status` 分类与完整套件计数复现；R-008 用变异实验确认原断言可从初始 HTML 通过；R-009 用回退旧 `network.js` 的浏览器运行确认缺口；R-010 直接可见。四项均为本地修复，未改需求口径或公共契约，状态 `FIXED_PENDING_REVIEW`，需独立复审。
+
+## REVIEW-008 处理（2026-12-08）
+
+[REVIEW-008](REVIEW-008.md) 对 beta.3 候选（29 路径、`b37fb93…2a9c`）作通过，仅提 R-011 一项 P3：IMPLEMENTATION-006 绑定旧指纹 `3d8fa16…29fe`，但验证表被写入了返修后的计数与浏览器阶段。核实属实。已按“报告数字必须与其绑定快照一致”恢复 006 的 82/82、171/174、75.3 s，并删除只属于新候选的两行证据；返修后的 83/83、172/175、86.7 s 与两条新增阶段保留在 [IMPLEMENTATION-007](IMPLEMENTATION-007.md)。本次只改任务目录记录，未动产品代码，候选指纹不变。
+
+用户随后指示“改好就发 beta-3”：据此提交当前候选、推送 `beta/v1.11.5-beta.3` 并打 `v1.11.5-beta.3` 标签，由仓库既有标签工作流构建 GHCR 镜像与预发布 Release；不移动 `master`、不移动 beta.1/beta.2 标签、不合并上游。

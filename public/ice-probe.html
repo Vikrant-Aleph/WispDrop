@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>WispDrop ICE 诊断</title>
+    <link rel="icon" href="images/favicon-96x96.png">
+    <link rel="stylesheet" href="styles/ice-probe.css">
+    <script src="scripts/nat-type.js" defer></script>
+    <script src="scripts/ice-probe.js" defer></script>
+</head>
+<body>
+    <main>
+        <h1>ICE 诊断</h1>
+        <p>点击开始后，本页会读取当前站点的 STUN 配置，并分别采集每个端点的 ICE 候选。本页不会加入房间、配对或发送文件。</p>
+        <p>配置的 STUN 服务会看到请求的来源 IP 和端口；本页只显示配置的 STUN 地址、候选计数和诊断状态，不显示客户端 IP，不保存或上传结果。</p>
+        <button id="start" type="button">开始诊断</button>
+        <button id="cancel" type="button" disabled>取消</button>
+        <p id="status" role="status">尚未运行。</p>
+        <noscript><p>请启用 JavaScript 后再运行诊断。</p></noscript>
+        <ul id="results" aria-label="端点诊断结果" hidden></ul>
+        <p id="caveat">未观察到 srflx 不代表 STUN 不可达；即使观察到 srflx，也不保证两台设备能直连。</p>
+        <section id="report" hidden>
+            <label for="summary">脱敏摘要</label>
+            <textarea id="summary" rows="9" readonly></textarea>
+            <button id="copy" type="button">复制摘要</button>
+            <span id="copy-status" role="status"></span>
+        </section>
+
+        <section id="nat">
+            <h2>NAT 行为（启发式）</h2>
+            <p>上面的逐端点计数不能代替 NAT 类型。下面用一个 ICE 连接同时请求全部已配置的 STUN，比较它们看到的公网映射；结果只是客户端启发式，不是精确的 NAT1～NAT4。</p>
+            <button id="start-nat" type="button">检查 NAT 行为</button>
+            <p id="nat-status" role="status">尚未运行。</p>
+            <p id="nat-caveat">相同映射会被浏览器去重，因此本页不会显示「cone-like」；证据不足时显示 unknown。</p>
+            <section id="nat-report" hidden>
+                <label for="nat-summary">NAT 脱敏摘要</label>
+                <textarea id="nat-summary" rows="4" readonly></textarea>
+            </section>
+        </section>
+    </main>
+</body>
+</html>

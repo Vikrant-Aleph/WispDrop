@@ -31,6 +31,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4.1.1
 
+      - name: Classify release tag
+        id: release-tag
+        run: node dev/ci/classify-release-tag.mjs
+
       - name: Setup qemu
         uses: docker/setup-qemu-action@68827325e0b33c7199eb31dd4e31fbe9023e06e3 # v3.0.0
 
@@ -56,6 +60,8 @@ jobs:
           # after the defaults to pin the declared GPL-3.0-only label.
           labels: |
             org.opencontainers.image.licenses=GPL-3.0-only
+          flavor: |
+            latest=${{ steps.release-tag.outputs.is_prerelease == 'true' && 'false' || 'auto' }}
           tags: |
             type=ref,event=tag
 

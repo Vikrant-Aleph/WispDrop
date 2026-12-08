@@ -6,6 +6,38 @@
 - W-002 `DONE`：修复信令恢复、配置启动和关于页三处文案的加载路径；未修改服务端信令或默认 STUN；缓存世代 `.13` → `.14`。首轮专项 7/7；首轮 Chrome 回环通过。新增断线/恢复通知竞态以及重新加入 IP 房的断言后，转综合自检。
 - W-003 `DONE`（本地自检）：锁定 19 路径的候选，[IMPLEMENTATION-001](IMPLEMENTATION-001.md) 保存基准失败、修复证据、CLI 环境差异及浏览器复验。未切换分支或工作区，未安装依赖或验证生产。
 - W-004 `DONE`（第 1 轮审查后的局部返修、自检）：原候选 `e772…67d8` 经复算与 [REVIEW-001](REVIEW-001.md) 一致。R-001 在定向与 Chrome 回环均先失败、后通过；修复后的 19 路径候选 `fe90…7761`、命令退出状态及既有 CLI 环境差异详见 [FIXES](FIXES.md)，其中 R-001 为 `FIXED_PENDING_REVIEW`。用户授权限现有局部范围；规格、计划及历史报告未改，无外部访问、安装或集成发布操作。
-- 复审交接：项目负责人可在同一工作区交付 R-001、[FIXES](FIXES.md) 和绑定的当前候选，重点复查通知序列/4008 与缓存世代。主开发未代为复审。
+- W-005 `IN_PROGRESS`（beta 测试分发）：`v1.11.5-beta.1` 由独立 beta 分支承载，用于实网复验；GHCR 镜像/Release 由既有标签工作流构建，结果以仓库运行记录为准；`master` 未移动。
+- 复审交接：[REVIEW-002](REVIEW-002.md) 已完成独立复审，R-001 为 `VERIFIED`；负责人可据此与 beta 标签做实网测试并决定最终验收。
 - 实网待确认：由有权限的实例维护者在实际大陆网络采集一次脱敏的 `/config`、WebSocket 握手/关闭、是否收到 `peers` 及 ICE/数据通道状态；没有这组信息不判定 STUN 为根因。
-- 2026-12-07 beta 补充需求：已读 [SPEC-002](SPEC-002.md)，以 [PLAN-002](PLAN-002.md) 记录本地 beta.1 基线、方案及门禁缺口。W-005～W-008 未开始，等候端点、隐私与 beta 工作流范围确认。仅变更本任务目录中的计划/记录，未切换或清理工作区，未实施、测试产品、构建、访问外部服务或发布。
+- W-006～W-008 `DONE`（beta.2 本地实施/自检）：用户批准四个 STUN；隔离工作区 `D:\project\WispDrop-beta.2` / `beta/v1.11.5-beta.2` 基于 `fc372f3`，原 `master` `9540077` 及其代码候选未变。锁定 23 路径的候选 `111857…64eb`，四地址配置、探针、日志脱敏、缓存、实跑结果见 [IMPLEMENTATION-002](IMPLEMENTATION-002.md)。用现有已装依赖的本地副本，未访问 registry 或公网 STUN。
+- W-009 `IN_PROGRESS`：已完成本地工作流变更与差异核对；未提交或推送。独立审查先核当前候选，标签、托管 CI、镜像/Release 与用户跨网实测为之后的授权和验收门禁。
+- beta.2 文档补充：按用户要求在[中文 README](../../../README.md#相比-pairdrop-有哪些改进)及[英文 README](../../../README.en.md#what-changed-from-pairdrop)说明四个 STUN 减少地区/网络不可达时对单一端点的依赖，只适用 beta.2 镜像，不保证跨网直连。按 [实施报告的算法](IMPLEMENTATION-002.md#候选与授权)复算，25 路径 SHA-256 `bcf856d4b57af30772f9100dd1d102057bb891854bfcfa49e0915e12cbd96bfc`；排除这两份 README 后吻合原实施候选 `111857…64eb`，代码及其验证边界不变。`node --test dev/checks/readme-locales.test.mjs` 2/2，`git diff --check` 退出 0。
+- W-010 `DONE`（第 3 轮审查返修、本地自检）：核实 [REVIEW-003](REVIEW-003.md) 未通过及旧 25 路径指纹，在 `fc372f3` 上修复 AC-008 请求日志、收敛同类日志并递增缓存世代。当前 `D:\project\WispDrop-beta.2` 的 28 路径候选 `5b3912…801e`、修复前后检查和待确认范围见 [IMPLEMENTATION-003](IMPLEMENTATION-003.md) 与 [FIXES](FIXES.md)。R-002、R-003、R-005 `FIXED_PENDING_REVIEW`；R-004 留待未来 beta。未重新提交或发布，跨网实测当时仍待完成。
+- W-012 `DONE`（REVIEW-005 复核与 R-006 修复）：复算报告候选 `7b7ad1…89fd`（33 路径）一致，门禁数字与报告相符；R-006 经隔离复现成立（旧源码上隐私套件 2 通过/27 失败，含子用例），已改为日志只记键名与占位符名并递增缓存 `.19`。当前 34 路径候选 `e231ed…a55b`；静态 68/68、信令 10/10、隐私 17/17、浏览器 90.8 s 通过，完整套件仍余未改动 CLI 三项（隔离 3/3）。R-006 `FIXED_PENDING_REVIEW`；详见 [IMPLEMENTATION-005](IMPLEMENTATION-005.md)。未提交、未发布、未运行托管 CI。
+- W-013 `IN_PROGRESS`（beta.2 发布）：34 路径候选已提交为 `6ff10bb` 并打 `v1.11.5-beta.2`，按用户 2026-12-08 指令推送 `beta/v1.11.5-beta.2`；本次会话未联网复核远端 CI/GHCR/Release 与两张实际 Wi-Fi 结果。`master` 未移动，beta.2 标签不移动。
+- W-014 `DONE`（SPEC-003 影响分析，未实施）：核对生效指针、`6ff10bb` 候选与现有代码；实测 Chromium 158 的 `srflx` 统计字段（见 [evidence/nat-stats-001](evidence/nat-stats-001/README.md)），确认 SPEC-003 依赖的本地基在默认浏览器中不可用、相同映射被去重导致 `cone-like` 不可观测；核实 `_disconnect()` 不删 `sessionStorage` peer_id、同 peerId 重连仍会有服务端 `peer-left/joined` 闪动。产出 [PLAN-003](PLAN-003.md)（DRAFT）与七项待确认决策；未改产品代码、未提交。
+- W-015 `DONE`（SPEC-004/PLAN-004，本地 beta.3，自检完成）：负责人批准 D-001～D-007；已实现 REQ-301 活性门控、REQ-302 NAT 启发式与失败提示、REQ-303 探针 NAT 区、REQ-305 页脚徽标、REQ-304/306 回归/缓存/文档。29 路径候选 `3d8fa16…29fe`，静态 82/82、信令 10/10、浏览器 75.3 s、完整套件 170/173（仅未改动 CLI 三项，隔离 3/3）。详见 [IMPLEMENTATION-006](IMPLEMENTATION-006.md)；未提交、未推送、无 beta.3 标签，待独立复审。
+- W-016 `DONE`（REVIEW-007 四项 P3 修复、本地自检）：R-007 记录精度、R-008 徽标接线回归（变异实验有效）、R-009 浏览器连接变化阶段（旧逻辑红灯已验证）、R-010 README 标签。当前 29 路径候选 `b37fb9…2a9c`；静态 83/83、信令 10/10、浏览器 86.7 s、完整套件 172/175（仅 CLI 三项，隔离 3/3）。详见 [IMPLEMENTATION-007](IMPLEMENTATION-007.md)；四项 `FIXED_PENDING_REVIEW`，未推送、未打标签、未发镜像。
+
+## beta.3 发布（2026-12-08）
+
+- 按用户「改好就发 beta-3」指示，在修正 REVIEW-008 R-011 记录后提交 `fe537b151bfe8d4b877f39c9f952a4844fd0c4a5`（47 路径，含记录），推送 `origin/beta/v1.11.5-beta.3` 并推送注释标签 `v1.11.5-beta.3`。
+- 远端核对：`git ls-remote` 显示分支与标签均解析到 `fe537b1`；`refs/heads/master` 仍为 `9540077`，beta.1/beta.2 标签未移动。发布前门禁：`check` 0 问题、`test:check` 83/83、`test:security` 10/10、完整浏览器回环通过。
+- 标签推送会触发仓库既有的 GHCR 镜像与 Zip Release 工作流，并因 beta 标签分类器标为预发布；实际运行结果以 GitHub Actions 记录为准，本轮未联网核对构建结果，也不代为声称镜像已可拉取。
+
+## 正式版 1.11.5（2026-12-08）
+
+用户指示：把当前 beta 转为正式版 1.11.5、删除项目内一切 beta 描述、用新稿替换双语 README（「相比 PairDrop」章节与旧 README 合并）、把中英混杂的 FAQ 统一并酌情补充问题。
+
+- 版本与默认配置：`package.json`/`package-lock.json` 为 `1.11.5`；`rtc_config.beta.json` 更名为 `rtc_config.default.json`，Dockerfile 改为默认指向它并去掉「test image only」注释，运维仍可用 `RTC_CONFIG` 覆盖或设 `false` 回到上游单 STUN 默认。
+- 发布工具：`dev/ci/classify-beta-tag.mjs`→`classify-release-tag.mjs`，输出 `is_prerelease`；两个发布工作流同步；测试 `beta-workflows`→`release-tags`。预发布命名规则本身保留，仅去掉 beta 专用的措辞。
+- 缓存：`.20`→`v1.11.5-wispdrop.21`，旧世代清除列表含 `.13`～`.20`；图标/OPFS/浏览器断言同步。
+- 语言包：四条失败提示中的「本 beta」改为「本次构建」，不再出现 beta 字样。
+- 文档：双语 README 按用户新稿重写，「相比 PairDrop」合并旧 README 的多 STUN、网络变化重连、NAT 启发式、隐私与缓存条目；移除失效锚点 `turn-server-for-internet-transfer`，改用 `#specify-stunturn-servers`；`host-your-own` 的 beta 小节改为通用的内置 STUN/诊断/NAT 说明；`development` 去除 beta.3 措辞并更新脚本名。
+- FAQ：`docs/faq.md` 统一为中文，按「传输文件 / 找不到设备或连不上 / 安装与浏览器 / 使用技巧 / 隐私与安全 / 项目与贡献」分组，保留原全部问答并新增「支持哪些浏览器」「内置浏览器为何只显示提示」「局域网看不到对方」「跨网配对成功但无卡片」「NAT 徽标含义」「配对/房间链接是否会被记录」。
+
+验证：`npm run check` 0 问题（30 JS / 56 JSON / 172 资源引用）；`npm run test:check` 83/83；`npm run test:security` 10/10；完整浏览器回环 `--network-recovery --guard --stream --integrity --resume --ice-probe --sw-log-privacy` 退出 0（85.5 s）；完整套件 172/175，仅未改动 CLI 三项（Windows 检出 CRLF），隔离 LF 原件 + Git Bash 复跑 3/3；README/FAQ 本地链接与跨文档锚点全部可解析。
+
+## NAT 徽标位置调整（2026-12-08）
+
+用户先要求把 NAT 徽标移出「您可以被发现」方框，随后明确为**方框左边**。实现为同级 `discovery-row`：徽标在前、方框在后，仍居中；缓存 `.22`；新增结构回归与真实 Chromium 几何断言（在左、同一行、未被包含），并用变异实验确认回归有效。验证：`check` 0 问题、`test:check` 84/84、`test:security` 10/10、完整浏览器回环 87.7 s、完整套件 173/176（仅 CLI 三项）。见 [IMPLEMENTATION-009](IMPLEMENTATION-009.md)；未推送、未打标签。

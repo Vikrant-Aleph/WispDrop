@@ -19,6 +19,11 @@ COPY . .
 # environment settings
 ENV NODE_ENV="production"
 
+# Multi-STUN default described in docs/host-your-own.md. Operators can override
+# RTC_CONFIG, or set it to "false" to keep the upstream single-STUN default.
+ENV RTC_CONFIG=/home/node/app/rtc_config.default.json
+ENV WS_FALLBACK=false
+
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \

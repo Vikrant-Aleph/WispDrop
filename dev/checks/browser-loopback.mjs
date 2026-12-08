@@ -4,6 +4,7 @@ import { createCipheriv, createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createReadStream, createWriteStream, existsSync } from 'node:fs';
 import { mkdir, mkdtemp, open, readFile, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -14,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { createInflateRaw } from 'node:zlib';
 
 // Run with Node 24, existing project dependencies and locally installed Chromium:
-// node dev/checks/browser-loopback.mjs [--root <checkout>] [--browser <binary>] [--guard] [--stream] [--integrity] [--resume] [--resume-review] [--download-lifecycle] [--download-fallback] [--network-recovery]
+// node dev/checks/browser-loopback.mjs [--root <checkout>] [--browser <binary>] [--guard] [--stream] [--integrity] [--resume] [--resume-review] [--download-lifecycle] [--download-fallback] [--network-recovery] [--ice-probe] [--sw-log-privacy]
 // Add --resume --memory <output.json> [--memory-size <MiB>] to sample the resumable OPFS transfer.
 const options = { root: fileURLToPath(new URL('../..', import.meta.url)), browser: process.env.BROWSER_BIN };
 for (let i = 2; i < process.argv.length; i++) {
@@ -27,6 +28,8 @@ for (let i = 2; i < process.argv.length; i++) {
     else if (arg === '--download-lifecycle') options.downloadLifecycle = true;
     else if (arg === '--download-fallback') options.downloadFallback = true;
     else if (arg === '--network-recovery') options.networkRecovery = true;
+    else if (arg === '--ice-probe') options.iceProbe = true;
+    else if (arg === '--sw-log-privacy') options.swLogPrivacy = true;
     else if (['--root', '--browser', '--memory', '--memory-size'].includes(arg) && process.argv[i + 1] && !process.argv[i + 1].startsWith('--')) {
         options[arg.slice(2)] = process.argv[++i];
     } else throw new Error(`Unknown or incomplete option: ${arg}`);
@@ -103,12 +106,12 @@ async function localFetch(port, path) {
     return fetch(`http://${loopback}:${port}${path}`, { redirect: 'error', signal: AbortSignal.timeout(1000) });
 }
 
-async function startServer() {
+async function startServer(rtcConfig = { iceServers: [] }) {
     const reservation = createServer();
     const port = await listen(reservation);
     await new Promise((resolve, reject) => reservation.close(err => err ? reject(err) : resolve()));
-    const rtcPath = join(work, 'rtc.json');
-    await writeFile(rtcPath, JSON.stringify({ iceServers: [] }));
+    const rtcPath = join(work, `rtc-${port}.json`);
+    await writeFile(rtcPath, JSON.stringify(rtcConfig));
     // Do not inherit deployment config, proxies or custom Node preload options.
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
         /^(path|pathext|systemroot|windir|temp|tmp|tmpdir|home|userprofile)$/i.test(name)));
@@ -222,7 +225,7 @@ function observePage(hostAddresses) {
     };
 }
 
-async function openBrowser(name, port, proxyPort, locale, guardToken) {
+async function openBrowser(name, port, proxyPort, locale, guardToken, path = guardToken ? '/?init=pair' : '/') {
     const profile = join(work, name);
     const downloads = join(profile, 'downloads');
     await mkdir(downloads, { recursive: true });
@@ -265,7 +268,7 @@ async function openBrowser(name, port, proxyPort, locale, guardToken) {
     await cdp.send('Network.setUserAgentOverride', { userAgent, acceptLanguage: `${locale},en;q=0.9` });
     await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${observePage})(${JSON.stringify(localAddresses)})` });
-    const navigation = await cdp.send('Page.navigate', { url: `http://${loopback}:${port}/${guardToken ? '?init=pair' : ''}` });
+    const navigation = await cdp.send('Page.navigate', { url: `http://${loopback}:${port}${path}` });
     assert.equal(navigation.errorText, undefined);
     await waitFor(`${name} document`, () => cdp.eval(`location.port === '${port}' && document.readyState === 'complete'`));
     assert.deepEqual(await cdp.eval(`({ userAgent: navigator.userAgent, language: navigator.language })`), { userAgent, language: locale });
@@ -322,6 +325,29 @@ async function normalPortion(a, b, port) {
     assert.notEqual(peers[0].id, peers[1].id, 'Profiles must have distinct peer identities');
     assert.equal(peers[0].id, peers[1].other);
     assert.equal(peers[1].id, peers[0].other);
+    const natBadge = await a.cdp.eval(`(() => {
+        const badge = document.getElementById('nat-type');
+        const panel = document.querySelector('footer .discovery-wrapper');
+        const badgeBox = badge.getBoundingClientRect();
+        const panelBox = panel.getBoundingClientRect();
+        return {
+            text: badge.innerText,
+            title: badge.title,
+            insidePanel: panel.contains(badge),
+            badgeRight: badgeBox.right,
+            panelLeft: panelBox.left,
+            badgeTop: badgeBox.top,
+            panelTop: panelBox.top,
+            badgeBottom: badgeBox.bottom,
+            panelBottom: panelBox.bottom
+        };
+    })()`);
+    assert.ok(['NAT: unknown', 'NAT4-like', 'STUN blocked'].includes(natBadge.text), `unexpected NAT badge text: ${natBadge.text}`);
+    assert.match(natBadge.title, /heuristic/i, 'NAT badge title must disclose the heuristic');
+    assert.equal(natBadge.insidePanel, false, 'the NAT badge must render outside the discovery panel');
+    assert.ok(natBadge.badgeRight <= natBadge.panelLeft, 'the NAT badge sits to the left of the discovery panel');
+    assert.ok(natBadge.badgeTop < natBadge.panelBottom && natBadge.badgeBottom > natBadge.panelTop,
+        'the NAT badge is vertically aligned with the panel, not stacked below it');
     console.log('PASS: normal desktop UA en-GB/en-US; two distinct peers mutually discovered; same-machine host DataChannels; both service workers activated and controlling');
 
     phase = 'Unicode text transfer';
@@ -388,6 +414,33 @@ async function networkRecoveryPortion(a, b) {
     await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: probe.identifier });
     console.log('PASS: signaling and device discovery recover after socket close and page reload, without a browser online event');
 
+    phase = 'navigator.connection change on a live signaling socket';
+    const socketsBefore = a.sockets.length;
+    const peerIdBefore = await cdp.eval(`sessionStorage.getItem('peer_id')`);
+    await cdp.eval(`(() => {
+        window.__connectionEvents = 0;
+        window.__disconnectFrames = [];
+        const send = pairDrop.server._socket.send.bind(pairDrop.server._socket);
+        pairDrop.server._socket.send = data => { window.__disconnectFrames.push(data); return send(data); };
+        navigator.connection.addEventListener('change', () => { window.__connectionEvents++; });
+    })()`);
+    await cdp.eval(`navigator.connection.dispatchEvent(new Event('change'))`);
+    await delay(3000);
+    const afterChange = await cdp.eval(`({
+        events: window.__connectionEvents,
+        readyState: pairDrop.server._socket?.readyState,
+        peerId: sessionStorage.getItem('peer_id'),
+        tiles: document.querySelectorAll('x-peer').length,
+        disconnectFrames: window.__disconnectFrames.filter(frame => String(frame).includes('"disconnect"')).length
+    })`);
+    assert.equal(afterChange.events, 1, 'the change event reached the page');
+    assert.equal(afterChange.readyState, 1, 'the live socket stayed open');
+    assert.equal(a.sockets.length, socketsBefore, 'no replacement socket was created');
+    assert.equal(afterChange.disconnectFrames, 0, 'no hard disconnect frame was sent');
+    assert.equal(afterChange.peerId, peerIdBefore, 'the peer id is preserved');
+    assert.equal(afterChange.tiles, 1, 'the peer tile survives the network change');
+    console.log('PASS: a navigator.connection change on a live socket keeps the socket, peer id and rooms (no hard disconnect)');
+
     phase = 'about page locale switching';
     for (const locale of ['en', 'zh-CN', 'zh-HK', 'zh-TW', 'fr']) {
         const pack = JSON.parse(await readFile(join(root, 'public/lang', locale === 'fr' ? 'en.json' : `${locale}.json`), 'utf8'));
@@ -400,6 +453,58 @@ async function networkRecoveryPortion(a, b) {
         assert.deepEqual(content, ['baseline', 'attribution', 'summary'].map(key => pack.about[key]), locale);
     }
     console.log('PASS: About text switches in English and three Chinese locales; French uses the existing English fallback');
+}
+
+async function iceProbePortion({ cdp }) {
+    phase = 'same-origin ICE diagnostic (local candidate gathering only)';
+    const urls = ['stun:one.invalid:3478', 'stun:two.invalid:3478', 'stun:three.invalid:3478', 'stun:four.invalid:19302'];
+    const port = await startServer({ iceServers: [{ urls }] });
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', {source: `(() => {
+        window.__iceSmoke = { sockets: [], sentTypes: [], peers: [], urls: [] };
+        const NativeWebSocket = WebSocket;
+        window.WebSocket = class extends NativeWebSocket {
+            constructor(url) { super(url); __iceSmoke.sockets.push(this); }
+            send(data) { __iceSmoke.sentTypes.push(JSON.parse(data).type); return super.send(data); }
+        };
+        const NativePeerConnection = RTCPeerConnection;
+        window.RTCPeerConnection = class extends NativePeerConnection {
+            constructor(config) {
+                // Keep Chromium's real lifecycle but never send STUN traffic from this fixture.
+                super({iceServers: []});
+                this.isNat = Array.isArray(config?.iceServers?.[0]?.urls);
+                __iceSmoke.urls.push(config.iceServers[0].urls);
+                __iceSmoke.peers.push(this);
+            }
+        };
+    })()`});
+    const target = `http://${loopback}:${port}/ice-probe.html`;
+    assert.equal((await cdp.send('Page.navigate', {url: target})).errorText, undefined);
+    await waitFor('probe document', () => cdp.eval(`location.href === ${JSON.stringify(target)} && document.readyState === 'complete'`));
+    assert(await cdp.eval(`!!document.getElementById('start-nat') && document.getElementById('nat-caveat').innerText.includes('cone-like')`), 'NAT section is present in the diagnostic page');
+    assert.equal(await cdp.eval(`__iceSmoke.sockets.length`), 0, 'loading the diagnostic does not connect');
+    await cdp.eval(`document.getElementById('start').click()`);
+    await waitFor('four closed probe connections and a closed signaling socket', () => cdp.eval(`
+        !document.getElementById('report').hidden && __iceSmoke.peers.length === 4
+        && __iceSmoke.peers.every(pc => pc.signalingState === 'closed')
+        && __iceSmoke.sockets.every(ws => ws.readyState === WebSocket.CLOSED)`));
+    const observed = await cdp.eval(`({ urls: __iceSmoke.urls, requests: __iceSmoke.sockets.map(ws => ws.url),
+        sent: __iceSmoke.sentTypes, text: document.getElementById('summary').value })`);
+    assert.deepEqual(observed.urls, urls);
+    assert.deepEqual(observed.requests, [`ws://${loopback}:${port}/server`]);
+    assert.deepEqual(observed.sent, ['disconnect']);
+    for (const url of urls) assert.ok(observed.text.includes(url), `${url} in redacted report`);
+    assert.equal((observed.text.match(/host=\d+，srflx=0，relay=0/g) ?? []).length, urls.length);
+    assert.doesNotMatch(observed.text, /(?:\d{1,3}\.){3}\d{1,3}|\b(?:[a-f\d]{0,4}:){3}[a-f\d:]+\b/i);
+    await cdp.eval(`document.getElementById('start-nat').click()`);
+    await waitFor('NAT diagnostic result', () => cdp.eval(`!document.getElementById('nat-report').hidden`), 8000);
+    const natResult = await cdp.eval(`({
+        summary: document.getElementById('nat-summary').value,
+        status: document.getElementById('nat-status').innerText
+    })`);
+    assert.match(natResult.summary, /STUN blocked/, 'the harness has no STUN servers, so only host candidates exist');
+    assert.doesNotMatch(natResult.summary, /(?:\d{1,3}\.){3}\d{1,3}/, 'NAT summary must not print IP addresses');
+    assert.equal(await cdp.eval(`__iceSmoke.peers.some(pc => pc.isNat)`), true, 'the NAT probe used one real PC');
+    console.log('PASS: ICE diagnostic shows four per-URL summaries through real loopback WS, does not join rooms, and releases its connections (native STUN disabled by harness)');
 }
 
 const MiB = 1024 * 1024;
@@ -560,14 +665,147 @@ function installDownloadReadProbe() {
     };
 }
 
-async function observeOpfsDownloads(context) {
+async function attachControlledWorker(context) {
     const cdp = await connectCdp(context.browserDebugger);
-    const workerUrl = await context.cdp.eval('navigator.serviceWorker.controller.scriptURL');
+    const workerUrl = await context.cdp.eval('navigator.serviceWorker.controller?.scriptURL');
+    assert(workerUrl, 'Expected a Service Worker controlling the app page');
     const worker = await waitFor('controlled app Service Worker CDP target', async () => {
         const { targetInfos } = await cdp.send('Target.getTargets');
         return targetInfos.find(target => target.type === 'service_worker' && target.url === workerUrl);
     });
     const { sessionId } = await cdp.send('Target.attachToTarget', { targetId: worker.targetId, flatten: true });
+    return { cdp, sessionId, workerUrl };
+}
+
+async function swLogPrivacyPortion(context) {
+    phase = 'Service Worker console privacy: attach to the controlled page and worker';
+    const page = context.cdp;
+    // A controlled page can outlive an idle worker process after the preceding phases.
+    assert(await page.eval(`fetch('/manifest.json').then(response => response.ok)`), 'Could not wake the app Service Worker');
+    const { cdp: browserCdp, sessionId, workerUrl } = await attachControlledWorker(context);
+    const [miss, updated, updateFailed, fetchFailed] = [
+        'Service Worker: cache miss or read failure; fetching from network',
+        'Service Worker: cache updated',
+        'Service Worker: cache update failed',
+        'Service Worker: network fetch failed',
+    ];
+    const safeMessages = new Set([miss, updated, updateFailed, fetchFailed]);
+    const shareMarker = 'loopback-share-marker';
+    const ordinaryMarker = 'loopback-ordinary-marker';
+    const sensitiveParams = {
+        pair_key: 'loopback-pair-marker',
+        room_id: 'loopback-room-marker',
+        base64text: Buffer.from(shareMarker).toString('base64'),
+    };
+    const markers = [shareMarker, ordinaryMarker, 'probe=', ...Object.keys(sensitiveParams).map(key => `${key}=`),
+        ...Object.values(sensitiveParams).flatMap(value => [value, encodeURIComponent(value)])];
+    const sensitiveMarkers = [shareMarker, ...Object.keys(sensitiveParams).map(key => `${key}=`),
+        ...Object.values(sensitiveParams).flatMap(value => [value, encodeURIComponent(value)])];
+    let armed = false;
+    let leaked = false;
+    let unexpected = false;
+    let messages = [];
+    function inspectConsole({ args }, worker) {
+        if (!armed) return;
+        const serialized = JSON.stringify(args);
+        leaked ||= markers.some(marker => serialized.includes(marker));
+        if (!worker) return;
+        const message = args.length === 1 && args[0].type === 'string' && args[0].value;
+        if (safeMessages.has(message)) messages.push(message);
+        else unexpected = true;
+    }
+    // Listen only to app console calls, not Chromium's own network/DevTools messages.
+    page.on('Runtime.consoleAPICalled', event => inspectConsole(event, false));
+    browserCdp.on('Runtime.consoleAPICalled', (event, source) => {
+        if (source === sessionId) inspectConsole(event, true);
+    });
+    await Promise.all([page.send('Runtime.enable'), browserCdp.send('Runtime.enable', {}, sessionId)]);
+    armed = true; // Exclude buffered startup console calls replayed by Runtime.enable.
+
+    // All requests use the real browser fetch/Cache APIs and installed worker. Ordinary
+    // queries exercise the cache/log paths; app-sensitive queries must bypass caching.
+    const fixtureUrl = (path, test, extra = {}) => {
+        const url = new URL(path, workerUrl);
+        url.search = new URLSearchParams({ ...extra, fixture: test });
+        return JSON.stringify(url.href);
+    };
+    // Never print evaluated errors, CDP console payloads, or fixture URLs in failure output.
+    const evaluate = expression => page.eval(expression).catch(() => {
+        throw new Error('Service Worker privacy fixture evaluation failed');
+    });
+    const assertSafe = () => {
+        assert(!leaked, 'Synthetic query data reached the page or Service Worker console');
+        assert(!unexpected, 'Service Worker console call was not one fixed message with no extra arguments');
+    };
+    async function check(test, url, expectedLogs, requestCheck, shouldCache) {
+        phase = `Service Worker console privacy: ${test}`;
+        messages = [];
+        assert.equal(await evaluate(`caches.match(${url}).then(response => !!response)`), false, 'Fixture must start uncached');
+        assert(await evaluate(requestCheck), 'Unexpected fixture fetch behavior');
+        await waitFor('Service Worker branch console calls', () => {
+            assertSafe();
+            return messages.length >= expectedLogs.length;
+        }, 5000);
+        assert.equal(await evaluate(`caches.match(${url}).then(response => !!response)`), shouldCache, 'Unexpected fixture cache state');
+        assertSafe();
+        assert.deepEqual(messages, expectedLogs);
+    }
+
+    const success = fixtureUrl('/manifest.json', 'success', {probe: ordinaryMarker});
+    await check('cache miss and update success', success, [miss, updated], `(async () => {
+        const response = await fetch(${success});
+        return response.ok && (await response.json()).name === 'WispDrop';
+    })()`, true);
+
+    // Static file Range yields a real HTTP 206. Cache.put rejects Partial Content,
+    // but the worker must still return the first network response to its caller.
+    const mutationFailure = fixtureUrl('/manifest.json', 'mutation-failure', {probe: ordinaryMarker});
+    await check('cache mutation failure', mutationFailure, [miss, updateFailed], `(async () => {
+        const response = await fetch(${mutationFailure}, { headers: { Range: 'bytes=0-31' } });
+        return response.status === 206 && (await response.arrayBuffer()).byteLength === 32;
+    })()`, false);
+
+    // The loopback app redirects unknown paths to /. Disallow redirects so the
+    // underlying fetch rejects without changing connectivity or contacting another origin.
+    const networkFailure = fixtureUrl('/__sw-log-privacy-missing__', 'network-failure', {probe: ordinaryMarker});
+    await check('network fetch failure', networkFailure, [miss, fetchFailed], `fetch(${networkFailure}, { redirect: 'error' })
+        .then(() => false, error => error instanceof TypeError)`, false);
+
+    phase = 'Service Worker sensitive-link cache exclusion';
+    const scanCache = () => evaluate(`(async () => {
+        const names = await caches.keys();
+        const keys = [];
+        for (const name of names) {
+            const cache = await caches.open(name);
+            keys.push(...(await cache.keys()).map(request => request.url));
+        }
+        return { names, keys };
+    })()`);
+    const initial = await scanCache();
+    assert.deepEqual(initial.names, ['pairdrop-cache-v1.11.5-wispdrop.22'], 'only the current app cache generation remains');
+    assert(!initial.keys.some(key => sensitiveMarkers.some(marker => key.includes(marker))), 'no synthetic sensitive query may already be cached');
+
+    const sensitiveUrl = new URL('/manifest.json', workerUrl);
+    sensitiveUrl.search = new URLSearchParams({ ...sensitiveParams, probe: ordinaryMarker });
+    messages = [];
+    assert(await evaluate(`fetch(${JSON.stringify(sensitiveUrl.href)}).then(response => response.ok)`), 'sensitive URL is still served from the network');
+    await delay(250);
+    assert.deepEqual(messages, [], 'a sensitive URL must not emit cache log messages');
+    const after = await scanCache();
+    assert.deepEqual(after.keys, initial.keys, 'a sensitive URL must not add any Cache Storage entry');
+    assert.equal(await evaluate(`caches.match(${JSON.stringify(sensitiveUrl.href)}).then(response => !!response)`), false, 'a sensitive URL must not be matched from Cache Storage');
+    assert(!after.keys.some(key => key.includes('pair_key') || key.includes('base64text')), 'no sensitive query may reach a cache key');
+
+    // The ordinary query above is already cached; confirm the app shell is still available.
+    assert(await evaluate(`caches.match('./').then(response => !!response) || caches.match('index.html').then(response => !!response)`), 'the queryless app shell stays pre-cached');
+
+    armed = false;
+    await browserCdp.send('Target.detachFromTarget', { sessionId });
+    console.log('PASS: Service Worker privacy through real same-origin fetches; cache miss, update success, mutation failure and network failure emit only fixed worker messages; app-sensitive links are served from the network and never enter Cache Storage; no synthetic query data in page or worker console');
+}
+
+async function observeOpfsDownloads(context) {
+    const { cdp, sessionId, workerUrl } = await attachControlledWorker(context);
     const evalWorker = expression => cdp.eval(expression, sessionId);
     await evalWorker(`(${installDownloadReadProbe})()`);
 
@@ -1589,6 +1827,8 @@ try {
     if (options.downloadFallback) await downloadFallbackPortion(a, b, downloadProbe);
     if (options.guard) await guardPortion(port, proxyPort);
     if (options.networkRecovery) await networkRecoveryPortion(a, b);
+    if (options.iceProbe) await iceProbePortion(a);
+    if (options.swLogPrivacy) await swLogPrivacyPortion(b);
     console.log(`PASS: browser loopback smoke (${((Date.now() - started) / 1000).toFixed(1)} s)`);
 } catch (error) {
     console.error(`FAIL during ${phase}:`, error);
