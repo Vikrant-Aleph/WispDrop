@@ -12,6 +12,8 @@
 | R-002 / P3 残余 | [REVIEW-004](REVIEW-004.md#L47) | P3 / P3 | 敏感参数只走网络、不读写运行期缓存；应用壳取网失败仅回退精确无查询串预缓存页；保留重定向防护。 | `VERIFIED`（[REVIEW-005](REVIEW-005.md#L46)）；缓存世代 `.18`。 |
 | R-005 / P3 残余 | [REVIEW-004](REVIEW-004.md#L65-L68) | P3 / P3 | 广播原文与 RTC/WS peer ID 日志已泛化，事件与断线行为未变。 | `VERIFIED`（[REVIEW-005](REVIEW-005.md#L47)）。 |
 | R-011 | [REVIEW-008](REVIEW-008.md#L70-L79) | P3 / P3 | 006 绑定 `3d8fa16…29fe` 却混入返修后的 83/83、172/175、86.7 s 与两条新增阶段。已恢复为该快照当时的 82/82、171/174、75.3 s 并删去两条新增行，顶部标注快照边界与 007 指针。 | `VERIFIED`（[REVIEW-010](REVIEW-010.md)）；006 仍为 `3d8fa16…29fe` 快照数字。 |
+| R-015 | [REVIEW-011](REVIEW-011.md#L73-L83) | **P2** / P2 | 属实并已复现：真实应用中徽标比方框中线高 `−7.50 px`，1280/900/600/390 四种宽度恒定；显示额外徽标时因整行换行达 `−61.00 px`。根因是 `.discovery-wrapper` 的 `margin-top:15px` 在 `align-items:center` 行内参与外边距盒居中，内容盒上移半个外边距。改为外边距归零、由 `.discovery-row` 承担 15px，并禁止该行换行。 | `FIXED_PENDING_REVIEW`；8 组宽度×状态组合 Δ 均为 `0.00 px`，见 [IMPLEMENTATION-010](IMPLEMENTATION-010.md#验证)。缓存 `.23`。 |
+| R-016 | [REVIEW-011](REVIEW-011.md#L85-L92) | P3 / P3 | 属实。原断言 `badgeTop < panelBottom && badgeBottom > panelTop` 只证明区间相交，7.5px 偏移天然通过，导致 R-015 漏检并进入发布。改为中线容差 `|Δ| ≤ 1` 并输出实际 Δ，另加横向溢出断言，在两种页脚状态各跑一次。 | `FIXED_PENDING_REVIEW`；还原旧 CSS 时该断言失败并报 `delta -7.50 px`。 |
 | R-012 | [REVIEW-009](REVIEW-009.md#L71-L78) | P3 / P3 | 属实。`e65be5f…3eb9` 是提交前对工作区计算的，未记录状态前缀与字节来源，事后无法重建。作废该指纹，改为引用 `git diff 2265d85 2189860` 的 7 个产品路径。 | `VERIFIED`（[REVIEW-010](REVIEW-010.md)）；独立复算该区间为 10 条路径、其中 7 个产品路径。 |
 | R-013 | [REVIEW-009](REVIEW-009.md#L80-L87) | P3 / P3 | 属实。`.nat-type-row` 无任何 HTML/JS/测试消费者（全仓 grep 仅命中 CSS 自身），左移布局改用 `.discovery-row` 后遗留。删除 3 行规则。 | `VERIFIED`（[REVIEW-010](REVIEW-010.md)）；全仓 `nat-type-row` 零命中。 |
 | R-014 | [REVIEW-009](REVIEW-009.md#L89-L96) | P3 / P3 | 属实。[IMPLEMENTATION-008](IMPLEMENTATION-008.md#L6) 写「转正式版并发布」与实测（无标签、未推送、无镜像）矛盾；TASK 第 14 行也只说「转为正式版」。改为「元数据已就绪、尚未发布」，并注明发布需另行授权。 | `VERIFIED`（[REVIEW-010](REVIEW-010.md)）；文字与 `git tag` / `git ls-remote` / 无镜像记录一致。 |
@@ -93,3 +95,16 @@ Windows / Node `24.18.0` / npm `11.16.0` / Chrome `158.0.8127.108`。使用现�
 本轮只改记录与 3 行死 CSS，未改需求口径、公共契约、信令或布局行为，属局部修复；按项目约定记入本台账，不另生成实施报告。
 
 验证：`npm run check` 退出 0（30 JS / 56 JSON / 172 资源引用）；`npm run test:check` 84/84；`npm run test:security` 10/10；`node dev/checks/browser-loopback.mjs --network-recovery --guard --stream --integrity --resume --ice-probe --sw-log-privacy` 退出 0（64.2 s）；`git diff --check` 退出 0。
+
+## REVIEW-011 处理（2026-12-08）
+
+[REVIEW-011](REVIEW-011.md) 对已发布的 `v1.11.5`（`d9cc33b`）判**未通过**：用户实机截图指出 NAT 徽标未与方框横向中轴对齐，审查独立测得 `−7.5 px` 并推翻 [REVIEW-010](REVIEW-010.md) 在垂直对齐项上的通过结论。
+
+两项均属实：
+
+- **R-015（P2）**：我在真实应用页面（非简化夹具）复现，四种视口稳定 `−7.50 px`，与报告一致。初始我用简化 HTML 夹具测量得到 `−36 px`（未加载完整页脚样式），已弃用该夹具、改测真实页面——记录以避免后续误用。修复后 8 组组合全部 `0.00 px`，且顺带修掉 390px + 额外徽标时的整行换行（原 `−61 px`）。
+- **R-016（P3）**：断言不足属实，且是本轮漏检的直接原因。已改为中线容差比较；变异实验还原旧 CSS 后断言按要求失败并输出 `delta -7.50 px`。
+
+本轮改 4 个产品路径（2 处 CSS 规则、1 处测试断言升级、缓存世代），属**已发布版本的可见缺陷修复**，因此生成 [IMPLEMENTATION-010](IMPLEMENTATION-010.md) 作为新实施报告，历史 001～009 不覆盖。
+
+**发布状态**：`v1.11.5` 已发布且含该缺陷；本次修复在未发布提交中。是否以新版本（如 `v1.11.6`）发布、以及如何处理已发布的 `v1.11.5` 标签，属新的授权节点，需负责人决定（[D-008](DECISIONS.md#重评条件) 仍要求发布以审查通过为前置）。

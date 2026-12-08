@@ -515,7 +515,10 @@ footer .logo {
 
 /* You can be discovered wrapper */
 .discovery-wrapper {
-    margin: 15px auto auto;
+    /* Keep the visual top offset on the row instead of this box: a margin-top
+       here shifts the content box up by half its value inside an
+       align-items:center row, which broke the NAT badge's midline alignment. */
+    margin: 0 auto auto;
 }
 
 .discovery-wrapper .badge {
@@ -548,6 +551,20 @@ footer .logo {
 .discovery-row {
     justify-content: center;
     gap: 6px;
+    /* Replaces the former .discovery-wrapper margin-top so the row keeps its
+       visual offset while both boxes centre on the same midline. */
+    margin-top: 15px;
+    /* Never wrap the badge onto its own line: let the panel shrink and wrap its
+       own badges instead, so the two midlines can always share a row. */
+    flex-wrap: nowrap;
+}
+
+.discovery-row .discovery-wrapper {
+    min-width: 0;
+}
+
+.discovery-row .badge-nat-type {
+    flex: none;
 }
 
 .badge-nat-type {

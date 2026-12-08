@@ -325,7 +325,7 @@ async function normalPortion(a, b, port) {
     assert.notEqual(peers[0].id, peers[1].id, 'Profiles must have distinct peer identities');
     assert.equal(peers[0].id, peers[1].other);
     assert.equal(peers[1].id, peers[0].other);
-    const natBadge = await a.cdp.eval(`(() => {
+    const measureNatBadge = () => a.cdp.eval(`(() => {
         const badge = document.getElementById('nat-type');
         const panel = document.querySelector('footer .discovery-wrapper');
         const badgeBox = badge.getBoundingClientRect();
@@ -336,18 +336,37 @@ async function normalPortion(a, b, port) {
             insidePanel: panel.contains(badge),
             badgeRight: badgeBox.right,
             panelLeft: panelBox.left,
-            badgeTop: badgeBox.top,
-            panelTop: panelBox.top,
-            badgeBottom: badgeBox.bottom,
-            panelBottom: panelBox.bottom
+            badgeCenter: (badgeBox.top + badgeBox.bottom) / 2,
+            panelCenter: (panelBox.top + panelBox.bottom) / 2,
+            overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth
         };
     })()`);
-    assert.ok(['NAT: unknown', 'NAT4-like', 'STUN blocked'].includes(natBadge.text), `unexpected NAT badge text: ${natBadge.text}`);
-    assert.match(natBadge.title, /heuristic/i, 'NAT badge title must disclose the heuristic');
-    assert.equal(natBadge.insidePanel, false, 'the NAT badge must render outside the discovery panel');
-    assert.ok(natBadge.badgeRight <= natBadge.panelLeft, 'the NAT badge sits to the left of the discovery panel');
-    assert.ok(natBadge.badgeTop < natBadge.panelBottom && natBadge.badgeBottom > natBadge.panelTop,
-        'the NAT badge is vertically aligned with the panel, not stacked below it');
+    const assertNatBadgeGeometry = (natBadge, label) => {
+        assert.ok(['NAT: unknown', 'NAT4-like', 'STUN blocked'].includes(natBadge.text), `${label}: unexpected NAT badge text: ${natBadge.text}`);
+        assert.match(natBadge.title, /heuristic/i, `${label}: NAT badge title must disclose the heuristic`);
+        assert.equal(natBadge.insidePanel, false, `${label}: the NAT badge must render outside the discovery panel`);
+        assert.ok(natBadge.badgeRight <= natBadge.panelLeft, `${label}: the NAT badge sits to the left of the discovery panel`);
+        // Interval overlap alone let a 7.5 px midline offset pass (REVIEW-011 R-015/R-016).
+        const delta = natBadge.badgeCenter - natBadge.panelCenter;
+        assert.ok(Math.abs(delta) <= 1, `${label}: NAT badge midline must match the panel midline, delta ${delta.toFixed(2)} px`);
+        assert.equal(natBadge.overflowX, 0, `${label}: the footer must not overflow horizontally`);
+    };
+
+    let natBadge = await measureNatBadge();
+    assertNatBadgeGeometry(natBadge, 'default footer');
+
+    // The panel grows when paired-device or public-room badges appear; the midlines
+    // must still match, and the row must not wrap the NAT badge onto its own line.
+    await a.cdp.eval(`(() => {
+        for (const selector of ['.badge-room-secret', '.badge-room-public-id']) {
+            document.querySelector('footer ' + selector)?.removeAttribute('hidden');
+        }
+    })()`);
+    await waitFor('footer re-layout with every badge visible', async () =>
+        await a.cdp.eval(`!!document.querySelector('footer .badge-room-secret:not([hidden])')`));
+    await delay(120);
+    natBadge = await measureNatBadge();
+    assertNatBadgeGeometry(natBadge, 'footer with paired and room badges');
     console.log('PASS: normal desktop UA en-GB/en-US; two distinct peers mutually discovered; same-machine host DataChannels; both service workers activated and controlling');
 
     phase = 'Unicode text transfer';
@@ -782,7 +801,7 @@ async function swLogPrivacyPortion(context) {
         return { names, keys };
     })()`);
     const initial = await scanCache();
-    assert.deepEqual(initial.names, ['pairdrop-cache-v1.11.5-wispdrop.22'], 'only the current app cache generation remains');
+    assert.deepEqual(initial.names, ['pairdrop-cache-v1.11.5-wispdrop.23'], 'only the current app cache generation remains');
     assert(!initial.keys.some(key => sensitiveMarkers.some(marker => key.includes(marker))), 'no synthetic sensitive query may already be cached');
 
     const sensitiveUrl = new URL('/manifest.json', workerUrl);
