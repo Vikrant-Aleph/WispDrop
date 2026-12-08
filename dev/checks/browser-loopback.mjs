@@ -327,10 +327,27 @@ async function normalPortion(a, b, port) {
     assert.equal(peers[1].id, peers[0].other);
     const natBadge = await a.cdp.eval(`(() => {
         const badge = document.getElementById('nat-type');
-        return {text: badge.innerText, title: badge.title};
+        const panel = document.querySelector('footer .discovery-wrapper');
+        const badgeBox = badge.getBoundingClientRect();
+        const panelBox = panel.getBoundingClientRect();
+        return {
+            text: badge.innerText,
+            title: badge.title,
+            insidePanel: panel.contains(badge),
+            badgeRight: badgeBox.right,
+            panelLeft: panelBox.left,
+            badgeTop: badgeBox.top,
+            panelTop: panelBox.top,
+            badgeBottom: badgeBox.bottom,
+            panelBottom: panelBox.bottom
+        };
     })()`);
     assert.ok(['NAT: unknown', 'NAT4-like', 'STUN blocked'].includes(natBadge.text), `unexpected NAT badge text: ${natBadge.text}`);
     assert.match(natBadge.title, /heuristic/i, 'NAT badge title must disclose the heuristic');
+    assert.equal(natBadge.insidePanel, false, 'the NAT badge must render outside the discovery panel');
+    assert.ok(natBadge.badgeRight <= natBadge.panelLeft, 'the NAT badge sits to the left of the discovery panel');
+    assert.ok(natBadge.badgeTop < natBadge.panelBottom && natBadge.badgeBottom > natBadge.panelTop,
+        'the NAT badge is vertically aligned with the panel, not stacked below it');
     console.log('PASS: normal desktop UA en-GB/en-US; two distinct peers mutually discovered; same-machine host DataChannels; both service workers activated and controlling');
 
     phase = 'Unicode text transfer';
@@ -765,7 +782,7 @@ async function swLogPrivacyPortion(context) {
         return { names, keys };
     })()`);
     const initial = await scanCache();
-    assert.deepEqual(initial.names, ['pairdrop-cache-v1.11.5-wispdrop.21'], 'only the current app cache generation remains');
+    assert.deepEqual(initial.names, ['pairdrop-cache-v1.11.5-wispdrop.22'], 'only the current app cache generation remains');
     assert(!initial.keys.some(key => sensitiveMarkers.some(marker => key.includes(marker))), 'no synthetic sensitive query may already be cached');
 
     const sensitiveUrl = new URL('/manifest.json', workerUrl);

@@ -544,6 +544,23 @@ footer .logo {
     --badge-color: var(--public-room-color);
 }
 
+/* NAT heuristic sits outside the "you can be discovered" panel, to its left. */
+.discovery-row {
+    justify-content: center;
+    gap: 6px;
+}
+
+.nat-type-row {
+    margin-top: 6px;
+}
+
+.badge-nat-type {
+    --badge-color: var(--nat-type-color);
+    word-break: keep-all;
+    margin: 2px;
+    align-self: center;
+}
+
 .known-as-wrapper {
     font-size: 16px; /* prevents auto-zoom on edit */
 }
@@ -961,6 +978,7 @@ body {
     --primary-color: #4285f4;
     --paired-device-color: #00a69c;
     --public-room-color: #ed9d01;
+    --nat-type-color: #6b7280;
     --accent-color: var(--primary-color);
     --ws-peer-color: #ff6b6b;
     --btn-disabled-color: #5B5B66;

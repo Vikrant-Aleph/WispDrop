@@ -37,3 +37,7 @@
 - FAQ：`docs/faq.md` 统一为中文，按「传输文件 / 找不到设备或连不上 / 安装与浏览器 / 使用技巧 / 隐私与安全 / 项目与贡献」分组，保留原全部问答并新增「支持哪些浏览器」「内置浏览器为何只显示提示」「局域网看不到对方」「跨网配对成功但无卡片」「NAT 徽标含义」「配对/房间链接是否会被记录」。
 
 验证：`npm run check` 0 问题（30 JS / 56 JSON / 172 资源引用）；`npm run test:check` 83/83；`npm run test:security` 10/10；完整浏览器回环 `--network-recovery --guard --stream --integrity --resume --ice-probe --sw-log-privacy` 退出 0（85.5 s）；完整套件 172/175，仅未改动 CLI 三项（Windows 检出 CRLF），隔离 LF 原件 + Git Bash 复跑 3/3；README/FAQ 本地链接与跨文档锚点全部可解析。
+
+## NAT 徽标位置调整（2026-12-08）
+
+用户先要求把 NAT 徽标移出「您可以被发现」方框，随后明确为**方框左边**。实现为同级 `discovery-row`：徽标在前、方框在后，仍居中；缓存 `.22`；新增结构回归与真实 Chromium 几何断言（在左、同一行、未被包含），并用变异实验确认回归有效。验证：`check` 0 问题、`test:check` 84/84、`test:security` 10/10、完整浏览器回环 87.7 s、完整套件 173/176（仅 CLI 三项）。见 [IMPLEMENTATION-009](IMPLEMENTATION-009.md)；未推送、未打标签。

@@ -408,3 +408,20 @@ test('the footer NAT badge follows nat-type events and replays on translation-lo
     assert.equal(footer._natType, 'unknown', 'an unsupported value is normalised');
     assert.equal(badge.innerText, translate('footer.nat-type_unknown'));
 });
+
+test('the NAT badge sits outside the discovery panel, on its left', () => {
+    const footer = /<footer[\s\S]*?<\/footer>/.exec(publicFile('index.html'))[0];
+    const wrapper = /<div class="discovery-wrapper[\s\S]*?<\/div>\s*<\/div>/.exec(footer);
+    assert.ok(wrapper, 'the discovery panel is present');
+    assert.doesNotMatch(wrapper[0], /id="nat-type"/, 'the NAT badge must not be inside the discovery panel');
+    const natIndex = footer.indexOf('id="nat-type"');
+    const panelIndex = footer.indexOf('class="discovery-wrapper');
+    assert.ok(natIndex !== -1 && panelIndex !== -1, 'both the badge and the panel exist');
+    assert.ok(natIndex < panelIndex, 'the NAT badge renders to the left of the discovery panel');
+    assert.match(footer, /<div class="row center wrap discovery-row">\s*<span id="nat-type"[\s\S]*?<div class="discovery-wrapper/,
+        'the badge and the panel share one row with the badge first');
+    const css = publicFile('styles/styles-main.css');
+    assert.match(css, /\.badge-nat-type\s*\{[^}]*--badge-color:\s*var\(--nat-type-color\)/,
+        'the NAT badge keeps its own colour variable');
+    assert.match(css, /--nat-type-color:/, 'the colour variable is defined');
+});
