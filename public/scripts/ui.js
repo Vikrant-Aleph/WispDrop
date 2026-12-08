@@ -2864,6 +2864,7 @@ class NetworkStatusUI {
     constructor() {
         this._connected = false;
         this._reportedOffline = false;
+        this._failureNotifiedPeers = new Set();
         Events.on('offline', _ => {
             if (!this._connected) this._showOfflineMessage();
         });
@@ -2874,7 +2875,24 @@ class NetworkStatusUI {
             this._reportedOffline = false;
             Events.fire('notify-user', Localization.getTranslation('notifications.connected'));
         });
+        Events.on('peer-connection-failed', e => this._showDirectFailure(e.detail));
         if (!navigator.onLine) this._showOfflineMessage();
+    }
+
+    _showDirectFailure({peerId, natType, relay, signalingStable}) {
+        if (!peerId || relay || !signalingStable) return;
+        if (document.visibilityState !== 'visible') return;
+        if (this._failureNotifiedPeers.has(peerId)) return;
+        this._failureNotifiedPeers.add(peerId);
+        const key = natType === 'nat4-like'
+            ? 'notifications.nat4-failure'
+            : natType === 'stun-blocked'
+                ? 'notifications.stun-blocked'
+                : 'notifications.direct-connection-failed';
+        Events.fire('notify-user', {
+            message: Localization.getTranslation(key),
+            persistent: true
+        });
     }
 
     _showOfflineMessage() {

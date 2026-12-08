@@ -12,6 +12,7 @@ class PairDrop {
         this.deferredScripts = [
             "scripts/browser-tabs-connector.js",
             "scripts/util.js",
+            "scripts/nat-type.js",
             "scripts/network.js",
             "scripts/stream-writer.js",
             "scripts/resume-manager.js",

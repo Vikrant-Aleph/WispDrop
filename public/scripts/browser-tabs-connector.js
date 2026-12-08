@@ -42,8 +42,11 @@ class BrowserTabsConnector {
     }
 
     static async removePeerIdFromLocalStorage(peerId) {
+        if (!peerId) return peerId;
         let peerIdsBrowser = JSON.parse(localStorage.getItem('peer_ids_browser'));
+        if (!Array.isArray(peerIdsBrowser)) return peerId;
         const index = peerIdsBrowser.indexOf(peerId);
+        if (index === -1) return peerId;
         peerIdsBrowser.splice(index, 1);
         localStorage.setItem('peer_ids_browser', JSON.stringify(peerIdsBrowser));
         return peerId;

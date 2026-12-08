@@ -325,6 +325,12 @@ async function normalPortion(a, b, port) {
     assert.notEqual(peers[0].id, peers[1].id, 'Profiles must have distinct peer identities');
     assert.equal(peers[0].id, peers[1].other);
     assert.equal(peers[1].id, peers[0].other);
+    const natBadge = await a.cdp.eval(`(() => {
+        const badge = document.getElementById('nat-type');
+        return {text: badge.innerText, title: badge.title};
+    })()`);
+    assert.ok(['NAT: unknown', 'NAT4-like', 'STUN blocked'].includes(natBadge.text), `unexpected NAT badge text: ${natBadge.text}`);
+    assert.match(natBadge.title, /heuristic/i, 'NAT badge title must disclose the heuristic');
     console.log('PASS: normal desktop UA en-GB/en-US; two distinct peers mutually discovered; same-machine host DataChannels; both service workers activated and controlling');
 
     phase = 'Unicode text transfer';
@@ -391,6 +397,33 @@ async function networkRecoveryPortion(a, b) {
     await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: probe.identifier });
     console.log('PASS: signaling and device discovery recover after socket close and page reload, without a browser online event');
 
+    phase = 'navigator.connection change on a live signaling socket';
+    const socketsBefore = a.sockets.length;
+    const peerIdBefore = await cdp.eval(`sessionStorage.getItem('peer_id')`);
+    await cdp.eval(`(() => {
+        window.__connectionEvents = 0;
+        window.__disconnectFrames = [];
+        const send = pairDrop.server._socket.send.bind(pairDrop.server._socket);
+        pairDrop.server._socket.send = data => { window.__disconnectFrames.push(data); return send(data); };
+        navigator.connection.addEventListener('change', () => { window.__connectionEvents++; });
+    })()`);
+    await cdp.eval(`navigator.connection.dispatchEvent(new Event('change'))`);
+    await delay(3000);
+    const afterChange = await cdp.eval(`({
+        events: window.__connectionEvents,
+        readyState: pairDrop.server._socket?.readyState,
+        peerId: sessionStorage.getItem('peer_id'),
+        tiles: document.querySelectorAll('x-peer').length,
+        disconnectFrames: window.__disconnectFrames.filter(frame => String(frame).includes('"disconnect"')).length
+    })`);
+    assert.equal(afterChange.events, 1, 'the change event reached the page');
+    assert.equal(afterChange.readyState, 1, 'the live socket stayed open');
+    assert.equal(a.sockets.length, socketsBefore, 'no replacement socket was created');
+    assert.equal(afterChange.disconnectFrames, 0, 'no hard disconnect frame was sent');
+    assert.equal(afterChange.peerId, peerIdBefore, 'the peer id is preserved');
+    assert.equal(afterChange.tiles, 1, 'the peer tile survives the network change');
+    console.log('PASS: a navigator.connection change on a live socket keeps the socket, peer id and rooms (no hard disconnect)');
+
     phase = 'about page locale switching';
     for (const locale of ['en', 'zh-CN', 'zh-HK', 'zh-TW', 'fr']) {
         const pack = JSON.parse(await readFile(join(root, 'public/lang', locale === 'fr' ? 'en.json' : `${locale}.json`), 'utf8'));
@@ -421,6 +454,7 @@ async function iceProbePortion({ cdp }) {
             constructor(config) {
                 // Keep Chromium's real lifecycle but never send STUN traffic from this fixture.
                 super({iceServers: []});
+                this.isNat = Array.isArray(config?.iceServers?.[0]?.urls);
                 __iceSmoke.urls.push(config.iceServers[0].urls);
                 __iceSmoke.peers.push(this);
             }
@@ -429,6 +463,7 @@ async function iceProbePortion({ cdp }) {
     const target = `http://${loopback}:${port}/ice-probe.html`;
     assert.equal((await cdp.send('Page.navigate', {url: target})).errorText, undefined);
     await waitFor('probe document', () => cdp.eval(`location.href === ${JSON.stringify(target)} && document.readyState === 'complete'`));
+    assert(await cdp.eval(`!!document.getElementById('start-nat') && document.getElementById('nat-caveat').innerText.includes('cone-like')`), 'NAT section is present in the diagnostic page');
     assert.equal(await cdp.eval(`__iceSmoke.sockets.length`), 0, 'loading the diagnostic does not connect');
     await cdp.eval(`document.getElementById('start').click()`);
     await waitFor('four closed probe connections and a closed signaling socket', () => cdp.eval(`
@@ -443,6 +478,15 @@ async function iceProbePortion({ cdp }) {
     for (const url of urls) assert.ok(observed.text.includes(url), `${url} in redacted report`);
     assert.equal((observed.text.match(/host=\d+，srflx=0，relay=0/g) ?? []).length, urls.length);
     assert.doesNotMatch(observed.text, /(?:\d{1,3}\.){3}\d{1,3}|\b(?:[a-f\d]{0,4}:){3}[a-f\d:]+\b/i);
+    await cdp.eval(`document.getElementById('start-nat').click()`);
+    await waitFor('NAT diagnostic result', () => cdp.eval(`!document.getElementById('nat-report').hidden`), 8000);
+    const natResult = await cdp.eval(`({
+        summary: document.getElementById('nat-summary').value,
+        status: document.getElementById('nat-status').innerText
+    })`);
+    assert.match(natResult.summary, /STUN blocked/, 'the harness has no STUN servers, so only host candidates exist');
+    assert.doesNotMatch(natResult.summary, /(?:\d{1,3}\.){3}\d{1,3}/, 'NAT summary must not print IP addresses');
+    assert.equal(await cdp.eval(`__iceSmoke.peers.some(pc => pc.isNat)`), true, 'the NAT probe used one real PC');
     console.log('PASS: ICE diagnostic shows four per-URL summaries through real loopback WS, does not join rooms, and releases its connections (native STUN disabled by harness)');
 }
 
@@ -721,7 +765,7 @@ async function swLogPrivacyPortion(context) {
         return { names, keys };
     })()`);
     const initial = await scanCache();
-    assert.deepEqual(initial.names, ['pairdrop-cache-v1.11.3-wispdrop.19'], 'only the current app cache generation remains');
+    assert.deepEqual(initial.names, ['pairdrop-cache-v1.11.3-wispdrop.20'], 'only the current app cache generation remains');
     assert(!initial.keys.some(key => sensitiveMarkers.some(marker => key.includes(marker))), 'no synthetic sensitive query may already be cached');
 
     const sensitiveUrl = new URL('/manifest.json', workerUrl);

@@ -1,6 +1,6 @@
 importScripts('scripts/worker/opfs-download.js');
 
-const cacheVersion = 'v1.11.3-wispdrop.19';
+const cacheVersion = 'v1.11.3-wispdrop.20';
 const cacheTitle = `pairdrop-cache-${cacheVersion}`;
 const relativePathsToCache = [
     './',
@@ -11,6 +11,7 @@ const relativePathsToCache = [
     'scripts/browser-tabs-connector.js',
     'scripts/localization.js',
     'scripts/main.js',
+    'scripts/nat-type.js',
     'scripts/network.js',
     'scripts/opfs-download.js',
     'scripts/persistent-storage.js',

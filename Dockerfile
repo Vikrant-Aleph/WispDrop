@@ -19,7 +19,7 @@ COPY . .
 # environment settings
 ENV NODE_ENV="production"
 
-# v1.11.5-beta.2 test image only. Leave the regular image and Node defaults unchanged.
+# v1.11.5-beta.3 test image only. Leave the regular image and Node defaults unchanged.
 ENV RTC_CONFIG=/home/node/app/rtc_config.beta.json
 ENV WS_FALLBACK=false
 

@@ -1,0 +1,37 @@
+﻿{
+  "two-different-mappings": {
+    "configuredServers": 2,
+    "srflxCount": 2,
+    "distinctMapped": [
+      "203.0.113.20:50002",
+      "203.0.113.10:50001"
+    ],
+    "distinctLocalBases": [
+      "undefined:undefined"
+    ],
+    "srflx": [
+      {
+        "type": "srflx",
+        "protocol": "udp",
+        "url": "stun:127.0.0.1:55611",
+        "address": "203.0.113.20",
+        "port": 50002
+      },
+      {
+        "type": "srflx",
+        "protocol": "udp",
+        "url": "stun:127.0.0.1:55610",
+        "address": "203.0.113.10",
+        "port": 50001
+      }
+    ],
+    "hostCount": 4,
+    "hostAddresses": [
+      "udp::60176",
+      "udp::60175",
+      "tcp::9",
+      "tcp::9"
+    ],
+    "srflxCandidates": []
+  }
+}

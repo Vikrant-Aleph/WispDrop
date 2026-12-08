@@ -24,6 +24,8 @@ function connectionFixture(online = true) {
     const sockets = [];
     const requests = [];
     const notices = [];
+    const tabRemovals = [];
+    const session = new Map();
     let timerId = 0;
     let now = 0;
     const timers = new Map();
@@ -31,10 +33,13 @@ function connectionFixture(online = true) {
         CONNECTING = 0;
         OPEN = 1;
         readyState = this.CONNECTING;
+        sent = [];
+        closeCalls = 0;
         constructor(url) { this.url = url; sockets.push(this); }
         open() { this.readyState = this.OPEN; this.onopen?.(); }
-        close(code = 1006) { this.readyState = 3; this.onclose?.({code}); }
-        send() {}
+        message(data) { this.onmessage?.({data}); }
+        close(code = 1006) { this.closeCalls++; this.readyState = 3; this.onclose?.({code}); }
+        send(data) { this.sent.push(data); }
     }
     class XMLHttpRequest {
         listeners = new Map();
@@ -49,22 +54,25 @@ function connectionFixture(online = true) {
         }
     }
     const navigator = {onLine: online, connection: {addEventListener(type, fn) { Events.on(`connection-${type}`, fn); }}};
-    const document = {hidden: false};
+    const document = {hidden: false, visibilityState: 'visible'};
     const context = createContext({
         Events, navigator, document, WebSocket, XMLHttpRequest, URL,
         window: {isRtcSupported: true},
         location: new URL('https://wispdrop.test/'),
-        sessionStorage: {getItem: () => null},
-        BrowserTabsConnector: {removePeerIdFromLocalStorage: async () => {}},
+        sessionStorage: {
+            getItem: key => session.has(key) ? session.get(key) : null,
+            setItem: (key, value) => session.set(key, value),
+        },
+        BrowserTabsConnector: {removePeerIdFromLocalStorage: async peerId => { tabRemovals.push(peerId); }},
         Localization: {getTranslation: key => key},
         console: quietConsole,
         setTimeout(fn, ms) { timers.set(++timerId, {fn, due: now + ms}); return timerId; },
         clearTimeout(id) { timers.delete(id); },
     });
     Events.on('notify-user', ({detail}) => notices.push(detail.message ?? detail));
-    runInContext(publicFile('scripts/network.js') + '\n' + publicFile('scripts/ui.js') + '\nnew NetworkStatusUI(); new ServerConnection();', context);
+    runInContext(publicFile('scripts/nat-type.js') + '\n' + publicFile('scripts/network.js') + '\n' + publicFile('scripts/ui.js') + '\nnew NetworkStatusUI(); new ServerConnection();', context);
     return {
-        Events, sockets, notices, requests, navigator, document,
+        Events, sockets, notices, requests, navigator, document, tabRemovals, session,
         async configReady() {
             requests.at(-1).respond(200, '{"signalingServer":false}');
             await Promise.resolve();
@@ -211,6 +219,109 @@ test('pairing policy close preserves its notice during automatic recovery', asyn
     assert.deepEqual(f.notices, ['notifications.pairing-too-many-misses', 'notifications.connecting', 'notifications.connected']);
 });
 
+test('a connection change during the handshake keeps the socket, peer id and tab list', async () => {
+    const f = connectionFixture();
+    f.session.set('peer_id', 'fixture-peer');
+    await f.configReady();
+    assert.equal(f.sockets.length, 1);
+    assert.equal(f.sockets[0].readyState, f.sockets[0].CONNECTING);
+
+    f.Events.fire('connection-change');
+    assert.equal(f.sockets[0].closeCalls, 0, 'the in-progress handshake must not be closed');
+    assert.deepEqual(f.sockets[0].sent, [], 'no disconnect may be sent before the socket opened');
+    assert.equal(f.tabRemovals.length, 0, 'the peer id must stay in the tab list');
+    assert.equal(f.sockets.length, 1, 'no duplicate socket is created');
+
+    f.sockets[0].open();
+    assert.equal(f.sockets[0].readyState, f.sockets[0].OPEN);
+});
+
+test('a connection change on a live socket waits for the server heartbeat before reconnecting', async () => {
+    const f = connectionFixture();
+    await f.configReady();
+    f.sockets[0].open();
+
+    f.Events.fire('connection-change');
+    f.advance(1000);
+    assert.equal(f.sockets.length, 1, 'the socket stays until the liveness deadline');
+    f.sockets[0].message('{"type":"ping"}');
+    f.advance(3000);
+    assert.equal(f.sockets.length, 1, 'a heartbeat proves the socket is alive');
+    assert.equal(f.sockets[0].closeCalls, 0);
+});
+
+test('a silent live socket is softly replaced without sending disconnect or dropping the peer id', async () => {
+    const f = connectionFixture();
+    f.session.set('peer_id', 'fixture-peer');
+    f.session.set('peer_id_hash', 'fixture-hash');
+    await f.configReady();
+    f.sockets[0].open();
+
+    f.Events.fire('connection-change');
+    f.advance(3000);
+    assert.equal(f.sockets.length, 2, 'a silent socket is replaced');
+    assert.equal(f.sockets[0].closeCalls, 1);
+    assert.deepEqual(f.sockets[0].sent, [], 'soft reconnect must not send disconnect');
+    assert.equal(f.tabRemovals.length, 0, 'soft reconnect must keep the peer id in the tab list');
+    assert.match(f.sockets[1].url, /peer_id=fixture-peer/, 'the new socket keeps the same peer id');
+    assert.equal(f.session.get('peer_id'), 'fixture-peer');
+});
+
+test('pagehide still performs the hard disconnect with cleanup', async () => {
+    const f = connectionFixture();
+    f.session.set('peer_id', 'fixture-peer');
+    await f.configReady();
+    f.sockets[0].open();
+
+    f.Events.fire('pagehide');
+    assert.equal(f.sockets[0].closeCalls, 1);
+    assert.deepEqual(f.sockets[0].sent, ['{"type":"disconnect"}']);
+    assert.equal(f.tabRemovals.length, 1);
+    f.advance(3000);
+    assert.equal(f.sockets.length, 1, 'a hidden page must not reconnect');
+});
+
+test('removing a missing peer id from the tab list does not throw', async () => {
+    const store = new Map();
+    const context = createContext({
+        localStorage: {
+            getItem: key => store.has(key) ? store.get(key) : null,
+            setItem: (key, value) => store.set(key, value),
+        },
+        console: quietConsole,
+        window: {},
+        document: {},
+    });
+    runInContext(`${publicFile('scripts/browser-tabs-connector.js')}
+globalThis.__removals = (async () => {
+    const removed = [
+        await BrowserTabsConnector.removePeerIdFromLocalStorage(null),
+        await BrowserTabsConnector.removePeerIdFromLocalStorage('missing'),
+    ];
+    localStorage.setItem('peer_ids_browser', JSON.stringify(['kept']));
+    removed.push(await BrowserTabsConnector.removePeerIdFromLocalStorage('another'));
+    return {removed, kept: JSON.parse(localStorage.getItem('peer_ids_browser'))};
+})();`, context);
+    const {removed, kept} = await context.__removals;
+    assert.deepEqual([...removed], [null, 'missing', 'another']);
+    assert.deepEqual([...kept], ['kept']);
+});
+
+test('direct-connection failure notice fires once per peer and respects relay, signaling and visibility', async () => {
+    const f = connectionFixture();
+    f.Events.fire('peer-connection-failed', {peerId: 'peer-one', natType: 'nat4-like', relay: false, signalingStable: true});
+    assert.deepEqual(f.notices, ['notifications.nat4-failure']);
+    f.Events.fire('peer-connection-failed', {peerId: 'peer-one', natType: 'nat4-like', relay: false, signalingStable: true});
+    assert.deepEqual(f.notices, ['notifications.nat4-failure'], 'the same peer is not notified twice');
+    f.Events.fire('peer-connection-failed', {peerId: 'peer-two', natType: 'stun-blocked', relay: false, signalingStable: true});
+    f.Events.fire('peer-connection-failed', {peerId: 'peer-three', natType: 'unknown', relay: false, signalingStable: true});
+    f.Events.fire('peer-connection-failed', {peerId: 'peer-four', natType: 'nat4-like', relay: true, signalingStable: true});
+    f.Events.fire('peer-connection-failed', {peerId: 'peer-five', natType: 'nat4-like', relay: false, signalingStable: false});
+    f.document.visibilityState = 'hidden';
+    f.Events.fire('peer-connection-failed', {peerId: 'peer-six', natType: 'nat4-like', relay: false, signalingStable: true});
+    assert.deepEqual(f.notices, ['notifications.nat4-failure', 'notifications.stun-blocked', 'notifications.direct-connection-failed']);
+});
+
 test('about-page prose follows the selected language and uses the default for untranslated keys', async () => {
     const about = /<x-about id="about"[^>]*>([\s\S]*?)<\/x-about>/.exec(publicFile('index.html'))[1];
     const elements = [...about.matchAll(/data-i18n-key="(about\.(?:baseline|attribution|summary))" data-i18n-attrs="text"[^>]*>([^<]*)</g)]
@@ -243,4 +354,57 @@ test('about-page prose follows the selected language and uses the default for un
     }
     assert.match(packs.en.about.attribution, /PairDrop.*GPL-3\.0/);
     assert.match(packs['zh-CN'].about.attribution, /PairDrop.*GPL-3\.0/);
+});
+
+test('the footer NAT badge follows nat-type events and replays on translation-loaded', () => {
+    const pack = JSON.parse(publicFile('lang/en.json'));
+    const translate = key => key.split('.').reduce((value, part) => value?.[part], pack) ?? key;
+    const badge = {innerText: '', title: '', dataset: {}};
+    const displayName = {addEventListener() {}, setAttribute() {}};
+    const wrapper = {classList: {remove() {}, add() {}}};
+    const listeners = new Map();
+    const window = {
+        addEventListener(type, handler) { listeners.set(type, [...(listeners.get(type) ?? []), handler]); },
+        removeEventListener() {},
+        dispatchEvent(event) {
+            for (const handler of listeners.get(event.type) ?? []) handler(event);
+            return true;
+        },
+    };
+    const Events = {
+        fire(type, detail = {}) { window.dispatchEvent({type, detail}); },
+    };
+    const context = createContext({
+        Events, console: quietConsole,
+        CustomEvent: class { constructor(type, {detail}) { this.type = type; this.detail = detail; } },
+        document: {
+            getElementById: id => id === 'nat-type' ? badge : id === 'display-name' ? displayName : null,
+            querySelector: () => wrapper,
+            createElement: () => ({dataset: {}}),
+        },
+        Localization: {getTranslation: translate},
+        navigator: {languages: ['en']},
+        window,
+        localStorage: {getItem: () => null},
+    });
+    runInContext(`${publicFile('scripts/ui-main.js')}\nglobalThis.FooterUI = FooterUI;`, context);
+    const footer = new context.FooterUI();
+
+    footer._setNatBadge('unknown');
+    assert.equal(badge.innerText, translate('footer.nat-type_unknown'));
+    assert.match(badge.title, /heuristic/i, 'the title discloses the heuristic');
+
+    Events.fire('nat-type', {type: 'nat4-like'});
+    assert.equal(footer._natType, 'nat4-like', 'the event updates the stored type');
+    assert.equal(badge.innerText, translate('footer.nat-type_nat4-like'), 'the event updates the badge text');
+
+    Events.fire('translation-loaded');
+    assert.equal(badge.innerText, translate('footer.nat-type_nat4-like'), 'a translation reload replays the current type');
+
+    Events.fire('nat-type', {type: 'stun-blocked'});
+    assert.equal(badge.innerText, translate('footer.nat-type_stun-blocked'));
+
+    Events.fire('nat-type', {type: 'cone-like'});
+    assert.equal(footer._natType, 'unknown', 'an unsupported value is normalised');
+    assert.equal(badge.innerText, translate('footer.nat-type_unknown'));
 });

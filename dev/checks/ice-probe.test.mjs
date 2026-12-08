@@ -7,6 +7,7 @@ import {runInNewContext} from 'node:vm';
 const publicFile = path => readFileSync(new URL(`../../public/${path}`, import.meta.url), 'utf8');
 const html = publicFile('ice-probe.html');
 const script = publicFile('scripts/ice-probe.js');
+const natSource = publicFile('scripts/nat-type.js');
 const a = 'stun:alpha.invalid:3478';
 const b = 'stun:bravo.invalid:19302';
 const c = 'stun:charlie.invalid:3478';
@@ -33,6 +34,7 @@ function fixture(options = {}) {
         disabled = false;
         hidden = false;
         text = '';
+        value = '';
         get textContent() { return this.text + this.children.map(child => child.textContent).join(''); }
         set textContent(text) { this.text = text; this.children = []; }
         set innerHTML(_) { forbidden(); }
@@ -85,8 +87,9 @@ function fixture(options = {}) {
         descriptions = [];
         constructor(config) {
             this.config = JSON.parse(JSON.stringify(config));
+            this.isNat = Array.isArray(this.config.iceServers[0].urls);
             this.url = this.config.iceServers[0].urls;
-            this.behavior = options.probes?.[this.url];
+            this.behavior = this.isNat ? null : options.probes?.[this.url];
             if (this.behavior === 'construct') throw Error('private constructor error');
             peers.push(this);
         }
@@ -104,7 +107,15 @@ function fixture(options = {}) {
         }
         setRemoteDescription() { forbidden(); }
         addIceCandidate() { forbidden(); }
-        getStats() { forbidden(); }
+        getStats() {
+            if (!this.isNat) forbidden();
+            const urls = this.config.iceServers[0].urls;
+            return Promise.resolve(new Map((options.natEntries ?? [
+                {type: 'local-candidate', candidateType: 'srflx', url: urls[0], address: '203.0.113.10', port: 50001},
+                {type: 'local-candidate', candidateType: 'srflx', url: urls[1] ?? urls[0], address: '203.0.113.20', port: 50002},
+                {type: 'local-candidate', candidateType: 'host', address: '10.0.0.2', port: 5000},
+            ]).map((report, index) => [`report-${index}`, report])));
+        }
         close() { this.closeCalls++; }
         candidate(type) {
             this.onicecandidate?.({candidate: {
@@ -131,10 +142,11 @@ function fixture(options = {}) {
     for (const key of ['localStorage', 'sessionStorage', 'indexedDB']) {
         Object.defineProperty(context, key, {get: forbidden});
     }
-    runInNewContext(script, context);
+    runInNewContext(`${natSource}\n${script}`, context);
     return {
         el, window, sockets, peers, clipboard, timers,
         start() { el.start.click(); return sockets.at(-1); },
+        startNat() { el['start-nat'].click(); return sockets.at(-1); },
         config(servers) { const socket = this.start(); socket.open(); socket.config(servers); return socket; },
         advance(ms) {
             const end = now + ms;
@@ -147,12 +159,12 @@ function fixture(options = {}) {
             }
             now = end;
         },
-        text: () => [el.status, el.results, el.summary, el['copy-status']].map(node => node.textContent).join('\n'),
+        text: () => [el.status, el.results, el.summary, el['copy-status'], el['nat-status'], el['nat-summary']].map(node => node.textContent).join('\n'),
     };
 }
 
 test('explicit start uses mounted same-origin WS and gathers every configured URL independently', async () => {
-    assert.deepEqual([...html.matchAll(/<script\s+src="([^"]+)"/g)].map(match => match[1]), ['scripts/ice-probe.js']);
+    assert.deepEqual([...html.matchAll(/<script\s+src="([^"]+)"/g)].map(match => match[1]), ['scripts/nat-type.js', 'scripts/ice-probe.js']);
     const links = [...html.matchAll(/<link[^>]+href="([^"]+)"/g)].map(match => match[1]);
     assert.deepEqual(links, ['images/favicon-96x96.png', 'styles/ice-probe.css']);
     for (const path of links) assert.ok(existsSync(new URL(`../../public/${path}`, import.meta.url)), path);
@@ -330,6 +342,42 @@ test('deadline/cancel/pagehide release resources and stale callbacks cannot muta
     nextPeer.complete();
     assert.match(f.el.summary.textContent, /bravo\.invalid:19302 — 完成，观察到 srflx.*srflx=1/);
     assert.doesNotMatch(f.text(), /alpha|stale/);
+    assert.equal(f.timers.size, 0);
+});
+
+
+test('NAT section uses one PC with every URL and shows only the redacted heuristic', async () => {
+    const f = fixture();
+    const socket = f.startNat();
+    socket.open();
+    socket.config([{urls: [a, b, c, d]}]);
+    const natPeers = f.peers.filter(pc => pc.isNat);
+    assert.equal(natPeers.length, 1, 'one combined PC');
+    assert.deepEqual(natPeers[0].config, {iceServers: [{urls: [a, b, c, d]}]});
+    await settle();
+    natPeers[0].completeByState();
+    await settle();
+    assert.equal(natPeers[0].closeCalls, 1, 'the NAT PC is released');
+    assert.equal(f.el['nat-report'].hidden, false);
+    assert.match(f.el['nat-summary'].value, /NAT4-like/);
+    assert.match(f.el['nat-summary'].value, /启发式/);
+    assert.doesNotMatch(f.el['nat-summary'].value, /192\.0\.2\.|203\.0\.113\.|50001|50002/);
+    assert.equal(f.el['start-nat'].disabled, false);
+    assert.equal(f.el.cancel.disabled, true);
+    assert.equal(f.timers.size, 0);
+});
+
+test('NAT section times out as unknown and releases its PC', async () => {
+    const f = fixture();
+    const socket = f.startNat();
+    socket.open();
+    socket.config([{urls: [a, b]}]);
+    const natPeer = f.peers.find(pc => pc.isNat);
+    await settle();
+    f.advance(10000);
+    assert.equal(natPeer.closeCalls, 1);
+    assert.match(f.el['nat-summary'].value, /unknown/);
+    assert.match(f.el['nat-status'].textContent, /超时/);
     assert.equal(f.timers.size, 0);
 });
 

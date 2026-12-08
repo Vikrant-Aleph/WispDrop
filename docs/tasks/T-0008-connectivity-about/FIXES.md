@@ -11,6 +11,11 @@
 | R-005 | [REVIEW-003](REVIEW-003.md#L83-L86) | P3 / P3（非阻断） | 原始文件启动参数、显示名和本地键值日志已移除，行为不变。 | `VERIFIED`（[REVIEW-004](REVIEW-004.md#L39-L47) 仅原点名三类）；额外身份日志残余见下行。 |
 | R-002 / P3 残余 | [REVIEW-004](REVIEW-004.md#L47) | P3 / P3 | 敏感参数只走网络、不读写运行期缓存；应用壳取网失败仅回退精确无查询串预缓存页；保留重定向防护。 | `VERIFIED`（[REVIEW-005](REVIEW-005.md#L46)）；缓存世代 `.18`。 |
 | R-005 / P3 残余 | [REVIEW-004](REVIEW-004.md#L65-L68) | P3 / P3 | 广播原文与 RTC/WS peer ID 日志已泛化，事件与断线行为未变。 | `VERIFIED`（[REVIEW-005](REVIEW-005.md#L47)）。 |
+| R-011 | [REVIEW-008](REVIEW-008.md#L70-L79) | P3 / P3 | 006 绑定 `3d8fa16…29fe` 却混入返修后的 83/83、172/175、86.7 s 与两条新增阶段。已恢复为该快照当时的 82/82、171/174、75.3 s 并删去两条新增行，顶部标注快照边界与 007 指针。 | `FIXED_PENDING_REVIEW`；核对指纹与验证表对应同一快照，未改产品代码。 |
+| R-007 | [REVIEW-007](REVIEW-007.md#L69-L76) | P3 / P3 | 候选拆分与完整套件计数不准确；TASK 分支与「无未提交差异」自相矛盾。已更正为 27 修改 + 2 未跟踪、171/174、4 项红灯，并修正 TASK 状态。 | `FIXED_PENDING_REVIEW`；复算 `git status` 分类与套件计数一致。 |
+| R-008 | [REVIEW-007](REVIEW-007.md#L78-L85) | P3 / P3 | 徽标 `nat-type` 接线与 `translation-loaded` 重放无自动化断言。新增真实 `FooterUI` 用例；删除接线行使其单独失败。 | `FIXED_PENDING_REVIEW`；变异实验通过，见 [IMPLEMENTATION-006](IMPLEMENTATION-006.md#验证)。 |
+| R-009 | [REVIEW-007](REVIEW-007.md#L87-L94) | P3 / P3 | 浏览器回环未触发 `navigator.connection` 的 `change`。新增阶段断言 socket 仍 OPEN、无替换 socket、无 `disconnect`、peerId 与卡片保留；回退旧逻辑时该阶段失败。 | `FIXED_PENDING_REVIEW`；浏览器 86.7 s 通过，旧逻辑红灯已验证。 |
+| R-010 | [REVIEW-007](REVIEW-007.md#L96-L103) | P3 / P3 | README 多 STUN 行仍标「仅 beta.2」，与 beta.3 锚点不一致。双语标签改为「beta.2 / beta.3」。 | `FIXED_PENDING_REVIEW`；`readme-locales` 2/2。 |
 | R-006 | [REVIEW-005](REVIEW-005.md#L67-L75) | P3 / P3（用户本轮要求复核后修复） | 缺键/占位符损坏时日志含 `data` 值，可含配对码或显示名。改为只记录键名与占位符名；缓存 `.19`。 | `VERIFIED`（[REVIEW-006](REVIEW-006.md)）；当前隐私 17/17、浏览器通过；原 P3 已关闭。 |
 
 ## R-001：重连成功提示重复
@@ -59,3 +64,13 @@ Windows / Node `24.18.0` / npm `11.16.0` / Chrome `158.0.8127.108`。使用现�
 ## 第 5 轮复审与 R-006 修复（2026-12-08）
 
 [REVIEW-005](REVIEW-005.md) 对 33 路径 `7b7ad18…89fd` 作有条件通过：R-004、R-002 缓存残余、R-005 身份残余独立复验为 `VERIFIED`，R-001/002/003/005 历史项维持 `VERIFIED`，新增可选 R-006（缺键日志含 `data` 值）。主开发复核了报告的候选指纹、门禁数字与 R-006 事实：候选一致；R-006 真实（52 个语言包中 5 个缺键、均未启用；占位符损坏时同样触发）。用户本轮要求复核该报告，[IMPLEMENTATION-005](IMPLEMENTATION-005.md) 记录复核结论与 R-006 修复后的 34 路径候选 `e231ed…a55b`。R-006 状态 `FIXED_PENDING_REVIEW`，需独立复审；报告其余 P3 观察不扩大本轮范围。
+
+## REVIEW-007 处理（2026-12-08）
+
+[REVIEW-007](REVIEW-007.md) 对 beta.3 的 29 路径候选（`3d8fa16…29fe`）作通过，提出 4 项 P3。逐项复核均属实：R-007 用 `git status` 分类与完整套件计数复现；R-008 用变异实验确认原断言可从初始 HTML 通过；R-009 用回退旧 `network.js` 的浏览器运行确认缺口；R-010 直接可见。四项均为本地修复，未改需求口径或公共契约，状态 `FIXED_PENDING_REVIEW`，需独立复审。
+
+## REVIEW-008 处理（2026-12-08）
+
+[REVIEW-008](REVIEW-008.md) 对 beta.3 候选（29 路径、`b37fb93…2a9c`）作通过，仅提 R-011 一项 P3：IMPLEMENTATION-006 绑定旧指纹 `3d8fa16…29fe`，但验证表被写入了返修后的计数与浏览器阶段。核实属实。已按“报告数字必须与其绑定快照一致”恢复 006 的 82/82、171/174、75.3 s，并删除只属于新候选的两行证据；返修后的 83/83、172/175、86.7 s 与两条新增阶段保留在 [IMPLEMENTATION-007](IMPLEMENTATION-007.md)。本次只改任务目录记录，未动产品代码，候选指纹不变。
+
+用户随后指示“改好就发 beta-3”：据此提交当前候选、推送 `beta/v1.11.5-beta.3` 并打 `v1.11.5-beta.3` 标签，由仓库既有标签工作流构建 GHCR 镜像与预发布 Release；不移动 `master`、不移动 beta.1/beta.2 标签、不合并上游。

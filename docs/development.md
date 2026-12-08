@@ -16,8 +16,8 @@
 | `npm start -- --localhost-only` | 装齐锁定包并设置下节的隔离配置后启动；`node --test dev/checks/loopback-start.test.mjs` 使用同一 Node 入口自动核对本地 HTTP、配置与 WS 心跳。`npm run start:prod` 加限流及自动重启，不用于默认本地验证。 |
 | `node dev/checks/browser-loopback.mjs --guard --stream --integrity --resume` | 使用已安装 Chromium（可传 `--browser`），在隔离临时 profile 中验证普通传输、微信/QQ UA、OPFS/ZIP、流式验真和 500 MiB 接收端刷新续传。HTTP/WS/CDP 只用回环，ICE 仅接受同一台机器的地址；禁用 STUN/TURN 与 WS 回退。预留数 GiB 临时空间，不使用真实用户文件。 |
 | `node dev/checks/browser-loopback.mjs --network-recovery --guard` | 同一隔离环境先验证正常发现与传输，再关闭一个信令连接并固定其 `navigator.onLine` 为 `false`，验证自动恢复、缓存页面刷新及关于页语言切换。它不切换真实系统代理或测试公网 STUN。 |
-| `node --test dev/checks/ice-beta.test.mjs dev/checks/ice-probe.test.mjs dev/checks/loopback-start.test.mjs` | beta.2：验证镜像配置引用、完整 ICE 配置传递、文件覆盖与 `RTC_CONFIG=false`、探针逐项结果/脱敏/关闭。信令用本地替身或回环 Node，任何公共 STUN 都不被访问。 |
-| `node dev/checks/browser-loopback.mjs --ice-probe` | beta.2：用真实 Chromium 和回环信令检查诊断页面、四条结果及关闭路径。浏览器仍创建临时 PeerConnection，夹具在传给浏览器前清空 ICE 服务器列表，不发送 STUN，也不能证明跨网可达。 |
+| `node --test dev/checks/ice-beta.test.mjs dev/checks/ice-probe.test.mjs dev/checks/nat-type.test.mjs dev/checks/loopback-start.test.mjs` | beta.3：验证镜像配置引用、完整 ICE 配置传递、文件覆盖与 `RTC_CONFIG=false`、探针逐项结果与 NAT 启发式、脱敏/关闭、重连行为。信令用本地替身或回环 Node，任何公共 STUN 都不被访问。 |
+| `node dev/checks/browser-loopback.mjs --ice-probe` | beta.3：用真实 Chromium 和回环信令检查诊断页面（含 NAT 区块）、四端点结果及关闭路径。浏览器仍创建临时 PeerConnection，夹具在传给浏览器前清空 ICE 服务器列表，不发送 STUN，也不能证明跨网可达或真实 NAT4。 |
 | `node dev/checks/browser-loopback.mjs --sw-log-privacy` | 在隔离 Chromium 检查页面和 Worker 日志、敏感链接不落入 Cache Storage，以及已缓存应用壳的离线回退；只用合成参数和回环服务。 |
 | `node dev/checks/browser-loopback.mjs --resume-review` | 同样隔离运行，覆盖发送页刷新、同指纹文件内容改变、接收过程中实际点击取消与下一次传输。 |
 | `node dev/checks/browser-loopback.mjs --download-lifecycle` | 对真实 Chromium 原生下载做取消后重试，并在测试用 Worker 实例通过 CDP 延缓 OPFS 读取至超过 60 秒；核对关闭结果后仍在读取、源保留、完整流读完后自动释放、下载字节数和独立 SHA-256。运行约 1–2 分钟，不改产品源码、不触达外部服务。 |

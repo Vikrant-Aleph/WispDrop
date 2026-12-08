@@ -6,6 +6,8 @@ const TRANSFER_INTEGRITY = 'sha256-v1';
 const TRANSFER_RESUME = 'opfs-resume-v1';
 const TRANSFER_ID = /^[0-9a-f]{32}$/;
 const TRANSFER_DIGEST = /^[0-9a-f]{64}$/;
+// The server sends a heartbeat every second; a quiet socket for this long is treated as stale.
+const WS_LIVENESS_MS = 2500;
 
 class ServerConnection {
 
@@ -13,6 +15,7 @@ class ServerConnection {
         Events.on('pagehide', _ => {
             this._pageHidden = true;
             clearTimeout(this._reconnectTimer);
+            this._clearLivenessTimer();
             this._disconnect();
         });
         Events.on('pageshow', e => {
@@ -151,6 +154,8 @@ class ServerConnection {
     }
 
     _onMessage(msg) {
+        // Any frame (the server's ping included) proves the current socket is alive.
+        this._clearLivenessTimer();
         msg = JSON.parse(msg);
         // Raw signaling frames may contain ICE addresses, pairing secrets or credentials.
         switch (msg.type) {
@@ -283,6 +288,7 @@ class ServerConnection {
     }
 
     _disconnect() {
+        this._clearLivenessTimer();
         this.send({ type: 'disconnect' });
 
         const peerId = sessionStorage.getItem('peer_id');
@@ -302,6 +308,7 @@ class ServerConnection {
     }
 
     _onDisconnect(event) {
+        this._clearLivenessTimer();
         this._socket = null;
         this._isReconnect = true;
         if (event.code === 4008) {
@@ -324,8 +331,39 @@ class ServerConnection {
 
     _reconnect() {
         if (!this._config || this._pageHidden) return;
-        this._disconnect();
+        // Never abort a handshake: closing a CONNECTING socket drops the peer id
+        // from the multi-tab list and emits "closed before the connection is established".
+        if (this._isConnecting()) return;
+        if (!this._isConnected()) {
+            this._connect();
+            return;
+        }
+        // An OPEN socket may still be healthy after a network-information change.
+        // Wait for the server heartbeat before tearing it down.
+        if (this._livenessTimer) return;
+        this._livenessTimer = setTimeout(() => {
+            this._livenessTimer = null;
+            if (!this._isConnected() || this._pageHidden) return;
+            this._softReconnect();
+        }, WS_LIVENESS_MS);
+    }
+
+    _softReconnect() {
+        if (!this._config || this._pageHidden || !this._isConnected()) return;
+        const socket = this._socket;
+        this._socket = null;
+        socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
+        socket.close();
+        // Keep sessionStorage.peer_id, the tab list and the server rooms: reconnect with
+        // the same peer id instead of sending the hard 'disconnect'.
+        this._isReconnect = true;
         this._connect();
+    }
+
+    _clearLivenessTimer() {
+        if (!this._livenessTimer) return;
+        clearTimeout(this._livenessTimer);
+        this._livenessTimer = null;
     }
 }
 
@@ -1006,6 +1044,9 @@ class RTCPeer extends Peer {
 
         this.rtcSupported = true;
         this.rtcConfig = rtcConfig
+        this._natType = null;
+        this._natCollected = false;
+        this._hasRelay = false;
 
         if (!this._isCaller) return; // we will listen for a caller
         this._connect();
@@ -1028,6 +1069,7 @@ class RTCPeer extends Peer {
         this._conn.onicecandidateerror = _ => this._onError('ICE candidate gathering error');
         this._conn.onconnectionstatechange = _ => this._onConnectionStateChange();
         this._conn.oniceconnectionstatechange = e => this._onIceConnectionStateChange(e);
+        this._conn.onicegatheringstatechange = _ => this._onIceGatheringStateChange();
     }
 
     _openChannel() {
@@ -1057,6 +1099,7 @@ class RTCPeer extends Peer {
 
     _onIceCandidate(event) {
         if (!event.candidate) return;
+        if (event.candidate.type === 'relay') this._hasRelay = true;
         this._sendSignal({ ice: event.candidate });
     }
 
@@ -1184,6 +1227,24 @@ class RTCPeer extends Peer {
         this._connect(); // reopen the channel
     }
 
+    _onIceGatheringStateChange() {
+        if (this._conn.iceGatheringState === 'complete') this._collectNatType();
+    }
+
+    _collectNatType() {
+        if (this._natCollected || !this._conn || typeof this._conn.getStats !== 'function') return;
+        this._natCollected = true;
+        this._conn.getStats()
+            .then(stats => {
+                const type = NatType.evaluate(NatType.fromStats(stats));
+                this._natType = type;
+                NatType.publish(type);
+            })
+            .catch(() => {
+                // Keep the neutral 'unknown'; never print the raw stats error.
+            });
+    }
+
     _onConnectionStateChange() {
         console.log('RTC: state changed:', this._conn.connectionState);
         switch (this._conn.connectionState) {
@@ -1192,6 +1253,12 @@ class RTCPeer extends Peer {
                 this._onError('rtc connection disconnected');
                 break;
             case 'failed':
+                Events.fire('peer-connection-failed', {
+                    peerId: this._peerId,
+                    natType: this._natType || 'unknown',
+                    relay: this._hasRelay,
+                    signalingStable: !!(this._server && this._server._isConnected())
+                });
                 Events.fire('peer-disconnected', this._peerId);
                 this._onError('rtc connection failed');
                 break;

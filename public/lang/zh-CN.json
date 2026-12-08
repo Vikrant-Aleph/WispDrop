@@ -46,7 +46,11 @@
         "paired-devices_title": "您可以在任何时候被已配对的设备发现，而不依赖于网络。",
         "public-room-devices": "在房间 {{roomId}} 中",
         "discovery": "您可以被发现:",
-        "on-this-network_title": "您可以被这个网络上的每个人发现。"
+        "on-this-network_title": "您可以被这个网络上的每个人发现。",
+        "nat-type_unknown": "NAT：未知",
+        "nat-type_nat4-like": "疑似 NAT4",
+        "nat-type_stun-blocked": "STUN 受阻",
+        "nat-type_title": "客户端启发式，不能精确判定 NAT1～NAT4。"
     },
     "dialogs": {
         "pair-devices-title": "配对新设备（常驻）",
@@ -177,6 +181,9 @@
         "files-incorrect": "文件不正确",
         "file-transfer-completed": "文件传输已完成",
         "connecting": "连接中…",
+        "nat4-failure": "直连未能建立。你的网络可能是对称 NAT（NAT4）或 CGNAT；本 beta 没有 TURN 中继。可尝试更换网络，或使用带 TURN 的构建。",
+        "stun-blocked": "直连未能建立，且未观察到 STUN 反射候选。STUN/UDP 可能被防火墙、VPN 或浏览器策略限制；本 beta 没有 TURN 中继。",
+        "direct-connection-failed": "直连未能建立。可能是 NAT、防火墙或网络条件限制；本 beta 没有 TURN 中继。",
         "ios-memory-limit": "向 iOS 发送文件 一次最多只能发送 200 MB",
         "rate-limit-join-key": "已达连接限制。请等待 10秒 后再试。",
         "pairing-too-many-misses": "配对码连续输错 5 次，本次配对已结束。请重新打开配对窗口。",

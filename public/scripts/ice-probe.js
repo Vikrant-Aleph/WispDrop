@@ -12,8 +12,20 @@
     const report = byId('report');
     const summary = byId('summary');
     const copyStatus = byId('copy-status');
+    const natButton = byId('start-nat');
+    const natStatus = byId('nat-status');
+    const natReport = byId('nat-report');
+    const natSummary = byId('nat-summary');
     let activeRun = null;
+    let activeNatRun = null;
     let summaryVersion = 0;
+
+    function updateControls() {
+        const busy = !!activeRun || !!activeNatRun;
+        startButton.disabled = busy;
+        natButton.disabled = busy;
+        cancelButton.disabled = !busy;
+    }
 
     function parseEndpoint(uri) {
         if (typeof uri !== 'string' || uri !== uri.trim()) return null;
@@ -86,8 +98,7 @@
             closeProbe(result);
             result.row.textContent = resultLine(result);
         }
-        startButton.disabled = false;
-        cancelButton.disabled = true;
+        updateControls();
         status.textContent = run.skipped ? `${message} 已跳过 ${run.skipped} 个不支持的配置项。` : message;
         summary.textContent = ['WispDrop ICE 诊断', status.textContent,
             ...run.results.map(result => result.row.textContent), byId('caveat').textContent].join('\n');
@@ -152,11 +163,10 @@
     }
 
     function start() {
-        if (activeRun) return;
+        if (activeRun || activeNatRun) return;
         const run = activeRun = {socket: null, results: [], skipped: 0, timer: undefined};
         summaryVersion++;
-        startButton.disabled = true;
-        cancelButton.disabled = false;
+        updateControls();
         status.textContent = '正在读取本站 ICE 配置…';
         results.textContent = '';
         results.hidden = true;
@@ -182,11 +192,104 @@
         }
     }
 
+    function natLabel(type) {
+        if (type === 'nat4-like') return 'NAT4-like（可能：对称 NAT / CGNAT）';
+        if (type === 'stun-blocked') return 'STUN blocked（未观察到 srflx）';
+        return 'unknown（证据不足）';
+    }
+
+    function finishNat(run, message, type) {
+        if (run !== activeNatRun) return;
+        activeNatRun = null;
+        clearTimeout(run.timer);
+        closeSocket(run);
+        if (run.pc) {
+            run.pc.onicecandidate = run.pc.onicegatheringstatechange = null;
+            run.pc.close();
+            run.pc = null;
+        }
+        updateControls();
+        natStatus.textContent = message;
+        natSummary.value = ['WispDrop NAT 行为（启发式）', `端点数量: ${run.count}`,
+            `结论: ${natLabel(type)}`, '说明: 客户端启发式，不能精确判定 NAT1～NAT4；相同映射会被去重，不显示 cone-like。']
+            .join('\n');
+        natReport.hidden = false;
+    }
+
+    async function collectNat(run, pc) {
+        if (run !== activeNatRun || run.pc !== pc) return;
+        let type = 'unknown';
+        try {
+            type = NatType.evaluate(NatType.fromStats(await pc.getStats()));
+        } catch (_) {
+            type = 'unknown';
+        }
+        finishNat(run, 'NAT 采集完成。', type);
+    }
+
+    function receiveNatConfig(run, socket, data) {
+        if (run !== activeNatRun || socket !== run.socket || typeof data !== 'string') return;
+        let message;
+        try { message = JSON.parse(data); } catch (_) { return; }
+        if (!message || message.type !== 'ws-config') return;
+
+        closeSocket(run);
+        clearTimeout(run.timer);
+        const servers = message.wsConfig && message.wsConfig.rtcConfig && message.wsConfig.rtcConfig.iceServers;
+        const {endpoints} = Array.isArray(servers) ? readEndpoints(servers) : {endpoints: []};
+        run.count = endpoints.length;
+        if (!endpoints.length) return finishNat(run, '没有可用于 NAT 检查的 STUN 端点。', 'unknown');
+
+        try {
+            // One PC with all configured URLs is required to compare mapped endpoints.
+            const pc = run.pc = new RTCPeerConnection({iceServers: [{urls: endpoints}]});
+            pc.onicecandidate = () => {};
+            pc.onicegatheringstatechange = () => {
+                if (pc.iceGatheringState === 'complete') collectNat(run, pc);
+            };
+            pc.createDataChannel('nat-probe');
+            run.timer = setTimeout(() => finishNat(run, 'NAT 诊断超时。', 'unknown'), GATHER_DEADLINE_MS);
+            pc.createOffer()
+                .then(offer => pc.setLocalDescription(offer))
+                .catch(() => finishNat(run, '无法启动 NAT 采集。', 'unknown'));
+        } catch (_) {
+            finishNat(run, '无法启动 NAT 采集。', 'unknown');
+        }
+    }
+
+    function startNat() {
+        if (activeRun || activeNatRun) return;
+        const run = activeNatRun = {socket: null, pc: null, count: 0, timer: undefined};
+        updateControls();
+        natStatus.textContent = '正在读取本站 ICE 配置…';
+        natSummary.value = '';
+        natReport.hidden = true;
+        if (typeof WebSocket !== 'function' || typeof RTCPeerConnection !== 'function') {
+            return finishNat(run, '当前浏览器不支持此诊断所需的 WebSocket 或 WebRTC。', 'unknown');
+        }
+
+        const failed = () => {
+            if (run.socket) finishNat(run, '无法从本站信令连接读取 ICE 配置。', 'unknown');
+        };
+        try {
+            const url = new URL('server', location.origin + location.pathname);
+            url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const socket = run.socket = new WebSocket(url.href);
+            socket.onmessage = ({data}) => receiveNatConfig(run, socket, data);
+            socket.onerror = socket.onclose = failed;
+            run.timer = setTimeout(() => finishNat(run, '等待本站 ICE 配置超时。', 'unknown'), CONFIG_DEADLINE_MS);
+        } catch (_) {
+            finishNat(run, '无法从本站信令连接读取 ICE 配置。', 'unknown');
+        }
+    }
+
     function cancel() {
+        if (activeNatRun) finishNat(activeNatRun, 'NAT 诊断已取消。', 'unknown');
         if (activeRun) finish(activeRun, '诊断已取消。', '已取消（计数可能不完整）');
     }
 
     startButton.addEventListener('click', start);
+    natButton.addEventListener('click', startNat);
     cancelButton.addEventListener('click', cancel);
     window.addEventListener('pagehide', cancel);
     byId('copy').addEventListener('click', async () => {
