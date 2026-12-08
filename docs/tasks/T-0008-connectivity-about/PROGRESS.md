@@ -41,3 +41,12 @@
 ## NAT 徽标位置调整（2026-12-08）
 
 用户先要求把 NAT 徽标移出「您可以被发现」方框，随后明确为**方框左边**。实现为同级 `discovery-row`：徽标在前、方框在后，仍居中；缓存 `.22`；新增结构回归与真实 Chromium 几何断言（在左、同一行、未被包含），并用变异实验确认回归有效。验证：`check` 0 问题、`test:check` 84/84、`test:security` 10/10、完整浏览器回环 87.7 s、完整套件 173/176（仅 CLI 三项）。见 [IMPLEMENTATION-009](IMPLEMENTATION-009.md)；未推送、未打标签。
+
+## 分支合并（2026-12-08）
+
+用户指示把 beta 分支合并到主分支并删除 beta 分支。按用户对两项阻碍的选择执行：先提交 beta 工作区的 NAT 徽标左移改动（`2189860`），再提交 master 工作区遗留的 T-0008 早期未提交候选（`631b0b6`），随后 `merge --no-ff beta/v1.11.5-beta.3` 得 `d998262`。
+
+- 冲突处理：16 个冲突文件。旧快照没有 beta 缺失的任何文件（`git diff --name-status 631b0b6 2189860` 无删除项），故统一采用 beta 树解决；合并后 `git diff 2189860 HEAD` 为空，即 master 树与 beta 最新提交逐字节一致。
+- 删除：本地分支 `beta/v1.11.5-beta.1/2/3` 已删除；worktree `D:\project\WispDrop-beta.2` 已注销并删除目录；现仅剩 `D:\project\WispDrop` / `master`。标签 `v1.11.5-beta.1/2/3` 保留。
+- 合并后验证（在 master 上）：`npm run check` 0 问题；`npm run test:check` 84/84；`npm run test:security` 10/10；工作区干净。
+- 状态：`master` 领先 `origin/master` 8 个提交，**未推送**；无 `v1.11.5` 正式标签；远端 `origin/beta/v1.11.5-beta.1/2/3` 分支仍存在。
