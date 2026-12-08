@@ -20,7 +20,7 @@ const variants = {
     'apple-touch-icon.png': [180, 'opaque'],
     'mstile-150x150.png': [150, 'regular'],
 };
-const cacheName = 'pairdrop-cache-v1.11.3-wispdrop.13';
+const cacheName = 'pairdrop-cache-v1.11.3-wispdrop.15';
 
 function decodePng(buffer) {
     assert.deepEqual([...buffer.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], 'PNG signature');
@@ -148,6 +148,7 @@ test('page metadata references existing icon assets', () => {
 
 test('service worker precaches current icons and only deletes stale caches', async () => {
     const source = readText('public/service-worker.js');
+    const staleCaches = ['pairdrop-cache-v1.11.3-wispdrop.13', 'pairdrop-cache-v1.11.3-wispdrop.14'];
     const calls = {caches: [], deleted: [], claimed: false, skipped: false};
     const listeners = new Map();
     const context = createContext({
@@ -170,7 +171,7 @@ test('service worker precaches current icons and only deletes stale caches', asy
                     async put() {},
                 };
             },
-            async keys() { return ['pairdrop-cache-v1.11.3-wispdrop.12', cacheName]; },
+            async keys() { return [...staleCaches, cacheName]; },
             async delete(name) { calls.deleted.push(name); return true; },
         },
     });
@@ -195,5 +196,5 @@ test('service worker precaches current icons and only deletes stale caches', asy
 
     await dispatch('activate');
     assert.ok(calls.claimed, 'activate claims clients');
-    assert.deepEqual(calls.deleted, ['pairdrop-cache-v1.11.3-wispdrop.12'], 'only stale caches are deleted');
+    assert.deepEqual(calls.deleted, staleCaches, 'only stale caches are deleted');
 });

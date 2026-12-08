@@ -9,12 +9,13 @@
 
 | 源码工作区命令 | 用途与前置条件 |
 | --- | --- |
-| `npm run test:check` | 运行 [检查器测试](../dev/checks/check-project.test.mjs)、[安全单测](../dev/checks/security-unit.test.mjs)和[图标资产门禁](../dev/checks/icon-assets.test.mjs)，用合成项目/纯模块验证正常与拒绝路径，并在无浏览器环境读取 PNG 像素、清单和 Service Worker 的 install/activate 事件；无需安装依赖，不是产品行为测试。 |
+| `npm run test:check` | 运行[检查器测试](../dev/checks/check-project.test.mjs)、[安全单测](../dev/checks/security-unit.test.mjs)、[图标资产门禁](../dev/checks/icon-assets.test.mjs)和[信令恢复与关于页定向测试](../dev/checks/connectivity-about.test.mjs)。用合成事件、定时器和最小 DOM 验证行为，无需浏览器、依赖安装或外网；不替代实机验证。 |
 | `npm run test:security` | 需要已装齐锁定依赖（express/ws）；运行回环 HTTP/WS 安全集成测试（房间/配对/来源/信令）。CI 的 [security-integration](../.github/workflows/security-integration.yml) 作业经负责人授权安装锁定依赖后执行它；结果只代表合成客户端，不代表浏览器或真实代理验收。 |
 | `npm run check` | [静态门禁](../dev/checks/check-project.mjs)：`server` / `public` 的 JS 语法、项目/公开 JSON、锁的包身份、根依赖与必需直接包解析记录、PWA 清单、SW 字面预缓存、启用语言、延迟资源、HTML 的直接 `src`/资源 `link`/图片 Meta 和通知图标。JS 部分检查项目约定的唯一字面赋值和通知方法的独立字面选项，不运行浏览器脚本。复合赋值、常见直接数组修改和通知选项的组合表达式会报错；动态或间接引用不是可验证的静态契约，变更写法时同步更新门禁。HTML 扫描跳过原始文本内容，并解码数值和常见属性字符引用。它不完整解析 HTML/JS、动态 URL 或图片内容，也不替代 npm 安装和供应链检查。按工作区实际文件名大小写匹配；本地可见的未跟踪资源不一定进入 CI。无需依赖和网络。 |
 | `node --test dev/checks/cli-instance.test.mjs` | 检查 CLI 未配置时不会启动浏览器或准备载荷，并保留已配置地址。使用临时目录和替身浏览器，不访问网络；需 Bash，Windows 可把 `WISPDROP_BASH` 指向 Git Bash 的 `bin/bash.exe`。 |
 | `npm start -- --localhost-only` | 装齐锁定包并设置下节的隔离配置后启动；`node --test dev/checks/loopback-start.test.mjs` 使用同一 Node 入口自动核对本地 HTTP、配置与 WS 心跳。`npm run start:prod` 加限流及自动重启，不用于默认本地验证。 |
 | `node dev/checks/browser-loopback.mjs --guard --stream --integrity --resume` | 使用已安装 Chromium（可传 `--browser`），在隔离临时 profile 中验证普通传输、微信/QQ UA、OPFS/ZIP、流式验真和 500 MiB 接收端刷新续传。HTTP/WS/CDP 只用回环，ICE 仅接受同一台机器的地址；禁用 STUN/TURN 与 WS 回退。预留数 GiB 临时空间，不使用真实用户文件。 |
+| `node dev/checks/browser-loopback.mjs --network-recovery --guard` | 同一隔离环境先验证正常发现与传输，再关闭一个信令连接并固定其 `navigator.onLine` 为 `false`，验证自动恢复、缓存页面刷新及关于页语言切换。它不切换真实系统代理或测试公网 STUN。 |
 | `node dev/checks/browser-loopback.mjs --resume-review` | 同样隔离运行，覆盖发送页刷新、同指纹文件内容改变、接收过程中实际点击取消与下一次传输。 |
 | `node dev/checks/browser-loopback.mjs --download-lifecycle` | 对真实 Chromium 原生下载做取消后重试，并在测试用 Worker 实例通过 CDP 延缓 OPFS 读取至超过 60 秒；核对关闭结果后仍在读取、源保留、完整流读完后自动释放、下载字节数和独立 SHA-256。运行约 1–2 分钟，不改产品源码、不触达外部服务。 |
 | `node dev/checks/browser-loopback.mjs --download-fallback` | 在临时 Chromium 页面只抑制下载 iframe 的导航；确认流式入口不会自动重复下载，真实点击「通过普通下载」后取得原 OPFS 文件并核对独立 SHA-256。此夹具不是浏览器企业策略或其他平台的实机验证。 |

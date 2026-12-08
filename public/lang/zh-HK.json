@@ -112,6 +112,9 @@
     "about": {
         "close-about_aria-label": "關閉 關於 WispDrop",
         "claim": "最簡單嘅跨裝置傳輸方案",
+        "baseline": "基於 PairDrop 1.11.3",
+        "attribution": "以開源專案 PairDrop (GPL-3.0) 為基礎開發。",
+        "summary": "WispDrop 讓你喺手機同電腦嘅瀏覽器直接分享相片、文件同文字，毋須安裝或登記。裝置喺同一區域網絡可以自動發現，亦可以用六位數字配對碼配對，或者加入臨時公開房間。跨網絡能否直接傳送，視乎兩部裝置嘅網絡環境。",
         "github_title": "WispDrop 的 GitHub 儲存庫",
         "buy-me-a-coffee_title": "請我飲杯咖啡！",
         "tweet_title": "關於 WispDrop 嘅推文",

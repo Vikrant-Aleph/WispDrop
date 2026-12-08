@@ -111,6 +111,9 @@
     },
     "about": {
         "claim": "跨裝置傳輸檔案的最簡單方法",
+        "baseline": "基於 PairDrop 1.11.3",
+        "attribution": "以開放原始碼專案 PairDrop (GPL-3.0) 為基礎開發。",
+        "summary": "WispDrop 讓手機和電腦在瀏覽器裡直接分享相片、文件和文字，不必安裝或註冊。同一區域網路內的裝置可以自動探索，也可以用六位數配對碼配對或加入臨時公開房間。能否跨網路直接傳輸，取決於兩台裝置的網路環境。",
         "github_title": "GitHub 上的 WispDrop",
         "tweet_title": "發佈關於 WispDrop 的推文",
         "mastodon_title": "在 Mastodon 上撰寫有關 WispDrop 的文章",

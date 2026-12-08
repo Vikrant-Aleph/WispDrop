@@ -39,7 +39,7 @@ html[data-embedded-browser] body > :not(#embedded-browser-guard) {
     font: 600 1.125rem/1.6 system-ui, sans-serif;
 }
 
-.about-cn-summary {
+.about-summary {
     max-width: 36rem;
     margin-inline: 1.25rem;
     line-height: 1.65;

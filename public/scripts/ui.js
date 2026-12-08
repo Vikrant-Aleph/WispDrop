@@ -2862,20 +2862,27 @@ class Notifications {
 class NetworkStatusUI {
 
     constructor() {
-        Events.on('offline', _ => this._showOfflineMessage());
-        Events.on('online', _ => this._showOnlineMessage());
+        this._connected = false;
+        this._reportedOffline = false;
+        Events.on('offline', _ => {
+            if (!this._connected) this._showOfflineMessage();
+        });
+        Events.on('ws-disconnected', _ => { this._connected = false; });
+        Events.on('ws-connected', ({detail}) => {
+            this._connected = true;
+            if (!this._reportedOffline && !detail.showReconnectNotice) return;
+            this._reportedOffline = false;
+            Events.fire('notify-user', Localization.getTranslation('notifications.connected'));
+        });
         if (!navigator.onLine) this._showOfflineMessage();
     }
 
     _showOfflineMessage() {
+        this._reportedOffline = true;
         Events.fire('notify-user', {
-            message: Localization.getTranslation("notifications.offline"),
+            message: Localization.getTranslation('notifications.offline'),
             persistent: true
         });
-    }
-
-    _showOnlineMessage() {
-        Events.fire('notify-user', Localization.getTranslation("notifications.online"));
     }
 }
 
