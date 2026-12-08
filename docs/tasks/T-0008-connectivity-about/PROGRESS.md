@@ -62,3 +62,9 @@ REVIEW-009 作有条件通过（R-007～R-011 全部 `VERIFIED`），提出 3 �
 验证：`check` 0 问题、`test:check` 84/84、`test:security` 10/10、完整浏览器回环 64.2 s、`git diff --check` 干净。三项状态 `FIXED_PENDING_REVIEW`，需独立复审。未推送、未打 `v1.11.5` 标签。
 
 **待负责人决定**：REVIEW-009 R-014 指出的发布意图——是否打 `v1.11.5` 标签、推送 `master` 并让托管 CI 构建镜像与 Release。这属于新的授权节点，本轮未执行。
+
+## 发布门槛（2026-12-08）
+
+用户指示「等审查通过了再发布」，已记为 [D-008](DECISIONS.md#重评条件)：只有独立审查对当前 `master` 候选给出通过结论后，才执行打 `v1.11.5` 标签、推送 `master`、触发镜像与 Release。
+
+当前状态：`master` = `715a821`（含 R-012～R-014 修复），领先 `origin/master` 10 个提交；工作区干净；无 `v1.11.5` 标签。R-012～R-014 为 `FIXED_PENDING_REVIEW`，等待复审。复审通过前不做任何发布动作。
