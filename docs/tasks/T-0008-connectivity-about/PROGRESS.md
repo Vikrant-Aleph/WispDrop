@@ -18,3 +18,9 @@
 - W-014 `DONE`（SPEC-003 影响分析，未实施）：核对生效指针、`6ff10bb` 候选与现有代码；实测 Chromium 158 的 `srflx` 统计字段（见 [evidence/nat-stats-001](evidence/nat-stats-001/README.md)），确认 SPEC-003 依赖的本地基在默认浏览器中不可用、相同映射被去重导致 `cone-like` 不可观测；核实 `_disconnect()` 不删 `sessionStorage` peer_id、同 peerId 重连仍会有服务端 `peer-left/joined` 闪动。产出 [PLAN-003](PLAN-003.md)（DRAFT）与七项待确认决策；未改产品代码、未提交。
 - W-015 `DONE`（SPEC-004/PLAN-004，本地 beta.3，自检完成）：负责人批准 D-001～D-007；已实现 REQ-301 活性门控、REQ-302 NAT 启发式与失败提示、REQ-303 探针 NAT 区、REQ-305 页脚徽标、REQ-304/306 回归/缓存/文档。29 路径候选 `3d8fa16…29fe`，静态 82/82、信令 10/10、浏览器 75.3 s、完整套件 170/173（仅未改动 CLI 三项，隔离 3/3）。详见 [IMPLEMENTATION-006](IMPLEMENTATION-006.md)；未提交、未推送、无 beta.3 标签，待独立复审。
 - W-016 `DONE`（REVIEW-007 四项 P3 修复、本地自检）：R-007 记录精度、R-008 徽标接线回归（变异实验有效）、R-009 浏览器连接变化阶段（旧逻辑红灯已验证）、R-010 README 标签。当前 29 路径候选 `b37fb9…2a9c`；静态 83/83、信令 10/10、浏览器 86.7 s、完整套件 172/175（仅 CLI 三项，隔离 3/3）。详见 [IMPLEMENTATION-007](IMPLEMENTATION-007.md)；四项 `FIXED_PENDING_REVIEW`，未推送、未打标签、未发镜像。
+
+## beta.3 发布（2026-12-08）
+
+- 按用户「改好就发 beta-3」指示，在修正 REVIEW-008 R-011 记录后提交 `fe537b151bfe8d4b877f39c9f952a4844fd0c4a5`（47 路径，含记录），推送 `origin/beta/v1.11.5-beta.3` 并推送注释标签 `v1.11.5-beta.3`。
+- 远端核对：`git ls-remote` 显示分支与标签均解析到 `fe537b1`；`refs/heads/master` 仍为 `9540077`，beta.1/beta.2 标签未移动。发布前门禁：`check` 0 问题、`test:check` 83/83、`test:security` 10/10、完整浏览器回环通过。
+- 标签推送会触发仓库既有的 GHCR 镜像与 Zip Release 工作流，并因 beta 标签分类器标为预发布；实际运行结果以 GitHub Actions 记录为准，本轮未联网核对构建结果，也不代为声称镜像已可拉取。
