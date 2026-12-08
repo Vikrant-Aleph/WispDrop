@@ -7,7 +7,7 @@ import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 
 const readWorkflow = name => readFileSync(new URL(`../../.github/workflows/${name}.yml`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
-const classifier = fileURLToPath(new URL('../ci/classify-beta-tag.mjs', import.meta.url));
+const classifier = fileURLToPath(new URL('../ci/classify-release-tag.mjs', import.meta.url));
 const betaTags = ['v1.11.5-beta.1', 'v1.11.5-beta.2', 'v12.0.34-beta.105', 'v0.0.0-beta.0'];
 const otherTags = [
     'v1.11.5', 'v1.11.5-rc.1', 'v1.11.5-beta', 'v1.11.5-beta.2.1',
@@ -16,14 +16,14 @@ const otherTags = [
     'v01.11.5-beta.2', 'v1.011.5-beta.2', 'v1.11.05-beta.2', 'v1.11.5-beta.02',
 ];
 
-test('release classifier emits a fixed boolean for exact beta tags only', t => {
-    const dir = mkdtempSync(join(tmpdir(), 'wispdrop-beta-workflows-'));
+test('release classifier emits a fixed prerelease flag for exact beta tags only', t => {
+    const dir = mkdtempSync(join(tmpdir(), 'wispdrop-release-tags-'));
     t.after(() => rmSync(dir, {recursive: true, force: true}));
     const cases = [...betaTags, ...otherTags, 'beta/v1.11.5-beta.2', 'v1.11.5-beta.2\nis_beta=true', 'v1.11.5-beta.2$(echo x)'];
     for (const [index, tag] of cases.entries()) {
         const output = join(dir, `output-${index}`);
         execFileSync(process.execPath, [classifier], {env: {...process.env, GITHUB_REF_NAME: tag, GITHUB_OUTPUT: output}});
-        assert.equal(readFileSync(output, 'utf8'), `is_beta=${betaTags.includes(tag)}\n`, JSON.stringify(tag));
+        assert.equal(readFileSync(output, 'utf8'), `is_prerelease=${betaTags.includes(tag)}\n`, JSON.stringify(tag));
     }
 });
 
@@ -32,10 +32,10 @@ test('both release workflows keep their tag trigger and use the same classifier'
     const zip = readWorkflow('zip-release');
     for (const workflow of [image, zip]) {
         assert.match(workflow, /^on:\n  push:\n    tags:\n      - "v\*\.\*\.\*"\n\n/m);
-        assert.match(workflow, /^        id: release-tag\n        run: node dev\/ci\/classify-beta-tag\.mjs$/m);
+        assert.match(workflow, /^        id: release-tag\n        run: node dev\/ci\/classify-release-tag\.mjs$/m);
     }
-    assert.ok(image.includes("latest=${{ steps.release-tag.outputs.is_beta == 'true' && 'false' || 'auto' }}"));
-    assert.ok(zip.includes("prerelease: ${{ steps.release-tag.outputs.is_beta == 'true' }}"));
+    assert.ok(image.includes("latest=${{ steps.release-tag.outputs.is_prerelease == 'true' && 'false' || 'auto' }}"));
+    assert.ok(zip.includes("prerelease: ${{ steps.release-tag.outputs.is_prerelease == 'true' }}"));
 });
 
 // Only model the GitHub Actions glob operators used here: digit classes, +,
@@ -52,7 +52,7 @@ function matchesBranch(patterns, ref) {
     return included;
 }
 
-test('branch pushes run both checks for stable branches and project beta refs only', () => {
+test('branch pushes run both checks for stable branches and prerelease refs only', () => {
     const included = ['dev-custom', 'master', ...betaTags.map(tag => `beta/${tag}`)];
     const excluded = [...otherTags.map(tag => `beta/${tag}`), ...betaTags, 'feature/beta/v1.11.5-beta.2', 'beta/foo/v1.11.5-beta.2'];
     for (const name of ['engineering-checks', 'security-integration']) {

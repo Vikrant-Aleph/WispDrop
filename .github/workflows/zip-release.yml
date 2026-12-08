@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@b4ffde65f46336ab88eb53be808477a3936bae11 # v4.1.1
       - name: Classify release tag
         id: release-tag
-        run: node dev/ci/classify-beta-tag.mjs
+        run: node dev/ci/classify-release-tag.mjs
       - name: Add license, notices and source information to the archive
         env:
           SOURCE_REPOSITORY: ${{ github.server_url }}/${{ github.repository }}
@@ -59,5 +59,5 @@ jobs:
         uses: ncipollo/release-action@6c75be85e571768fa31b40abf38de58ba0397db5 # v1.13.0
         with:
           artifacts: "pairdrop-cli/pairdrop-cli.zip"
-          prerelease: ${{ steps.release-tag.outputs.is_beta == 'true' }}
+          prerelease: ${{ steps.release-tag.outputs.is_prerelease == 'true' }}
           token: ${{ secrets.GITHUB_TOKEN }}

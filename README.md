@@ -2,37 +2,43 @@
   <img src="public/images/wispdrop.svg" alt="WispDrop 图标" width="96" height="96">
 </a>
 
+<a name="project-status"></a>
+
 # WispDrop
 
 **简体中文** · [English](README.en.md)
 
-WispDrop 让手机和电脑直接在浏览器里互传文件、链接和文字，无需注册或安装专用客户端。两台设备打开同一个 WispDrop 实例，选中对方即可发送；发送文件时，需要对方先接受。
+WispDrop 是一个跨设备互传文件、链接和文字的网站。局域网和公网都能用，打开浏览器即可发送，无需注册或安装。支持大文件流式传输和断点续传。
 
-WispDrop 基于 [PairDrop](https://github.com/schlagmichdoch/PairDrop) 二次开发，由本项目独立维护。PairDrop 又源于 [Snapdrop](https://github.com/RobinLinus/snapdrop)。局域网设备发现、通过配对码或二维码保存设备配对关系、临时公共房间和 PWA 安装均来自 PairDrop。
+**[打开 WispDrop](https://wispdrop.109601.xyz)** · [使用指南](docs/how-to.md) · [常见问题](docs/faq.md)
 
-<a name="project-status"></a>
+## 怎么用
 
-## 项目入口
+1. 在要互传的设备上打开同一个 WispDrop 网址。
+2. **在同一局域网**，通常能自动看到对方。**在不同网络**，可以加入同一个临时公共房间，或者用六位码或二维码配对。
+3. 点击或轻触对方的设备卡片选择文件，接收方确认后开始传输。发送链接或文字时，右键点击或长按设备卡片，再粘贴链接或输入文字。
 
-本 GitHub 仓库是 WispDrop 的正式项目入口，提供源代码、文档和问题反馈。要运行自己的实例，请看[部署指南](docs/host-your-own.md)。`pairdrop.net` 是上游 PairDrop 的服务地址，不是 WispDrop 的实例地址。
+通过公网传输时，浏览器会尝试建立 WebRTC 连接。部分网络需要实例配置 TURN 中继才能传输。部署时可参考 [公网传输设置](docs/host-your-own.md#specify-stunturn-servers)。
 
 ## 相比 PairDrop 有哪些改进？
 
-以下比较以本项目分叉时的 [PairDrop 1.11.3](https://github.com/schlagmichdoch/PairDrop/tree/372814cf19d13dcc77300b23f4ff9f638458bb42) 为基线，不代表与上游最新版的比较结果。
+以下改进以 WispDrop 分叉时的 [PairDrop 1.11.3](https://github.com/schlagmichdoch/PairDrop/tree/372814cf19d13dcc77300b23f4ff9f638458bb42) 为比较基线，不代表与上游最新版的比较结果。
 
 | 改进 | 实际作用 |
 | --- | --- |
-| 大文件流式传输 | 发送端控制 WebRTC 发送队列；在支持的浏览器中，接收端可以分块写入用户选择的磁盘文件，或写入浏览器的源私有文件系统（OPFS），无需在内存中保留完整文件。较大的多文件 ZIP 也可以写入 OPFS。 |
-| 文件完整性校验 | 两端均支持时，接收端在传输完成前逐文件进行增量 SHA-256 校验。仍可以接收旧版对端的文件，但会提示未校验。 |
-| 断点续传与保存重试 | 两端与浏览器兼容、且仍有 OPFS 断点时，中断后重新选择同一文件，可以从已匹配的数据继续。若传输已完成但保存失败，只要暂存文件仍在，就可以重试保存，无需重传。 |
-| 信令加固 | 配对码会过期，且只能使用一次。服务端限制配对尝试，转发信令前检查房间成员资格；只有配置了可信代理跳数才会使用转发的客户端 IP。 |
-| 多 STUN 服务器（beta.2 / beta.3 镜像） | [内置四个 STUN 地址](docs/host-your-own.md#wispdrop-beta3-built-in-stun-list-ice-diagnostics-and-nat-heuristic)。如果某个服务器在当地或当前网络不可达，浏览器仍可尝试用其他服务器收集连接候选，减少对单一服务器的依赖，但不保证跨网直连。 |
-| 网络变化重连（beta.3 镜像） | Wi-Fi 或网卡切换时先等待服务端心跳，确认静默才重连；保留同一 peerId 和房间，不因网络信息变化主动发送断开。 |
-| 直连失败提示与 NAT 启发式（beta.3 镜像） | 页脚显示 `NAT4-like`、`STUN blocked` 或 `unknown`；直连失败时提示可能是对称 NAT/CGNAT、防火墙或网络限制。它是客户端启发式，不显示精确 NAT1～NAT4，也不显示 `cone-like`；没有 TURN 时仍可能不出卡片。 |
-| 隐私与缓存 | 带配对、房间或分享参数的链接只按原 URL 取网，不进入运行期缓存；服务端日志与页面日志不打印请求 URL、配对码或分享内容。 |
-| 微信与 QQ 内置浏览器提示 | 识别到这些内置浏览器时，会提示用户用设备的默认浏览器打开 WispDrop。 |
+| 大文件流式传输 | 发送端限制 WebRTC 发送队列的大小。支持的浏览器可分块写入磁盘或浏览器源私有文件系统（OPFS），较大的多文件 ZIP 也可用 OPFS 暂存，无需在内存中保留完整文件。 |
+| 断点续传和保存重试 | 两端兼容且接收端仍保留断点时，发送方重新选择原文件，接收方再次接受，即可接着传。传完后如果保存失败，只要暂存文件仍在，就可以再次保存，无需重传。 |
+| 文件完整性校验 | 两端都支持时，接收端会在传输完成前逐文件校验 SHA-256。接收旧版设备的文件时，会提示本次传输未校验。 |
+| 默认配置多个 STUN 节点 | 内置[四个 STUN 地址](docs/host-your-own.md#built-in-stun-list-ice-diagnostics-and-nat-heuristic)，降低跨地区传输对单个节点的依赖。如果部分地区无法访问某个节点，浏览器仍可通过其他可达节点尝试建立 WebRTC 直连，但不保证一定成功。 |
+| 网络变化后重连 | Wi-Fi 或网卡切换时先等待服务端心跳，确认连接静默才重连；保留同一设备标识和房间，不因网络信息变化主动断开。 |
+| 直连失败提示与 NAT 判断 | 页脚显示 `NAT4-like`、`STUN blocked` 或 `unknown`；直连失败时提示可能是对称 NAT/CGNAT、防火墙或网络限制。这是客户端启发式判断，不显示精确的 NAT1～NAT4，也不会显示 `cone-like`；没有 TURN 中继时仍可能看不到设备。 |
+| 配对和信令加固 | 配对码会过期且只能用一次。服务端限制配对尝试次数，在转发信令前检查房间成员资格，并且仅在配置了可信代理跳数时使用转发的客户端 IP。 |
+| 隐私与缓存 | 带配对、房间或分享参数的链接只按原 URL 请求网络，不写入运行期缓存；页面日志不打印请求 URL、配对码或分享内容。 |
+| 微信和 QQ 内置浏览器提示 | 检测到这些内置浏览器时，会提示使用设备的默认浏览器打开 WispDrop。 |
 
-文件数据通常通过 WebRTC DataChannel 传输。服务端提供应用页面，并负责设备发现、配对和信令。跨网络时，看到对方不代表一定能传文件：部分网络需要配置 TURN 中继，WebSocket 回退默认关闭。流式传输、续传和安装取决于浏览器支持，不能据此保证所有浏览器都支持或承诺统一的文件大小上限。
+浏览器要求和断点保留规则见 [常见问题](docs/faq.md)。
+
+文件和文字通常通过 WebRTC 传输。服务端负责设备发现、配对和信令，WebSocket 数据回退默认关闭。跨网络时，看到对方不代表一定能传文件：部分网络需要配置 TURN 中继。技术细节见 [项目架构](docs/architecture.md)。
 
 ## 从源码运行
 
@@ -43,18 +49,20 @@ npm ci
 npm start -- --localhost-only
 ```
 
-在运行服务的机器上打开 `http://127.0.0.1:3000`。这只用于本机验证，其他设备无法通过该回环地址访问。如果要在多台设备上使用，请参考[部署指南](docs/host-your-own.md)及[开发说明](docs/development.md)中的 HTTPS、可信代理和 ICE 配置。上游 PairDrop 镜像不包含本项目的改动。
+在运行服务的设备上打开 <http://127.0.0.1:3000>，即可在本机试用。要让其他设备访问自己的实例，请参阅 [部署指南](docs/host-your-own.md) 和 [开发说明](docs/development.md)，其中涵盖 Docker、HTTPS、可信代理和 ICE 配置。上游 PairDrop 镜像不包含本项目的改动。
 
 - [使用指南](docs/how-to.md) · [常见问题](docs/faq.md) · [项目架构](docs/architecture.md)
 - [报告问题或提出需求](https://github.com/Vikrant-Aleph/WispDrop/issues/new/choose) · [贡献指南](CONTRIBUTING.md)
-- 翻译文件继承自 PairDrop。上游翻译通过 [Hosted Weblate](https://hosted.weblate.org/engage/pairdrop/) 维护。
+- 翻译文件继承自 PairDrop，上游翻译通过 [Hosted Weblate](https://hosted.weblate.org/engage/pairdrop/) 维护。
 
 ## 许可证与项目来源
 
-本仓库采用 **GNU 通用公共许可证第 3 版**（`GPL-3.0-only`），保留了上游的[许可证原文](LICENSE)。传输、信令和 WispDrop 品牌等修改记录于本分支（2026 年 12 月）。感谢 PairDrop 作者 **schlagmichdoch** 及其贡献者，也感谢 Snapdrop 作者 **Robin Linus** 及其贡献者。源码保留原有版权声明；继承功能的致谢详见[上游 README](https://github.com/schlagmichdoch/PairDrop/blob/372814cf19d13dcc77300b23f4ff9f638458bb42/README.md)。
+WispDrop 基于 PairDrop 开发并独立维护。PairDrop 源于 [Snapdrop](https://github.com/RobinLinus/snapdrop)。局域网发现、设备配对、临时公共房间和 PWA 安装继承自 PairDrop。上游项目地址为 <https://github.com/schlagmichdoch/PairDrop>。
+
+本项目采用 **GNU 通用公共许可证第 3 版**（`GPL-3.0-only`），保留上游的 [许可证原文](LICENSE) 和源码中的版权声明。感谢 PairDrop 作者 **schlagmichdoch**、Snapdrop 作者 **Robin Linus** 及两个项目的贡献者。完整致谢见 [上游 README](https://github.com/schlagmichdoch/PairDrop/blob/372814cf19d13dcc77300b23f4ff9f638458bb42/README.md)。
 
 - 本仓库：<https://github.com/Vikrant-Aleph/WispDrop>
 - 上游：<https://github.com/schlagmichdoch/PairDrop>
 - [第三方声明与对应源码](THIRD-PARTY-NOTICES.md) · [随附的许可文本](licenses/)
 
-公开发布的产物应从本仓库已公开的提交或标签构建，并标明确切版本。容器产物可查看 OCI 源码与修订标签，CLI 压缩包可查看随附的 `SOURCE` 文件。公开网站应让访客能找到许可证、第三方声明和对应版本的源码，具体见[发布前核对清单](docs/development.md#公开网站发布前核对)。
+公开发行版本应标明对应的公开提交或标签。容器产物可查看 OCI 源码与修订标签，CLI 压缩包可查看随附的 `SOURCE` 文件。公开网站应提供许可证、第三方声明和对应源码。详见 [发布前核对清单](docs/development.md#公开网站发布前核对)。

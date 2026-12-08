@@ -95,8 +95,8 @@ test('product entry serves a local RTC_CONFIG file and keeps WS heartbeats', {ti
     await expectRtcConfig(t, path, rtcConfig);
 });
 
-test('product entry serves the beta.2 RTC file verbatim with no WS fallback', {timeout: 15000}, async t => {
-    const path = fileURLToPath(new URL('../../rtc_config.beta.json', import.meta.url));
+test('product entry serves the shipped default RTC file verbatim with no WS fallback', {timeout: 15000}, async t => {
+    const path = fileURLToPath(new URL('../../rtc_config.default.json', import.meta.url));
     const config = JSON.parse(await readFile(path, 'utf8'));
     await expectRtcConfig(t, path, config);
 });

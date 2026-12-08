@@ -5,7 +5,7 @@ import {runInNewContext} from 'node:vm';
 
 const read = path => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const networkSource = read('public/scripts/network.js');
-const rtcConfig = JSON.parse(read('rtc_config.beta.json'));
+const rtcConfig = JSON.parse(read('rtc_config.default.json'));
 const urls = [
     'stun:stun.miwifi.com:3478',
     'stun:stun.chat.bilibili.com:3478',
@@ -56,10 +56,10 @@ function signalingFixture() {
 
 const turn = () => new Promise(resolve => setImmediate(resolve));
 
-test('beta image selects all four public STUN URLs with no credentials or fallback', () => {
+test('the shipped default selects all four public STUN URLs with no credentials or fallback', () => {
     assert.deepEqual(rtcConfig, {iceServers: [{urls}]});
     const docker = read('Dockerfile');
-    assert.match(docker, /^ENV RTC_CONFIG=\/home\/node\/app\/rtc_config\.beta\.json\r?$/m);
+    assert.match(docker, /^ENV RTC_CONFIG=\/home\/node\/app\/rtc_config\.default\.json\r?$/m);
     assert.match(docker, /^ENV WS_FALLBACK=false\r?$/m);
 });
 

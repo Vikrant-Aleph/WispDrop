@@ -24,3 +24,16 @@
 - 按用户「改好就发 beta-3」指示，在修正 REVIEW-008 R-011 记录后提交 `fe537b151bfe8d4b877f39c9f952a4844fd0c4a5`（47 路径，含记录），推送 `origin/beta/v1.11.5-beta.3` 并推送注释标签 `v1.11.5-beta.3`。
 - 远端核对：`git ls-remote` 显示分支与标签均解析到 `fe537b1`；`refs/heads/master` 仍为 `9540077`，beta.1/beta.2 标签未移动。发布前门禁：`check` 0 问题、`test:check` 83/83、`test:security` 10/10、完整浏览器回环通过。
 - 标签推送会触发仓库既有的 GHCR 镜像与 Zip Release 工作流，并因 beta 标签分类器标为预发布；实际运行结果以 GitHub Actions 记录为准，本轮未联网核对构建结果，也不代为声称镜像已可拉取。
+
+## 正式版 1.11.5（2026-12-08）
+
+用户指示：把当前 beta 转为正式版 1.11.5、删除项目内一切 beta 描述、用新稿替换双语 README（「相比 PairDrop」章节与旧 README 合并）、把中英混杂的 FAQ 统一并酌情补充问题。
+
+- 版本与默认配置：`package.json`/`package-lock.json` 为 `1.11.5`；`rtc_config.beta.json` 更名为 `rtc_config.default.json`，Dockerfile 改为默认指向它并去掉「test image only」注释，运维仍可用 `RTC_CONFIG` 覆盖或设 `false` 回到上游单 STUN 默认。
+- 发布工具：`dev/ci/classify-beta-tag.mjs`→`classify-release-tag.mjs`，输出 `is_prerelease`；两个发布工作流同步；测试 `beta-workflows`→`release-tags`。预发布命名规则本身保留，仅去掉 beta 专用的措辞。
+- 缓存：`.20`→`v1.11.5-wispdrop.21`，旧世代清除列表含 `.13`～`.20`；图标/OPFS/浏览器断言同步。
+- 语言包：四条失败提示中的「本 beta」改为「本次构建」，不再出现 beta 字样。
+- 文档：双语 README 按用户新稿重写，「相比 PairDrop」合并旧 README 的多 STUN、网络变化重连、NAT 启发式、隐私与缓存条目；移除失效锚点 `turn-server-for-internet-transfer`，改用 `#specify-stunturn-servers`；`host-your-own` 的 beta 小节改为通用的内置 STUN/诊断/NAT 说明；`development` 去除 beta.3 措辞并更新脚本名。
+- FAQ：`docs/faq.md` 统一为中文，按「传输文件 / 找不到设备或连不上 / 安装与浏览器 / 使用技巧 / 隐私与安全 / 项目与贡献」分组，保留原全部问答并新增「支持哪些浏览器」「内置浏览器为何只显示提示」「局域网看不到对方」「跨网配对成功但无卡片」「NAT 徽标含义」「配对/房间链接是否会被记录」。
+
+验证：`npm run check` 0 问题（30 JS / 56 JSON / 172 资源引用）；`npm run test:check` 83/83；`npm run test:security` 10/10；完整浏览器回环 `--network-recovery --guard --stream --integrity --resume --ice-probe --sw-log-privacy` 退出 0（85.5 s）；完整套件 172/175，仅未改动 CLI 三项（Windows 检出 CRLF），隔离 LF 原件 + Git Bash 复跑 3/3；README/FAQ 本地链接与跨文档锚点全部可解析。

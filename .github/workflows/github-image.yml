@@ -33,7 +33,7 @@ jobs:
 
       - name: Classify release tag
         id: release-tag
-        run: node dev/ci/classify-beta-tag.mjs
+        run: node dev/ci/classify-release-tag.mjs
 
       - name: Setup qemu
         uses: docker/setup-qemu-action@68827325e0b33c7199eb31dd4e31fbe9023e06e3 # v3.0.0
@@ -61,7 +61,7 @@ jobs:
           labels: |
             org.opencontainers.image.licenses=GPL-3.0-only
           flavor: |
-            latest=${{ steps.release-tag.outputs.is_beta == 'true' && 'false' || 'auto' }}
+            latest=${{ steps.release-tag.outputs.is_prerelease == 'true' && 'false' || 'auto' }}
           tags: |
             type=ref,event=tag
 

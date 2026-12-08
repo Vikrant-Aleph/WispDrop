@@ -11,4 +11,5 @@
 - 当前实施候选：`D:\project\WispDrop-beta.2` / `beta/v1.11.5-beta.3`（从 beta.2 提交 `6ff10bb` 起），工作区含 SPEC-004/PLAN-004/DECISIONS、证据与本轮**未暂存、未提交**的产品改动；未推送、无 beta.3 标签。产品改动与自检以 [IMPLEMENTATION-007](IMPLEMENTATION-007.md) 为准（绑定 REVIEW-007 四项 P3 修复后的 29 路径候选 `b37fb9…2a9c`）；[IMPLEMENTATION-006](IMPLEMENTATION-006.md) 保留为 REVIEW-007 的审查对象，已按 R-007 更正计数。R-007～R-010 状态 `FIXED_PENDING_REVIEW`，见 [FIXES](FIXES.md)。
 - 授权（2026-12-08）：负责人对 D-001～D-007 的答复构成 [SPEC-004](SPEC-004.md) 的批准依据；授权本地实施、验证与送审，**不授权**推送 `beta/v1.11.5-beta.3`、打标签、发镜像或部署。
 - beta.3 发布（2026-12-08）：按用户「改好就发 beta-3」指示，提交 `fe537b151bfe8d4b877f39c9f952a4844fd0c4a5` 并推送 `origin/beta/v1.11.5-beta.3` 与标签 `v1.11.5-beta.3`（`ls-remote` 核实两者同指向 `fe537b1`）。GHCR 镜像/预发布 Release 由既有标签工作流构建，实际结果未联网核对。`master` 仍为 `9540077`，beta.1/beta.2 标签未移动，未合并上游。
+- 正式版 1.11.5（2026-12-08）：用户要求把当前 beta 转为正式版、删除项目内 beta 描述、按新稿重写双语 README（合并「相比 PairDrop」章节）并把 FAQ 统一为中文。据此：版本号 `1.11.5`，`rtc_config.beta.json`→`rtc_config.default.json`（Dockerfile 默认改指向它，不再是测试镜像专用），缓存世代 `v1.11.5-wispdrop.21`，发布标签分类器改为 `is_prerelease`，README/FAQ/语言包与文档去除 beta 措辞。未改服务端、信令协议、发现/配对语义或 STUN 列表。
 - [实时进度](PROGRESS.md)。T-0005、T-0006、T-0007 作为历史证据，不重开。
