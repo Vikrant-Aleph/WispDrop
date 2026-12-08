@@ -550,10 +550,6 @@ footer .logo {
     gap: 6px;
 }
 
-.nat-type-row {
-    margin-top: 6px;
-}
-
 .badge-nat-type {
     --badge-color: var(--nat-type-color);
     word-break: keep-all;

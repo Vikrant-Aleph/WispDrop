@@ -50,3 +50,15 @@
 - 删除：本地分支 `beta/v1.11.5-beta.1/2/3` 已删除；worktree `D:\project\WispDrop-beta.2` 已注销并删除目录；现仅剩 `D:\project\WispDrop` / `master`。标签 `v1.11.5-beta.1/2/3` 保留。
 - 合并后验证（在 master 上）：`npm run check` 0 问题；`npm run test:check` 84/84；`npm run test:security` 10/10；工作区干净。
 - 状态：`master` 领先 `origin/master` 8 个提交，**未推送**；无 `v1.11.5` 正式标签；远端 `origin/beta/v1.11.5-beta.1/2/3` 分支仍存在。
+
+## REVIEW-009 三项 P3 处理（2026-12-08）
+
+REVIEW-009 作有条件通过（R-007～R-011 全部 `VERIFIED`），提出 3 项 P3。逐项复核均属实并已修复，详见 [FIXES](FIXES.md#review-009-处理2026-12-08)：
+
+- R-012：`IMPLEMENTATION-009` 的指纹 `e65be5f…` 无法复现（提交前工作区口径未记录）；已作废，改为以 `git diff 2265d85 2189860` 的 7 个产品路径为权威范围。
+- R-013：`.nat-type-row` 无消费者，删除 3 行死 CSS；渲染不变，缓存世代维持 `.22`。
+- R-014：[IMPLEMENTATION-008](IMPLEMENTATION-008.md) 与 TASK 的「已发布」措辞与实测矛盾；改为「正式版元数据已就绪、尚未发布」，并注明发布需另行授权。
+
+验证：`check` 0 问题、`test:check` 84/84、`test:security` 10/10、完整浏览器回环 64.2 s、`git diff --check` 干净。三项状态 `FIXED_PENDING_REVIEW`，需独立复审。未推送、未打 `v1.11.5` 标签。
+
+**待负责人决定**：REVIEW-009 R-014 指出的发布意图——是否打 `v1.11.5` 标签、推送 `master` 并让托管 CI 构建镜像与 Release。这属于新的授权节点，本轮未执行。

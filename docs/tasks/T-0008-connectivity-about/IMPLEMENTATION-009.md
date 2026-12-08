@@ -42,8 +42,12 @@ Windows / Node 24.18.0 / npm 11.16.0 / Chrome 158.0.8127.108；沿用现有依�
 
 ## 候选
 
-- 相对 `2265d85` 的 7 个非任务路径，内容指纹 SHA-256 `e65be5fadaf4d93465cf6e8cd2050e3d159137257b1eaabe7794cedf787f3eb9`。
-- 已提交为 `2189860`，并随 beta 分支合并进入 `master`（合并提交 `d998262`）；审查方可用 `git show 2189860` 或 `git diff 2265d85 2189860` 复核，当前工作区无未提交差异。
+- 权威范围：提交区间 `git diff 2265d85 2189860` 的 **7 个产品路径**（任务目录内的 3 个记录路径不计入）：
+  `public/index.html`、`public/styles/styles-main.css`、`public/service-worker.js`、
+  `dev/checks/browser-loopback.mjs`、`dev/checks/connectivity-about.test.mjs`、
+  `dev/checks/icon-assets.test.mjs`、`dev/checks/opfs-download-worker.test.mjs`。
+- 已提交为 `2189860`，并随 beta 分支合并进入 `master`（合并提交 `d998262`）。审查方可用 `git diff 2265d85 2189860` 或 `git show 2189860` 复核，当前工作区无未提交差异。
+- **更正（REVIEW-009 R-012）**：初版报告曾给出内容指纹 `e65be5fa…3eb9`，那是在提交前对工作区状态计算的，未记录状态前缀、字节来源与任务目录排除口径，事后无法唯一复现。该指纹已作废，改用上面的提交区间作为权威范围。
 
 ## 剩余风险与待确认
 

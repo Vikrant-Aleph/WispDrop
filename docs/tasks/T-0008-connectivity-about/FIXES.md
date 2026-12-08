@@ -12,6 +12,9 @@
 | R-002 / P3 残余 | [REVIEW-004](REVIEW-004.md#L47) | P3 / P3 | 敏感参数只走网络、不读写运行期缓存；应用壳取网失败仅回退精确无查询串预缓存页；保留重定向防护。 | `VERIFIED`（[REVIEW-005](REVIEW-005.md#L46)）；缓存世代 `.18`。 |
 | R-005 / P3 残余 | [REVIEW-004](REVIEW-004.md#L65-L68) | P3 / P3 | 广播原文与 RTC/WS peer ID 日志已泛化，事件与断线行为未变。 | `VERIFIED`（[REVIEW-005](REVIEW-005.md#L47)）。 |
 | R-011 | [REVIEW-008](REVIEW-008.md#L70-L79) | P3 / P3 | 006 绑定 `3d8fa16…29fe` 却混入返修后的 83/83、172/175、86.7 s 与两条新增阶段。已恢复为该快照当时的 82/82、171/174、75.3 s 并删去两条新增行，顶部标注快照边界与 007 指针。 | `FIXED_PENDING_REVIEW`；核对指纹与验证表对应同一快照，未改产品代码。 |
+| R-012 | [REVIEW-009](REVIEW-009.md#L71-L78) | P3 / P3 | 属实。`e65be5f…3eb9` 是提交前对工作区计算的，未记录状态前缀与字节来源，事后无法重建。作废该指纹，改为引用 `git diff 2265d85 2189860` 的 7 个产品路径。 | `FIXED_PENDING_REVIEW`；按新口径给出的提交区间可完整复核。 |
+| R-013 | [REVIEW-009](REVIEW-009.md#L80-L87) | P3 / P3 | 属实。`.nat-type-row` 无任何 HTML/JS/测试消费者（全仓 grep 仅命中 CSS 自身），左移布局改用 `.discovery-row` 后遗留。删除 3 行规则。 | `FIXED_PENDING_REVIEW`；`grep nat-type-row` 为空，静态门禁 0 问题、常设 84/84、浏览器回环通过。 |
+| R-014 | [REVIEW-009](REVIEW-009.md#L89-L96) | P3 / P3 | 属实。[IMPLEMENTATION-008](IMPLEMENTATION-008.md#L6) 写「转正式版并发布」与实测（无标签、未推送、无镜像）矛盾；TASK 第 14 行也只说「转为正式版」。改为「元数据已就绪、尚未发布」，并注明发布需另行授权。 | `FIXED_PENDING_REVIEW`；文字与 `git tag` / `git ls-remote` / 无镜像记录一致。 |
 | R-007 | [REVIEW-007](REVIEW-007.md#L69-L76) | P3 / P3 | 候选拆分与完整套件计数不准确；TASK 分支与「无未提交差异」自相矛盾。已更正为 27 修改 + 2 未跟踪、171/174、4 项红灯，并修正 TASK 状态。 | `FIXED_PENDING_REVIEW`；复算 `git status` 分类与套件计数一致。 |
 | R-008 | [REVIEW-007](REVIEW-007.md#L78-L85) | P3 / P3 | 徽标 `nat-type` 接线与 `translation-loaded` 重放无自动化断言。新增真实 `FooterUI` 用例；删除接线行使其单独失败。 | `FIXED_PENDING_REVIEW`；变异实验通过，见 [IMPLEMENTATION-006](IMPLEMENTATION-006.md#验证)。 |
 | R-009 | [REVIEW-007](REVIEW-007.md#L87-L94) | P3 / P3 | 浏览器回环未触发 `navigator.connection` 的 `change`。新增阶段断言 socket 仍 OPEN、无替换 socket、无 `disconnect`、peerId 与卡片保留；回退旧逻辑时该阶段失败。 | `FIXED_PENDING_REVIEW`；浏览器 86.7 s 通过，旧逻辑红灯已验证。 |
@@ -74,3 +77,19 @@ Windows / Node `24.18.0` / npm `11.16.0` / Chrome `158.0.8127.108`。使用现�
 [REVIEW-008](REVIEW-008.md) 对 beta.3 候选（29 路径、`b37fb93…2a9c`）作通过，仅提 R-011 一项 P3：IMPLEMENTATION-006 绑定旧指纹 `3d8fa16…29fe`，但验证表被写入了返修后的计数与浏览器阶段。核实属实。已按“报告数字必须与其绑定快照一致”恢复 006 的 82/82、171/174、75.3 s，并删除只属于新候选的两行证据；返修后的 83/83、172/175、86.7 s 与两条新增阶段保留在 [IMPLEMENTATION-007](IMPLEMENTATION-007.md)。本次只改任务目录记录，未动产品代码，候选指纹不变。
 
 用户随后指示“改好就发 beta-3”：据此提交当前候选、推送 `beta/v1.11.5-beta.3` 并打 `v1.11.5-beta.3` 标签，由仓库既有标签工作流构建 GHCR 镜像与预发布 Release；不移动 `master`、不移动 beta.1/beta.2 标签、不合并上游。
+
+## REVIEW-009 处理（2026-12-08）
+
+[REVIEW-009](REVIEW-009.md) 对合并后的 `master`（`3db6dca`）作有条件通过：R-007～R-011 全部 `VERIFIED`，另提 3 项 P3（R-012 指纹不可复现、R-013 死 CSS、R-014 发布口径），并指出 R-014 的发布意图需负责人确认。
+
+逐项复核均属实：
+
+- **R-012**：用提交区间重算 7 个产品路径，得到 `1b03d252…`；`e65be5f…` 在多种合理口径（状态前缀、blob vs 工作区、父/子提交、含/不含任务目录）下都无法复现。根因是原值取自提交前的工作区状态且未记录计算口径——这是记录方法问题，不是代码问题。已改为以提交区间为权威范围。
+- **R-013**：`Get-ChildItem | Select-String 'nat-type-row'` 全仓只命中 CSS 自身；该规则是「徽标在方框下方」那一版布局的遗留，改为左侧 `.discovery-row` 后失去消费者。已删除。
+- **R-014**：确认 `git tag --list 'v1.11.5'` 为空、`master` 领先 `origin/master` 9 个提交、无 GHCR/Release 记录，与「已发布」的措辞矛盾。已改为「正式版元数据已就绪、尚未发布」。
+
+**缓存世代不递增的判断**：R-013 改的是 `styles-main.css`，但删除的是无消费者的规则，渲染结果不变；且 `master` 尚未推送、没有任何客户端装着 `.22` 缓存。因此保持 `.22`，不制造无意义的世代。若后续为其他原因再改 CSS，随那次一起递增。
+
+本轮只改记录与 3 行死 CSS，未改需求口径、公共契约、信令或布局行为，属局部修复；按项目约定记入本台账，不另生成实施报告。
+
+验证：`npm run check` 退出 0（30 JS / 56 JSON / 172 资源引用）；`npm run test:check` 84/84；`npm run test:security` 10/10；`node dev/checks/browser-loopback.mjs --network-recovery --guard --stream --integrity --resume --ice-probe --sw-log-privacy` 退出 0（64.2 s）；`git diff --check` 退出 0。
