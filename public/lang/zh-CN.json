@@ -13,7 +13,9 @@
         "pair": "配对设备",
         "room": "临时房间",
         "lineage": "项目源自：",
-        "notices": "第三方声明与对应源码"
+        "notices": "第三方声明与对应源码",
+        "install-help": "安装帮助",
+        "install-instructions": "用浏览器菜单中的「安装应用」；iPhone 可在 Safari 的分享菜单选择「添加到主屏幕」。如果系统仍显示「正在安装」，这个进度由浏览器或系统管理。"
     },
     "header": {
         "about_title": "关于 WispDrop",
@@ -197,9 +199,9 @@
         "files-incorrect": "文件不正确",
         "file-transfer-completed": "文件传输已完成",
         "connecting": "连接中…",
-        "nat4-failure": "直连未能建立。你的网络可能是对称 NAT（NAT4）或 CGNAT；本次构建没有 TURN 中继。可尝试更换网络，或使用带 TURN 的构建。",
-        "stun-blocked": "直连未能建立，且未观察到 STUN 反射候选。STUN/UDP 可能被防火墙、VPN 或浏览器策略限制；本次构建没有 TURN 中继。",
-        "direct-connection-failed": "直连未能建立。可能是 NAT、防火墙或网络条件限制；本次构建没有 TURN 中继。",
+        "nat4-failure": "直连未能建立。你的网络可能是对称 NAT（NAT4）或 CGNAT；当前服务未提供 TURN 中继。可尝试更换网络。",
+        "stun-blocked": "直连未能建立，且未观察到 STUN 反射候选。STUN/UDP 可能被防火墙、VPN 或浏览器策略限制；当前服务未提供 TURN 中继。",
+        "direct-connection-failed": "直连未能建立。可能是 NAT、防火墙或网络条件限制；当前服务未提供 TURN 中继。",
         "ios-memory-limit": "向 iOS 发送文件 一次最多只能发送 200 MB",
         "rate-limit-join-key": "已达连接限制。请等待 10秒 后再试。",
         "pairing-too-many-misses": "配对码连续输错 5 次，本次配对已结束。请重新打开配对窗口。",

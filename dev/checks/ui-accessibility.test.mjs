@@ -142,7 +142,7 @@ test('control boundaries use the contrast token while separators stay quiet', ()
     assert.match(blockAfter(deferredCss, 'x-dialog x-paper {'), /border: 1px solid var\(--edge\)/);
 });
 
-test('the repository has a home entry and one shared, square GitHub mark', () => {
+test('the repository keeps a compact, accessible home mark and one shared GitHub symbol', () => {
     for (const [selector, label] of [['id="repo-link"', 'home'], ['id="about-github-link"', 'About']]) {
         const anchor = new RegExp(`<a[^>]*${selector}[^>]*>`).exec(page)?.[0];
         assert.ok(anchor, `missing the ${label} repository entry`);
@@ -151,18 +151,26 @@ test('the repository has a home entry and one shared, square GitHub mark', () =>
         assert.match(anchor, /target="_blank"/, `the ${label} entry opens outside the app shell`);
         assert.match(anchor, /rel="[^"]*\bnoopener\b/, `the ${label} entry must sever window.opener`);
         assert.match(anchor, /rel="[^"]*\bnoreferrer\b/, `the ${label} entry must not leak the referrer`);
+        // The mark is the link, so the accessible name cannot come from the SVG: it needs
+        // an explicit label. Only the tooltip is translated through the shipped key.
+        assert.match(anchor, /aria-label="GitHub"/, `${label}: the icon-only entry needs an accessible name`);
+        assert.match(anchor, /data-i18n-key="about\.github"/, `${label}: the entry reuses the shipped key`);
+        assert.match(anchor, /data-i18n-attrs="title"/, `${label}: only the tooltip is localized`);
     }
-    // The home entry is reachable from the footer, not only from About or the overflow menu.
+    // The home entry stays in the footer, reachable without About or the overflow menu,
+    // but it is a compact mark rather than the old full-width labelled row.
     const footerStart = page.indexOf('<footer class="site-footer');
     assert.notEqual(footerStart, -1, 'the shell still needs its footer');
     const footer = page.slice(footerStart, page.indexOf('</footer>', footerStart));
     assert.match(footer, /id="repo-link"/, 'the home entry lives in the existing footer');
     const nav = page.slice(page.indexOf('<nav id="site-tools"'), page.indexOf('</nav>'));
     assert.doesNotMatch(nav, /id="repo-link"/, 'the home entry must not hide behind the overflow menu');
-    // The home entry is labelled by visible text from an existing pack, not a new key.
     const homeAnchor = /<a[^>]*id="repo-link"[^>]*>([\s\S]*?)<\/a>/.exec(page)[1];
-    assert.match(homeAnchor, /data-i18n-key="about\.github_title"/, 'the home entry reuses the shipped label key');
     assert.match(homeAnchor, /href="#github"/, 'the home entry paints the shared GitHub symbol');
+    assert.doesNotMatch(homeAnchor, /data-i18n-key="about\.github_title"/,
+        'the compact entry must not reintroduce the visible text label');
+    assert.equal(homeAnchor.replace(/<svg[\s\S]*?<\/svg>/g, '').trim(), '',
+        'the entry is icon-only: a text node would widen the footer identity row');
 
     // One 24×24 square symbol for both entries, with no clipping.
     const symbol = /<symbol id="github"[^>]*>/.exec(page)?.[0];
@@ -195,16 +203,65 @@ test('the About page keeps a distinct FAQ entry next to the repository entry', (
         'the repository entries must be real links, not script-only buttons');
 });
 
-test('radar waves are five staggered, stronger rings behind the content', () => {
+test('the compact install fallback is a disclosure, never a second install button', () => {
+    const start = page.indexOf('<details id="install-help"');
+    assert.notEqual(start, -1, 'the compact install help is missing from the overflow menu');
+    const help = page.slice(start, page.indexOf('</details>', start));
+    const tag = /<details[^>]*>/.exec(help)[0];
+    assert.match(tag, /class="install-help"/);
+    // The controller decides when the fallback is offered; a stale shell must not show it.
+    assert.match(tag, /hidden/, 'the help starts concealed and is driven by the install controller');
+
+    // The label lives on the inner span. Putting the i18n key on <summary> would replace
+    // the disclosure's icon and its open/closed affordance.
+    const summary = /<summary[^>]*>([\s\S]*?)<\/summary>/.exec(help);
+    assert.ok(summary, 'the fallback needs a summary disclosure');
+    assert.doesNotMatch(summary[0].slice(0, summary[0].indexOf('>') + 1), /data-i18n-key=/,
+        'the summary itself must not carry the label key');
+    assert.match(summary[1], /<span data-i18n-key="interface\.install-help" data-i18n-attrs="text">/);
+    assert.match(help, /<p[^>]*data-i18n-key="interface\.install-instructions" data-i18n-attrs="text">/);
+
+    // It shares the overflow menu (behind #expand on narrow screens) and stays before About.
+    const options = page.indexOf('<div id="site-options">');
+    const about = page.indexOf('<a href="#about"', options);
+    assert.ok(options !== -1 && start > options && start < about,
+        'the help belongs to the overflow menu, before the About link');
+    // The real install control keeps its hidden pre-event contract in the same menu.
+    const install = /<button[^>]*id="install"[^>]*>/.exec(page)?.[0];
+    assert.ok(install, 'the install button is missing');
+    assert.match(install, /hidden/, 'no install event means no install button');
+    assert.match(install, /data-i18n-key="header\.install"/);
+
+    // The controller offers the help only in the compact shell with no prompt to hand out,
+    // and a pending/accepted prompt is not an installation.
+    const main = read('public/scripts/main.js');
+    assert.match(main, /matchMedia\('\(max-width: 600px\)'\)/, 'the help follows the header breakpoint');
+    assert.match(main, /!this\.installed && !this\.pending && !canOffer && this\._isCompact\(\)/,
+        'the help never appears next to a live install entry or after installation');
+    assert.match(main, /this\.\$help\.removeAttribute\('hidden'\)/);
+    assert.match(main, /this\.\$help\?\.setAttribute\('hidden', ''\)/);
+    assert.doesNotMatch(help, /data-i18n-key="[^"]*installed/i, 'the fallback must not claim a completed install');
+
+    // Every shipped pack that carries the new strings must keep both keys.
+    for (const locale of ['en', 'zh-CN', 'zh-HK', 'zh-TW']) {
+        const pack = JSON.parse(read(`public/lang/${locale}.json`));
+        assert.equal(typeof pack.interface['install-help'], 'string', `${locale}: interface.install-help is missing`);
+        assert.equal(typeof pack.interface['install-instructions'], 'string', `${locale}: interface.install-instructions is missing`);
+        assert.doesNotMatch(pack.interface['install-instructions'], /\binstalled\b|已安装|已安裝/,
+            `${locale}: the help must describe the browser flow, not report a finished install`);
+    }
+});
+
+test('eight equal-gap waves keep flowing and never encode discovery state', () => {
     const radar = blockAfter(mainCss, '.radar {');
     assert.match(radar, /--radar-halo-size: 92vmax/);
-    assert.match(radar, /--radar-cycle: 8s/, 'the five waves share one cycle');
+    assert.match(radar, /--radar-cycle: 16s/, 'one full traverse of the first screen');
     assert.doesNotMatch(radar, /isolation: isolate/, 'negative z-index needs the root stacking context');
     assert.doesNotMatch(blockAfter(mainCss, '\nbody {'), /background:/,
         'the page colour belongs on <html> so the waves paint above the canvas');
+    // The decoration is hidden from assistive technology: it is not a discovery readout.
+    assert.match(page, /<div class="radar opacity-0" aria-hidden="true">/);
 
-    // Every wave is its own element, not a pseudo-element pair: the decoration
-    // needs four to five rings in flight at once.
     const ripple = blockAfter(mainCss, '.radar-ripple {');
     assert.match(ripple, /position: fixed/, 'fixed layers are clipped instead of growing the document');
     assert.match(ripple, /z-index: -1/, 'decoration paints behind all content');
@@ -216,50 +273,70 @@ test('radar waves are five staggered, stronger rings behind the content', () => 
     assert.match(ripple, /border-radius: 50%/);
     assert.match(ripple, /translate: -50% -50%/, 'every ring is concentric with the radar');
 
-    // Five rings, each one fifth of the cycle behind the previous one.
+    // The animation is unconditional. No peer/offline attribute may pause it, so the
+    // decoration cannot double as a live discovery or connectivity indicator.
+    assert.match(ripple, /animation-name: radar-ripple/);
+    assert.match(ripple, /animation-duration: var\(--radar-cycle\)/);
+    assert.match(ripple, /animation-timing-function: linear/,
+        'linear timing keeps every ring at the same outward speed');
+    assert.match(ripple, /animation-iteration-count: infinite/);
+    assert.match(ripple, /animation-delay: var\(--radar-ripple-delay, 0s\)/);
+    assert.doesNotMatch(mainCss, /data-paused/, 'nothing may pause the background decoration');
+
+    // Eight rings, each exactly one ring gap (one eighth of the cycle) behind the
+    // previous one, so they advance at equal radial spacing like the v1.11.5 canvas.
     const delays = [...mainCss.matchAll(/\.radar-ripple:nth-child\((\d)\) \{ --radar-ripple-delay: (-?[\d.]+s); \}/g)]
         .map(match => [Number(match[1]), match[2]]);
-    assert.deepEqual(delays.map(([index]) => index), [1, 2, 3, 4, 5], 'exactly five staggered waves');
-    assert.deepEqual(delays.map(([, delay]) => delay), ['-.4s', '-2s', '-3.6s', '-5.2s', '-6.8s']);
+    assert.deepEqual(delays.map(([index]) => index), [1, 2, 3, 4, 5, 6, 7, 8], 'exactly eight rings');
     const cycle = Number(/--radar-cycle: ([\d.]+)s/.exec(radar)[1]);
-    for (const [, delay] of delays) {
-        assert.ok(Math.abs(Number.parseFloat(delay)) < cycle, `delay ${delay} must stay inside one ${cycle}s cycle`);
+    const seconds = delays.map(([, delay]) => Number.parseFloat(delay));
+    assert.equal(seconds[0], 0, 'the first ring starts the cycle');
+    for (const value of seconds) {
+        assert.ok(Math.abs(value) < cycle, `delay ${value}s must stay inside one ${cycle}s cycle`);
     }
-    const phases = delays.map(([, delay]) => (cycle + Number.parseFloat(delay)) / cycle).sort((a, b) => a - b);
-    for (let i = 1; i < phases.length; i++) {
-        assert.ok(Math.abs(phases[i] - phases[i - 1] - 1 / 5) < 1e-9,
-            `ring ${i + 1} must trail ring ${i} by exactly 20 % of the cycle (${JSON.stringify(phases)})`);
+    const gap = cycle / seconds.length;
+    for (let i = 1; i < seconds.length; i++) {
+        assert.ok(Math.abs(Math.abs(seconds[0] - seconds[i]) - i * gap) < 1e-9,
+            `ring ${i + 1} must trail ring ${i} by exactly ${gap}s (${JSON.stringify(seconds)})`);
     }
 
-    // Animation exists only while the existing pause rule is not active.
-    assert.match(mainCss, /\.radar:not\(\[data-paused\]\) \.radar-ripple \{\s*animation-name: radar-ripple;/);
-    assert.match(mainCss, /animation-duration: var\(--radar-cycle\)/);
-    assert.match(mainCss, /animation-iteration-count: infinite/);
-    assert.match(mainCss, /animation-delay: var\(--radar-ripple-delay, 0s\)/);
-    // With a peer or while offline the decoration stops entirely instead of
-    // leaving a frozen ring array that would suggest a live discovery.
-    assert.match(mainCss, /\.radar\[data-paused\] \.radar-ripple \{ animation: none; opacity: 0; \}/);
-
-    // Near the widest spread (0.9 of 92vmax, ~83 % of the long axis) a ring
-    // must still be clearly readable; the old 0.2 wash read as invisible.
+    // Diameter grows linearly: only the endpoints define the size and the timing is
+    // linear, so the rings advance at a constant radial speed with a crisp 2px stroke.
     const rippleKeyframes = blockAfter(mainCss, '@keyframes radar-ripple');
-    assert.match(rippleKeyframes, /0% \{ transform: scale\(\.04\); opacity: 0; \}/);
-    assert.match(rippleKeyframes, /10% \{ opacity: \.58; \}/);
-    assert.match(rippleKeyframes, /55% \{ transform: scale\(\.9\); opacity: \.42; \}/,
-        'the near-full spread frame keeps a readable opacity');
-    assert.match(rippleKeyframes, /85% \{ opacity: \.26; \}/, 'the ring fades out instead of vanishing');
-    assert.match(rippleKeyframes, /100% \{ transform: scale\(1\.02\); opacity: 0; \}/);
+    assert.match(rippleKeyframes, /0% \{ inline-size: calc\(var\(--radar-halo-size\) \* \.03\); opacity: \.32; \}/);
+    assert.match(rippleKeyframes, /100% \{ inline-size: var\(--radar-halo-size\); opacity: 0; \}/);
+    assert.doesNotMatch(rippleKeyframes, /transform:/,
+        'the ring grows its own box, so the 2px outline is not scaled away at the start');
+    assert.equal((rippleKeyframes.match(/inline-size:/g) ?? []).length, 2,
+        'only the endpoints define the diameter; extra frames would break uniform speed');
+    assert.equal((rippleKeyframes.match(/opacity:/g) ?? []).length, 2,
+        'a single fade slope, so the train dims continuously with distance');
 
-    // Reduced motion removes the waves completely: frozen concentric circles
-    // would read as a static radar array, so no frame is kept.
+    // Reduced motion keeps a still ring set, not a frozen animation and not a
+    // discovery readout: it is the same faint background decoration with or without peers.
     assert.match(mainCss, /@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{ animation: none !important/);
-    const reducedRipple = blockAfter(mainCss, '@media (prefers-reduced-motion: reduce) {');
-    assert.match(reducedRipple, /\.radar-ripple \{ display: none; \}/);
-    assert.doesNotMatch(reducedRipple, /\.radar::(?:before|after)/, 'no static concentric frame is kept');
-    assert.doesNotMatch(reducedRipple, /opacity:/, 'reduced motion must not paint a static ring');
+    const reducedRipple = blockAfter(mainCss, '@media \(prefers-reduced-motion: reduce\) {');
+    const still = blockAfter(reducedRipple, '.radar-ripple {');
+    assert.match(still, /animation: none/, 'reduced motion must not run the train');
+    assert.match(still, /opacity: \.14/, 'the still rings stay faint background decoration');
+    const stillSizes = [...reducedRipple.matchAll(/\.radar-ripple:nth-child\((\d)\) \{ inline-size: (calc\(var\(--radar-halo-size\) \* ([\d.]+)\)|var\(--radar-halo-size\)); \}/g)]
+        .map(match => [Number(match[1]), match[2].startsWith('calc') ? Number(match[3]) : 1]);
+    assert.deepEqual(stillSizes.map(([index]) => index), [1, 2, 3, 4, 5, 6, 7, 8], 'eight still rings');
+    const stillGaps = stillSizes.slice(1).map(([, size], i) => size - stillSizes[i][1]);
+    for (const sizeGap of stillGaps) {
+        // The shipped percentages are rounded to three decimals, so allow that precision
+        // rather than requiring bit-identical floats.
+        assert.ok(Math.abs(sizeGap - stillGaps[0]) < 2e-3,
+            `the still rings must keep equal radial gaps (${JSON.stringify(stillSizes)})`);
+    }
+    assert.ok(stillGaps.every(sizeGap => sizeGap > 0), 'the still set must grow outwards');
+    assert.match(reducedRipple, /\.radar-ripple:nth-child\(8\) \{ inline-size: var\(--radar-halo-size\); \}/,
+        'the still set reaches the same outer diameter as the animated one');
+    assert.doesNotMatch(reducedRipple, /data-paused|x-peer|display: none/,
+        'the still set must stay present and independent of peer state');
 
     // The core is a real circle at every breakpoint, so it stays concentric
-    // with the shared centre of the five waves.
+    // with the shared centre of the eight waves.
     const core = blockAfter(mainCss, '\n.radar-core {');
     assert.match(core, /aspect-ratio: 1/);
     assert.match(core, /border-radius: 50%/);
@@ -284,18 +361,42 @@ test('radar waves are five staggered, stronger rings behind the content', () => 
     // coordinates (the layer is fixed; adding scroll would double the offset),
     // and it follows the first screen away as the page scrolls.
     assert.match(ui, /function syncRadarHaloCenter\(\)/);
+    // The rings must be concentric with the visible core, not with the wrapper
+    // box, because the peer list can move the core inside an unchanged radar.
+    assert.match(ui, /const core = radar\.querySelector\('\.radar-core'\)/,
+        'the anchor must measure the visible core');
+    assert.match(ui, /const box = \(core \|\| radar\)\.getBoundingClientRect\(\)/);
     assert.match(ui, /setProperty\('--radar-halo-x'/);
     assert.match(ui, /setProperty\('--radar-halo-y'/);
     assert.doesNotMatch(ui, /Math\.round\(box\.(?:left|top) \+ \(window\.scroll/,
         'fixed coordinates must not add the scroll offset');
     assert.match(ui, /Events\.on\('scroll', syncRadarHaloCenter, \{passive: true\}\)/,
         'a long page must move the decoration out with the first screen');
-    assert.match(ui, /new ResizeObserver\(syncRadarHaloCenter\)/);
+    // A peer arriving swaps the peer list without resizing #center, so the anchor
+    // settles over a bounded run of frames after each layout event and observes the
+    // boxes that actually position the core instead of #center's own size.
+    assert.match(ui, /function watchRadarHaloCenter\(\)/);
+    assert.match(ui, /if \(stable < 6 && frames < 120\)/,
+        'the settle must be bounded and stop once the centre holds');
+    assert.match(ui, /requestAnimationFrame\(step\)/);
+    assert.match(ui, /function observeRadarHaloLayout\(\)/);
+    const observed = /\[([^\]]*)\]\s*\.forEach\(selector => \{/.exec(blockAfter(ui, 'function observeRadarHaloLayout()'))?.[1] ?? '';
+    for (const selector of ['header', 'footer', '.hero', '.discovery-stage', 'x-peers', 'x-no-peers']) {
+        assert.ok(observed.includes(`'${selector}'`), `layout observer must watch ${selector} (${observed})`);
+    }
+    assert.doesNotMatch(ui, /observe\(center\)/, 'a #center-only observer misses an in-place peer swap');
     // Calls are coalesced so scrolling does not thrash the root custom props.
     assert.match(ui, /syncRadarHaloCenter\._last/);
-    // The paused state is driven by connectivity and existing peers only.
+    // The decoration is never driven by connectivity or peers; share mode only tints the
+    // core. The removed pause bus must not come back through another listener either.
     const uiMain = read('public/scripts/ui-main.js');
-    assert.match(uiMain, /toggleAttribute\('data-paused', !navigator\.onLine \|\| !!\$\$\('x-peer'\)\)/);
+    assert.doesNotMatch(uiMain, /data-paused/, 'no connectivity/peer state may pause the decoration');
+    assert.doesNotMatch(uiMain, /background-animation/, 'the removed pause bus must not return');
+    assert.doesNotMatch(uiMain, /x-peer/, 'the decoration must not inspect peer tiles');
+    assert.match(uiMain, /Events\.on\('share-mode-changed', e => this\.\$radar\.toggleAttribute\('data-sharing'/,
+        'share mode still tints only the core');
+    assert.doesNotMatch(read('public/scripts/ui.js'), /background-animation/,
+        'no listener may start or stop the background train');
 });
 
 // A tiny element stub is enough to execute Dialog's modal-layer code without a

@@ -53,16 +53,27 @@ class PeersUI {
 
         Events.on('ws-config', e => this._evaluateRtcSupport(e.detail))
 
-        // Decoration only: anchor the full-screen radar ripples to the radar and
-        // keep them there when the first screen is resized, reflows or scrolls
-        // away, so a long device list never has the rings parked over it.
+        // Decoration only: the full-screen radar ripples follow the radar core.
+        // Layout that moves the core (translation, deferred styles, the first
+        // peer, footer badges, webfont metrics) does not resize #center itself,
+        // so observe the boxes that actually position it instead of polling.
         syncRadarHaloCenter();
-        Events.on('resize', syncRadarHaloCenter);
+        watchRadarHaloCenter();
+        Events.on('resize', watchRadarHaloCenter);
         Events.on('scroll', syncRadarHaloCenter, {passive: true});
-        if ('ResizeObserver' in window) {
-            const center = $$('#center');
-            if (center) new ResizeObserver(syncRadarHaloCenter).observe(center);
-        }
+        // The tile has already been inserted/removed by the earlier listeners. Align
+        // in the same frame as the empty-state switch, then settle any follow-up reflow.
+        ['peer-added', 'peer-disconnected'].forEach(type => Events.on(type, () => {
+            syncRadarHaloCenter();
+            watchRadarHaloCenter();
+        }));
+        ['translation-loaded', 'header-changed', 'ws-config', 'display-name',
+            'self-display-name-changed', 'evaluate-footer-badges']
+            .forEach(type => Events.on(type, watchRadarHaloCenter));
+        if (document.fonts?.ready) document.fonts.ready.then(watchRadarHaloCenter).catch(() => {});
+        if (document.readyState === 'complete') watchRadarHaloCenter();
+        else Events.on('load', watchRadarHaloCenter, {once: true});
+        observeRadarHaloLayout();
     }
 
     _evaluateRtcSupport(wsConfig) {
@@ -167,12 +178,6 @@ class PeersUI {
         if (!$peer) return;
         $peer.remove();
         this._evaluateOverflowingPeers();
-
-        // If no peer is shown -> start background animation again
-        if ($$('x-peers:empty')) {
-            Events.fire('background-animation', {animate: true});
-        }
-
     }
 
     _onRoomTypeRemoved(peerId, roomType) {
@@ -436,9 +441,6 @@ class PeerUI {
 
         // ShareMode
         Events.on('share-mode-changed', e => this._onShareModeChanged(e.detail.active, e.detail.descriptor));
-
-        // Stop background animation
-        Events.fire('background-animation', {animate: false});
     }
 
     html() {
@@ -3208,13 +3210,16 @@ class NoSleepUI {
     }
 }
 
-// The full-screen ripple decoration is anchored to the radar, not to the
-// viewport, so it keeps its centre when the first screen changes size. Only
+// The full-screen ripple decoration is anchored to the radar core, not to the
+// viewport, so it keeps its centre when the first screen changes. Only
 // presentation is measured; discovery and networking are untouched.
 function syncRadarHaloCenter() {
     const radar = $$('.radar');
     if (!radar || typeof radar.getBoundingClientRect !== 'function') return;
-    const box = radar.getBoundingClientRect();
+    // The core is the visible centre; the radar box only wraps it, so measure
+    // the element the rings must stay concentric with.
+    const core = radar.querySelector('.radar-core');
+    const box = (core || radar).getBoundingClientRect();
     if (!box.width || !box.height) return;
     const root = document.documentElement;
     if (!root?.style?.setProperty) return;
@@ -3228,4 +3233,42 @@ function syncRadarHaloCenter() {
     syncRadarHaloCenter._last = `${x},${y}`;
     root.style.setProperty('--radar-halo-x', `${x}px`);
     root.style.setProperty('--radar-halo-y', `${y}px`);
+}
+
+// A layout change can move the radar without resizing #center: the peer list
+// swaps inside a fixed-height flex box, so the old ResizeObserver never fired.
+// Settle the anchor over a bounded run of frames after each layout event
+// instead of polling forever, and stop as soon as the centre holds steady.
+function watchRadarHaloCenter() {
+    if (watchRadarHaloCenter._running) return;
+    watchRadarHaloCenter._running = true;
+    let stable = 0;
+    let frames = 0;
+    const step = () => {
+        const before = syncRadarHaloCenter._last;
+        syncRadarHaloCenter();
+        stable = syncRadarHaloCenter._last === before ? stable + 1 : 0;
+        frames += 1;
+        if (stable < 6 && frames < 120) {
+            requestAnimationFrame(step);
+        }
+        else {
+            watchRadarHaloCenter._running = false;
+        }
+    };
+    // Measure from the next frame: ResizeObserver callbacks must not cause the
+    // layout they are reporting, and a peer is already in the DOM by then.
+    requestAnimationFrame(step);
+}
+
+// Observe the boxes whose size decides where the radar sits. Their reflow is
+// what moves the waves, and ResizeObserver reports it without a timer.
+function observeRadarHaloLayout() {
+    if (!('ResizeObserver' in window)) return;
+    const observer = new ResizeObserver(watchRadarHaloCenter);
+    ['header', 'footer', '.hero', '.discovery-stage', 'x-peers', 'x-no-peers', '#websocket-fallback', '.quick-actions']
+        .forEach(selector => {
+            const element = $$(selector);
+            if (element) observer.observe(element);
+        });
 }

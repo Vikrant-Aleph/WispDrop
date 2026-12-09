@@ -1,11 +1,23 @@
 class PwaInstall {
 
-    constructor($button) {
+    constructor($button, $help) {
         this.$button = $button;
+        this.$help = $help;
         this.events = Events;
         this.event = null;
         this.pending = false;
         this.installed = PwaInstall.isStandalone();
+
+        // #install and the manual help live in #site-options, which the shell collapses
+        // into a menu at this same breakpoint. The media query only decides whether the
+        // help is offered; it is never a gate on keeping an install event.
+        this.compact = typeof window.matchMedia === 'function'
+            ? window.matchMedia('(max-width: 600px)')
+            : null;
+        // Older iOS Safari exposes only addListener; both just re-render the fallback.
+        const onCompactChange = () => this._render();
+        if (this.compact?.addEventListener) this.compact.addEventListener('change', onCompactChange);
+        else this.compact?.addListener?.(onCompactChange);
 
         // One click listener for the page lifetime. beforeinstallprompt may fire more
         // than once, but an event can be prompted only once; listeners must not pile up.
@@ -31,7 +43,9 @@ class PwaInstall {
             return;
         }
 
-        // Only suppress the browser's mini-infobar once this page can show its button.
+        // Take ownership only now that the entry is reachable. This suppresses the
+        // automatic mini-infobar for this event; it does not disable the browser's own
+        // Install / Add to Home Screen menu entry, which stays available throughout.
         event.preventDefault?.();
 
         // Keep only the newest unused event. While a prompt is pending it is stored
@@ -43,14 +57,43 @@ class PwaInstall {
     _canOffer() {
         if (!this.$button || this.$button.isConnected === false) return false;
 
-        // Measure with the button's own hidden attribute removed: the markup hides it
-        // until an event arrives, but an ancestor may still be display:none (mobile).
+        // #install lives in #site-options, which the compact shell hides behind #expand.
+        // A collapsed menu is still an entry the user can open, so its event must be kept
+        // for the click after expanding; measuring the button's rects here would throw
+        // the event away and leave the expanded menu with a dead control.
+        const menu = typeof this.$button.closest === 'function'
+            ? this.$button.closest('#site-options')
+            : null;
+        if (menu && menu !== this.$button) {
+            if (this._isUnrendered(menu) && !this._canOpen(menu)) return false;
+            return true;
+        }
+
+        // No known container (an older shell, or markup this file does not own): keep the
+        // original protection so an entry the page truly cannot show never hoards a
+        // prompt. The button's own hidden attribute is ours and is restored after the
+        // measure; _render() decides the final state.
         const wasHidden = this.$button.hidden === true;
         if (wasHidden) this.$button.removeAttribute('hidden');
-        const visible = typeof this.$button.getClientRects !== 'function' ||
+        const rendered = typeof this.$button.getClientRects !== 'function' ||
             this.$button.getClientRects().length > 0;
-        if (wasHidden && !visible) this.$button.setAttribute('hidden', '');
-        return visible;
+        if (wasHidden) this.$button.setAttribute('hidden', '');
+        return rendered;
+    }
+
+    _isUnrendered(element) {
+        if (element.hidden === true) return true;
+        return typeof element.getClientRects === 'function' && element.getClientRects().length === 0;
+    }
+
+    _canOpen(menu) {
+        // The shell opens the collapsed menu through the control that names it. That
+        // control is the reason a collapsed menu is reachable, so only the opener's own
+        // rendering is measured; the closed menu itself is never treated as unusable.
+        const id = menu.id;
+        if (!id || typeof document === 'undefined') return false;
+        const control = document.querySelector(`[aria-controls="${id}"]`);
+        return !!(control && control.isConnected !== false && !this._isUnrendered(control));
     }
 
     async promptInstall() {
@@ -144,6 +187,25 @@ class PwaInstall {
             !this.installed && !this.pending && this.event;
         if (canOffer) this.$button.removeAttribute('hidden');
         else this.$button?.setAttribute('hidden', '');
+
+        // The help is the fallback entry, never a second install button: it is offered
+        // only while the page has no prompt to hand out, so the two never both appear.
+        // It explains the browser's own menu and makes no claim about any progress.
+        const showHelp = this.$help && this.$help.isConnected !== false &&
+            !this.installed && !this.pending && !canOffer && this._isCompact();
+        if (showHelp) this.$help.removeAttribute('hidden');
+        else {
+            this.$help?.setAttribute('hidden', '');
+            // Collapse an open disclosure too: a hidden <details> would otherwise reopen
+            // already expanded the next time an event makes the help visible again.
+            this.$help?.removeAttribute('open');
+        }
+    }
+
+    _isCompact() {
+        // Same breakpoint as the header CSS. Without matchMedia there is no compact
+        // shell to explain, so the help stays out of the way.
+        return this.compact ? this.compact.matches === true : false;
     }
 }
 
@@ -154,6 +216,7 @@ class PairDrop {
         this.$headerEditPairedDevicesBtn = $('edit-paired-devices');
         this.$footerPairedDevicesBadge = $$('.discovery-wrapper .badge-room-secret');
         this.$headerInstallBtn = $('install');
+        this.$headerInstallHelp = $('install-help');
 
         this.deferredStyles = [
             "styles/styles-deferred.css"
@@ -174,7 +237,7 @@ class PairDrop {
 
         this.registerServiceWorker();
 
-        this.pwaInstall = new PwaInstall(this.$headerInstallBtn);
+        this.pwaInstall = new PwaInstall(this.$headerInstallBtn, this.$headerInstallHelp);
 
         this.persistentStorage = new PersistentStorage();
         this.localization = new Localization();

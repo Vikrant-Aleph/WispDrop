@@ -116,7 +116,7 @@ class HeaderUI {
     _setExpanded(expanded) {
         if (this.$expandBtn.getAttribute('aria-expanded') === String(expanded)) return;
         this.$expandBtn.setAttribute('aria-expanded', String(expanded));
-        if (!expanded) this.$options?.querySelector('details')?.removeAttribute('open');
+        if (!expanded) this.$options?.querySelectorAll('details').forEach(details => details.removeAttribute('open'));
         Events.fire('header-changed');
     }
 }
@@ -295,14 +295,9 @@ class BackgroundCanvas {
         this.$radar = $$('.radar');
         if (!this.$radar) return;
 
-        // These events only govern the CSS effect; they never drive device discovery.
-        const syncAnimation = () => {
-            this.$radar.toggleAttribute('data-paused', !navigator.onLine || !!$$('x-peer'));
-        };
-        syncAnimation();
-        Events.on('background-animation', syncAnimation);
-        Events.on('offline', syncAnimation);
-        Events.on('online', syncAnimation);
+        // The waves are decoration with no discovery or connectivity meaning, so
+        // they are never paused: they keep running with a peer connected and
+        // while offline. Only share mode tints the core.
         Events.on('share-mode-changed', e => this.$radar.toggleAttribute('data-sharing', e.detail.active));
     }
 

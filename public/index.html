@@ -2,7 +2,7 @@
 <!-- data-shell-generation must equal the service worker's cacheVersion without its leading
      "v" (see public/service-worker.js), and every UI stylesheet/script/language URL below
      must carry the same value as ?g=. dev/checks/pwa-shell-upgrade.mjs enforces both. -->
-<html lang="en" data-shell-generation="1.12.1-wispdrop.1">
+<html lang="en" data-shell-generation="1.12.2-wispdrop.1">
 
 <head>
     <meta charset="utf-8">
@@ -47,8 +47,8 @@
     <meta name="twitter:image" content="images/android-chrome-512x512.png">
     <meta property="og:image" content="images/android-chrome-512x512.png">
     <!-- Resources -->
-    <link rel="preload" href="lang/en.json?g=1.12.1-wispdrop.1" as="fetch">
-    <link rel="stylesheet" type="text/css" href="styles/styles-main.css?g=1.12.1-wispdrop.1">
+    <link rel="preload" href="lang/en.json?g=1.12.2-wispdrop.1" as="fetch">
+    <link rel="stylesheet" type="text/css" href="styles/styles-main.css?g=1.12.2-wispdrop.1">
     <link rel="manifest" href="manifest.json">
 </head>
 
@@ -105,6 +105,13 @@
                         </button>
                     </div>
                 </details>
+                <details id="install-help" class="install-help" hidden>
+                    <summary class="row center">
+                        <svg class="icon" aria-hidden="true"><use href="#help-outline"></use></svg>
+                        <span data-i18n-key="interface.install-help" data-i18n-attrs="text"></span>
+                    </summary>
+                    <p data-i18n-key="interface.install-instructions" data-i18n-attrs="text"></p>
+                </details>
                 <a href="#about" class="icon-button" data-i18n-key="header.about" data-i18n-attrs="title aria-label">
                     <svg class="icon" aria-hidden="true"><use href="#info-outline"></use></svg>
                 </a>
@@ -119,6 +126,9 @@
         <section class="discovery-stage" aria-labelledby="discovery-label">
             <h2 id="discovery-label" class="sr-only" data-i18n-key="interface.devices" data-i18n-attrs="text"></h2>
             <div class="radar opacity-0" aria-hidden="true">
+                <span class="radar-ripple"></span>
+                <span class="radar-ripple"></span>
+                <span class="radar-ripple"></span>
                 <span class="radar-ripple"></span>
                 <span class="radar-ripple"></span>
                 <span class="radar-ripple"></span>
@@ -192,27 +202,26 @@
                     </div>
                 </div>
             </div>
-            <div class="row center wrap discovery-row">
-                <span id="nat-type" class="badge badge-nat-type" data-i18n-key="footer.nat-type_unknown" data-i18n-attrs="text" title="Client-side heuristic; not an exact NAT1–NAT4 classification.">NAT: unknown</span>
-                <div class="discovery-wrapper panel border row">
-                    <div class="row center">
-                        <span data-i18n-key="footer.discovery" data-i18n-attrs="text"></span>
-                    </div>
-                    <div class="row center wrap">
-                        <span class="badge badge-room-ip" data-i18n-key="footer.on-this-network" data-i18n-attrs="text title"></span>
-                        <button type="button" class="badge badge-room-secret pointer" data-i18n-key="footer.paired-devices" data-i18n-attrs="text title" hidden></button>
-                        <button type="button" class="badge badge-room-public-id pointer" data-i18n-key="footer.public-room-devices" data-i18n-attrs="title" hidden></button>
+            <div class="identity-tools">
+                <div class="row center wrap discovery-row">
+                    <span id="nat-type" class="badge badge-nat-type" data-i18n-key="footer.nat-type_unknown" data-i18n-attrs="text" title="Client-side heuristic; not an exact NAT1–NAT4 classification.">NAT: unknown</span>
+                    <div class="discovery-wrapper panel border row">
+                        <div class="row center">
+                            <span data-i18n-key="footer.discovery" data-i18n-attrs="text"></span>
+                        </div>
+                        <div class="row center wrap">
+                            <span class="badge badge-room-ip" data-i18n-key="footer.on-this-network" data-i18n-attrs="text title"></span>
+                            <button type="button" class="badge badge-room-secret pointer" data-i18n-key="footer.paired-devices" data-i18n-attrs="text title" hidden></button>
+                            <button type="button" class="badge badge-room-public-id pointer" data-i18n-key="footer.public-room-devices" data-i18n-attrs="title" hidden></button>
+                        </div>
                     </div>
                 </div>
+                <!-- Source entry: a quiet mark at the logical end of the identity row,
+                     reachable without opening About or the overflow menu. -->
+                <a id="repo-link" class="icon-button" target="_blank" rel="noopener noreferrer" href="https://github.com/Vikrant-Aleph/WispDrop" aria-label="GitHub" data-i18n-key="about.github" data-i18n-attrs="title">
+                    <svg class="icon" aria-hidden="true"><use href="#github"></use></svg>
+                </a>
             </div>
-        </div>
-        <!-- Source entry: reachable without opening About or the overflow menu, but a
-             quiet secondary link so the pairing and room buttons stay visually first. -->
-        <div class="row center wrap p-2">
-            <a id="repo-link" class="btn btn-small btn-grey" target="_blank" rel="noopener noreferrer" href="https://github.com/Vikrant-Aleph/WispDrop">
-                <svg class="icon" aria-hidden="true"><use href="#github"></use></svg>
-                <span data-i18n-key="about.github_title" data-i18n-attrs="text">WispDrop on GitHub</span>
-            </a>
         </div>
     </footer>
     <!-- Language Select Dialog -->
@@ -920,11 +929,11 @@
         </symbol>
     </svg>
     <!-- Scripts -->
-    <script src="scripts/localization.js?g=1.12.1-wispdrop.1" defer></script>
-    <script src="scripts/persistent-storage.js?g=1.12.1-wispdrop.1" defer></script>
-    <script src="scripts/ui-main.js?g=1.12.1-wispdrop.1" defer></script>
-    <script src="scripts/vendor/sha256.js?g=1.12.1-wispdrop.1" defer></script>
-    <script src="scripts/main.js?g=1.12.1-wispdrop.1" defer></script>
+    <script src="scripts/localization.js?g=1.12.2-wispdrop.1" defer></script>
+    <script src="scripts/persistent-storage.js?g=1.12.2-wispdrop.1" defer></script>
+    <script src="scripts/ui-main.js?g=1.12.2-wispdrop.1" defer></script>
+    <script src="scripts/vendor/sha256.js?g=1.12.2-wispdrop.1" defer></script>
+    <script src="scripts/main.js?g=1.12.2-wispdrop.1" defer></script>
     <!-- Sounds -->
     <audio id="blop" autobuffer="true">
         <source src="sounds/blop.mp3" type="audio/mpeg">

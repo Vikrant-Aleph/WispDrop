@@ -13,7 +13,9 @@
         "pair": "Pair devices",
         "room": "Temporary room",
         "lineage": "Built on:",
-        "notices": "Third-party notices and source"
+        "notices": "Third-party notices and source",
+        "install-help": "Install help",
+        "install-instructions": "Choose Install app from your browser menu. On iPhone, choose Add to Home Screen in Safari's Share menu. If the system still shows it is installing, that progress is managed by the browser or the system."
     },
     "header": {
         "about_title": "About WispDrop",
@@ -199,9 +201,9 @@
         "online-requirement-pairing": "You need to be online to pair devices",
         "online-requirement-public-room": "You need to be online to create a public room",
         "connecting": "Connecting…",
-        "nat4-failure": "Direct connection could not be established. This network may use symmetric NAT (NAT4) or CGNAT, and this build has no TURN relay. Try another network or a build with TURN.",
-        "stun-blocked": "Direct connection could not be established and no server-reflexive candidate was observed. STUN/UDP may be limited by a firewall, VPN or browser policy; this build has no TURN relay.",
-        "direct-connection-failed": "Direct connection could not be established. NAT, a firewall or the network conditions may be limiting the connection; this build has no TURN relay.",
+        "nat4-failure": "Direct connection could not be established. This network may use symmetric NAT (NAT4) or CGNAT, and this service does not provide a TURN relay. Try another network.",
+        "stun-blocked": "Direct connection could not be established and no server-reflexive candidate was observed. STUN/UDP may be limited by a firewall, VPN or browser policy; this service does not provide a TURN relay.",
+        "direct-connection-failed": "Direct connection could not be established. NAT, a firewall or the network conditions may be limiting the connection; this service does not provide a TURN relay.",
         "files-incorrect": "Files are incorrect",
         "file-transfer-completed": "File transfer completed",
         "ios-memory-limit": "Sending files to iOS is only possible up to 200 MB at once",

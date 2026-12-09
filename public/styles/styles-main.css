@@ -124,7 +124,7 @@ body {
     min-height: 100dvh;
     color: var(--ink);
     /* The page colour stays on <html>: the full-screen radar ripples are painted
-       below the document content with a negative z-index, above that canvas. */
+       below the document content with a negative z-index, above the page colour. */
     font: 400 15px/1.5 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     -webkit-font-smoothing: antialiased;
     padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
@@ -287,11 +287,79 @@ h3 { font-size: 1rem; font-weight: 650; }
     z-index: 1;
 }
 .theme-options .icon-button { width: 100%; height: auto; padding: 4px 10px; justify-content: flex-start; text-align: start; }
+/* The install help shares the overflow menu with the install entry: a compact
+   disclosure, never a second install button, and it is hidden until the
+   install controller decides the browser offered no prompt. */
+.install-help { position: relative; flex: 0 0 auto; min-width: 0; }
+.install-help > summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    max-width: 100%;
+    padding: 4px 10px;
+    border-radius: var(--radius-control);
+    color: var(--muted);
+    font-size: .8125rem;
+    font-weight: 620;
+    line-height: 1.3;
+    text-align: start;
+    cursor: pointer;
+    list-style: none;
+    overflow-wrap: anywhere;
+}
+.install-help > summary::-webkit-details-marker { display: none; }
+.install-help[open] > summary { color: var(--primary); background: var(--primary-soft); }
+.install-help > p {
+    position: absolute;
+    inset-block-start: calc(100% + 4px);
+    inset-inline-end: 0;
+    width: min(18rem, calc(100vw - 2 * var(--gutter)));
+    max-height: min(50vh, 16rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: 8px 10px;
+    background: var(--surface-raised);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-card);
+    color: var(--ink);
+    font-size: .8125rem;
+    line-height: 1.45;
+    z-index: 2;
+}
+
+/* The repository mark closes the identity row: compact but still a 44px touch
+   target, and never hidden behind About or the overflow menu. It sits after the
+   discovery chips so it cannot displace them. */
+.identity-tools {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+}
+.identity-tools > .discovery-row { flex: 1 1 20rem; min-width: 0; }
+#repo-link { flex: none; color: var(--muted); }
 
 @media (max-width: 600px) {
     .site-header { min-height: 60px; }
     .wordmark img { width: 32px; height: 32px; }
     #expand { display: inline-flex; }
+    /* In the foldout menu the help summary shares the icon row; only an opened
+       explanation takes a row of its own, so the About icon is never orphaned. */
+    .install-help { flex: 0 1 auto; min-width: 0; }
+    .install-help[open] { flex: 1 1 100%; }
+    .install-help > summary { justify-content: flex-end; }
+    .install-help > p {
+        position: static;
+        width: auto;
+        max-height: min(38vh, 14rem);
+        margin-block-start: 4px;
+    }
     #site-options {
         position: absolute;
         inset-block-start: calc(100% + 6px);
@@ -334,12 +402,14 @@ h3 { font-size: 1rem; font-weight: 650; }
 .hero p { margin-block-start: 12px; color: var(--muted); font-size: clamp(.9375rem, 2vw, 1.125rem); }
 .discovery-stage { width: 100%; display: grid; justify-items: center; row-gap: 10px; }
 .radar {
-    /* Five waves share one base diameter: the widest reaches ~94% of the
+    /* Eight waves share one base diameter: the widest reaches ~92% of the
        first screen's longer axis. It is circular on every viewport and fixed,
        so the narrow axis is covered first and the wide axis is clipped at the
        viewport edge instead of growing the document. */
     --radar-halo-size: 92vmax;
-    --radar-cycle: 8s;
+    /* One full traverse; the eight rings are two seconds apart, so the train
+       advances one ring gap every two seconds like the v1.11.5 canvas. */
+    --radar-cycle: 16s;
     width: min(100%, 28rem);
     aspect-ratio: 420 / 224;
     min-height: 146px;
@@ -349,10 +419,14 @@ h3 { font-size: 1rem; font-weight: 650; }
     pointer-events: none;
     background: radial-gradient(ellipse at center, var(--radar-wash), transparent 69%);
 }
-/* Five decorative waves are direct children of the radar so they share its
+/* Eight decorative waves are direct children of the radar so they share its
    centre. They are fixed and anchored with the viewport coordinates written by
-   syncRadarHaloCenter(); the negative delay on each one staggers the same
-   eight-second cycle by 20%, so four or five rings are always mid-flight. */
+   syncRadarHaloCenter(). The linear timing and the evenly spaced negative
+   delays keep the rings at equal radial gaps and the same outward speed, so
+   the train propagates continuously instead of bunching near the centre and
+   rushing out early. The waves are decoration only: they carry no discovery
+   or connectivity state, so they keep running with a peer connected and while
+   offline. */
 .radar-ripple {
     position: fixed;
     z-index: -1;
@@ -365,36 +439,45 @@ h3 { font-size: 1rem; font-weight: 650; }
     opacity: 0;
     pointer-events: none;
     translate: -50% -50%;
-}
-.radar:not([data-paused]) .radar-ripple {
     animation-name: radar-ripple;
     animation-duration: var(--radar-cycle);
-    animation-timing-function: cubic-bezier(.16, .62, .24, 1);
+    animation-timing-function: linear;
     animation-iteration-count: infinite;
     animation-delay: var(--radar-ripple-delay, 0s);
 }
-.radar-ripple:nth-child(1) { --radar-ripple-delay: -.4s; }
+.radar-ripple:nth-child(1) { --radar-ripple-delay: 0s; }
 .radar-ripple:nth-child(2) { --radar-ripple-delay: -2s; }
-.radar-ripple:nth-child(3) { --radar-ripple-delay: -3.6s; }
-.radar-ripple:nth-child(4) { --radar-ripple-delay: -5.2s; }
-.radar-ripple:nth-child(5) { --radar-ripple-delay: -6.8s; }
-/* Offline and existing-peer states stop the animation without leaving a
-   static ring array, so the decoration never suggests a live discovery. */
-.radar[data-paused] .radar-ripple { animation: none; opacity: 0; }
+.radar-ripple:nth-child(3) { --radar-ripple-delay: -4s; }
+.radar-ripple:nth-child(4) { --radar-ripple-delay: -6s; }
+.radar-ripple:nth-child(5) { --radar-ripple-delay: -8s; }
+.radar-ripple:nth-child(6) { --radar-ripple-delay: -10s; }
+.radar-ripple:nth-child(7) { --radar-ripple-delay: -12s; }
+.radar-ripple:nth-child(8) { --radar-ripple-delay: -14s; }
 .radar[data-sharing] .radar-core { color: var(--teal); background: var(--teal-soft); }
+/* The diameter grows linearly with progress, so every ring moves outward at
+   the same constant speed; the opacity falls on the same slope, so the train
+   fades continuously with distance instead of rushing out early and lingering
+   at the rim. Animating the size (not transform: scale) keeps the 2px stroke
+   crisp at every radius, exactly like the canvas it replaces. A newborn ring
+   is smaller than the core and therefore appears from behind it. */
 @keyframes radar-ripple {
-    0% { transform: scale(.04); opacity: 0; }
-    10% { opacity: .58; }
-    /* Still clearly visible near the widest spread, so the wave reads as a
-       ring instead of a flash at the start of the cycle. */
-    55% { transform: scale(.9); opacity: .42; }
-    85% { opacity: .26; }
-    100% { transform: scale(1.02); opacity: 0; }
+    0% { inline-size: calc(var(--radar-halo-size) * .03); opacity: .32; }
+    100% { inline-size: var(--radar-halo-size); opacity: 0; }
 }
-/* Motion is suppressed globally in this mode; this decoration has no static
-   frame, because frozen concentric circles would read as a fixed radar array. */
+/* Reduced motion keeps a still, low-intensity set of concentric rings: the
+   decoration stays present without the travelling animation, and it is the
+   same ring set with or without peers. The rings keep their 2px outline here
+   because fixed sizes do not scale the border. */
 @media (prefers-reduced-motion: reduce) {
-    .radar-ripple { display: none; }
+    .radar-ripple { animation: none; opacity: .14; }
+    .radar-ripple:nth-child(1) { inline-size: calc(var(--radar-halo-size) * .13); }
+    .radar-ripple:nth-child(2) { inline-size: calc(var(--radar-halo-size) * .254); }
+    .radar-ripple:nth-child(3) { inline-size: calc(var(--radar-halo-size) * .379); }
+    .radar-ripple:nth-child(4) { inline-size: calc(var(--radar-halo-size) * .503); }
+    .radar-ripple:nth-child(5) { inline-size: calc(var(--radar-halo-size) * .627); }
+    .radar-ripple:nth-child(6) { inline-size: calc(var(--radar-halo-size) * .751); }
+    .radar-ripple:nth-child(7) { inline-size: calc(var(--radar-halo-size) * .876); }
+    .radar-ripple:nth-child(8) { inline-size: var(--radar-halo-size); }
 }
 .radar-core {
     display: grid;

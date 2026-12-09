@@ -69,6 +69,11 @@ const started = Date.now();
 const cleanups = [];
 let phase = 'startup';
 let uiScreenshots;
+// Filled by the isolated empty-state phase: the same 390px window must stay
+// concentric when the first real peer arrives, and the reduced-motion ring set
+// must not change with peers (it is decoration, not discovery state).
+let radarPeerBaseline = null;
+let radarStillSignature = null;
 
 async function createUiEvidenceDirectory() {
     const temp = await realpath(tmpdir());
@@ -315,47 +320,134 @@ async function uiViewport(context, width = 0) {
     await waitFor(`CSS viewport ${width} × ${height}`, () => context.cdp.eval(`innerWidth === ${width} && innerHeight === ${height}`));
 }
 
-// Bounded settle: poll the real anchor inside the page with requestAnimationFrame instead of
-// guessing a sleep. The wait is capped in frames and wall-clock, so a genuinely stale anchor
-// still fails fast and reports what it saw.
-async function uiRadarSettle(context, description, { maxFrames = 20, maxMs = 1200 } = {}) {
+// Bounded settle: poll the REAL rendered geometry inside the page with
+// requestAnimationFrame instead of guessing a sleep. Both the rings (fixed) and
+// the core are read through getBoundingClientRect, so a CSS-only change that
+// leaves the anchor custom property in place cannot pass. The wait is capped in
+// frames and wall-clock, so a genuinely stale anchor still fails fast.
+async function uiRadarSettle(context, description, { maxFrames = 120, maxMs = 2500, tolerance = 1 } = {}) {
     return context.cdp.eval(`(async () => {
         const read = () => {
-            const element = document.querySelector('.radar');
-            if (!element) return { missing: true };
+            const core = document.querySelector('.radar-core');
             const rings = [...document.querySelectorAll('.radar > .radar-ripple')];
-            const box = element.getBoundingClientRect();
+            if (!core) return { missing: true };
+            const centre = element => {
+                const box = element.getBoundingClientRect();
+                return [box.left + box.width / 2, box.top + box.height / 2];
+            };
             const root = document.documentElement;
+            const coreCentre = centre(core);
             return {
                 viewport: [innerWidth, innerHeight],
-                radar: [box.left + box.width / 2, box.top + box.height / 2],
+                core: coreCentre,
                 rings: rings.map(ring => {
-                    const style = getComputedStyle(ring);
-                    return [parseFloat(style.left), parseFloat(style.top)];
+                    const box = ring.getBoundingClientRect();
+                    return { centre: centre(ring), width: box.width, height: box.height };
                 }),
-                ripple: rings[0] ? [parseFloat(getComputedStyle(rings[0]).left), parseFloat(getComputedStyle(rings[0]).top)] : null,
                 halo: [root.style.getPropertyValue('--radar-halo-x').trim(), root.style.getPropertyValue('--radar-halo-y').trim()],
                 scroll: [Math.round(scrollX), Math.round(scrollY)],
             };
         };
-        const aligned = sample => !sample.missing && sample.rings.length > 0
-            && sample.rings.every(([x, y]) => Math.abs(sample.radar[0] - x) <= 2 && Math.abs(sample.radar[1] - y) <= 2)
-            && sample.halo[0] === Math.round(sample.radar[0]) + 'px'
-            && sample.halo[1] === Math.round(sample.radar[1]) + 'px';
+        const offsets = sample => sample.rings.map(({ centre }) =>
+            Math.max(Math.abs(centre[0] - sample.core[0]), Math.abs(centre[1] - sample.core[1])));
         const started = performance.now();
         const samples = [];
         let sample = read();
+        let stable = 0;
         for (let frame = 0; frame < ${maxFrames}; frame++) {
             samples.push(sample);
-            if (aligned(sample)) return { settled: true, frames: frame, waitedMs: Math.round(performance.now() - started), sample };
+            const worst = Math.max(...offsets(sample));
+            if (worst <= ${tolerance}) stable += 1;
+            else stable = 0;
+            if (stable >= 4) return { settled: true, frames: frame, waitedMs: Math.round(performance.now() - started),
+                tolerance: worst, sample };
             if (performance.now() - started > ${maxMs}) break;
             await new Promise(resolve => requestAnimationFrame(resolve));
             sample = read();
         }
+        const worst = Math.max(...offsets(sample));
         return { settled: false, frames: samples.length, waitedMs: Math.round(performance.now() - started),
-            sample, first: samples[0], lastFrames: samples.slice(-3), description: ${JSON.stringify(description)} };
+            tolerance: worst, sample, first: samples[0], lastFrames: samples.slice(-3), description: ${JSON.stringify(description)} };
     })()`);
 }
+
+// Actual rendered concentricity of every ring against the visible core, not the
+// wrapper box and not the anchor variables. This is the contract a peer arriving,
+// a locale change, a webfont swap or a footer reflow must not break.
+function assertRadarConcentric(settle, label, { rings = 8 } = {}) {
+    assert.equal(settle.settled, true,
+        `${label}: rings must stay concentric with the core (${JSON.stringify({
+            worst: settle.tolerance, frames: settle.frames, waitedMs: settle.waitedMs,
+            core: settle.sample?.core, rings: settle.sample?.rings,
+        })})`);
+    assert.equal(settle.sample.rings.length, rings, `${label}: expected the eight decorative rings`);
+    const haloX = Number.parseFloat(settle.sample.halo[0]);
+    const haloY = Number.parseFloat(settle.sample.halo[1]);
+    assert.ok(Math.abs(haloX - settle.sample.core[0]) <= 2 && Math.abs(haloY - settle.sample.core[1]) <= 2,
+        `${label}: the written anchor must match the real core centre (${JSON.stringify(settle.sample.halo)} vs ${JSON.stringify(settle.sample.core)})`);
+    for (const [index, ring] of settle.sample.rings.entries()) {
+        assert(Number.isFinite(ring.width) && ring.width > 0 && Number.isFinite(ring.height) && ring.height > 0,
+            `${label}: ring ${index + 1} must have a rendered box (${JSON.stringify(ring)})`);
+    }
+}
+
+// Real CSSAnimation progress, sampled twice across wall-clock time. A still frame,
+// a paused animation or a decoration replaced by an interval would not advance.
+async function uiRadarMotion(context, label, { waitMs = 320 } = {}) {
+    return context.cdp.eval(`(async () => {
+        const read = () => {
+            const animations = document.getAnimations().filter(animation => animation.animationName === 'radar-ripple');
+            const rings = [...document.querySelectorAll('.radar > .radar-ripple')];
+            const width = ring => ring.getBoundingClientRect().width;
+            return {
+                at: performance.now(),
+                animations: animations.map(animation => ({
+                    state: animation.playState,
+                    time: animation.currentTime,
+                    progress: animation.effect?.getComputedTiming?.().progress ?? null,
+                })),
+                widths: rings.map(width),
+                opacities: rings.map(ring => Number(getComputedStyle(ring).opacity)),
+                paused: document.querySelector('.radar')?.hasAttribute('data-paused') ?? null,
+                overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            };
+        };
+        const first = read();
+        await new Promise(resolve => setTimeout(resolve, ${waitMs}));
+        const second = read();
+        return { first, second, elapsed: second.at - first.at, label: ${JSON.stringify(label)} };
+    })()`);
+}
+
+function assertRadarMoving(motion, label, { rings = 8, cycle = 16_000 } = {}) {
+    assert.equal(motion.first.paused, false, `${label}: nothing may pause the decoration`);
+    assert.equal(motion.first.animations.length, rings, `${label}: expected ${rings} live CSSAnimations`);
+    assert.equal(motion.second.animations.length, rings, `${label}: the animations must not be replaced mid-sample`);
+    assert(motion.elapsed >= 150, `${label}: the samples must span real wall-clock time (${motion.elapsed} ms)`);
+    for (const [index, animation] of motion.second.animations.entries()) {
+        assert.equal(animation.state, 'running', `${label}: ring ${index + 1} must be running`);
+        const delta = animation.time - motion.first.animations[index].time;
+        assert(delta > motion.elapsed * 0.5 && delta < motion.elapsed * 3 + 100,
+            `${label}: ring ${index + 1} progress must advance with wall-clock time (${delta} ms for ${motion.elapsed} ms)`);
+    }
+    // Uniform radial speed: every ring grows by the same amount in the same window,
+    // and each pair stays one eighth of one cycle apart. A single frozen frame, or
+    // rings moving at different speeds, would break one of these.
+    const deltas = motion.second.widths.map((width, index) => width - motion.first.widths[index]);
+    const moved = deltas.filter(delta => delta > 0.5);
+    assert(moved.length >= rings - 1,
+        `${label}: almost every ring must visibly grow (${JSON.stringify(deltas)})`);
+    const sortedWidths = [...motion.second.widths].sort((a, b) => a - b);
+    const gaps = sortedWidths.slice(1).map((width, index) => width - sortedWidths[index]);
+    const smallest = Math.min(...gaps);
+    const largest = Math.max(...gaps);
+    assert(largest - smallest <= Math.max(4, largest * 0.06),
+        `${label}: the eight rings must stay equally spaced while moving (${JSON.stringify(gaps)})`);
+    assert.equal(motion.first.overflow, 0, `${label}: the moving rings must not create horizontal overflow`);
+    // The largest gap is one eighth of the 97 % travel, ~ bandwidth of --radar-halo-size.
+    assert(largest > 0, `${label}: the ring spacing must be positive`);
+}
+
 
 async function uiStill(context, name) {
     if (!uiScreenshots) return;
@@ -406,13 +498,21 @@ async function uiTheme(context, theme, checkKeyboard = false) {
     } else {
         const summary = '#theme-wrapper > summary';
         await uiOpenToolsIfNeeded(context, summary);
+        // The compact menu is display:none until #expand flips it; focusing the summary in
+        // that same frame is a no-op, so wait for it to be rendered first.
+        await waitFor('theme summary rendered in the open tools menu', () => cdp.eval(
+            `document.querySelector('${summary}').checkVisibility({ opacityProperty: true, visibilityProperty: true })`));
         if (checkKeyboard) {
-            await cdp.eval(`document.querySelector('${summary}').focus()`);
+            await waitFor('theme summary holds focus', () => cdp.eval(`(() => {
+                const summary = document.querySelector('${summary}');
+                summary.focus();
+                return document.activeElement === summary;
+            })()`));
             await uiKey(context, 'Enter', 13);
         } else {
             await uiClick(context, summary);
         }
-        assert.equal(await cdp.eval(`document.querySelector('details#theme-wrapper').open`), true, 'theme details opens');
+        await waitFor('theme details opens', () => cdp.eval(`document.querySelector('details#theme-wrapper').open === true`));
         if (checkKeyboard) {
             await uiKey(context, 'Tab', 9);
             assert(await cdp.eval(`document.activeElement?.matches('#theme-wrapper button:focus-visible')`),
@@ -564,7 +664,7 @@ async function uiRadarKeyframes(context) {
             for (const rule of rules) {
                 if (rule.type !== CSSRule.KEYFRAMES_RULE || rule.name !== 'radar-ripple') continue;
                 for (const frame of rule.cssRules) {
-                    frames.push({ key: frame.keyText, transform: frame.style.transform, opacity: frame.style.opacity });
+                    frames.push({ key: frame.keyText, inlineSize: frame.style.inlineSize, opacity: frame.style.opacity });
                 }
             }
         }
@@ -572,27 +672,19 @@ async function uiRadarKeyframes(context) {
     })()`);
 }
 
-const radarScale = transform => {
-    const match = /scale\(\s*([\d.]+)\s*\)/.exec(transform ?? '');
-    return match ? Number(match[1]) : null;
-};
-
 async function uiRadarRead(context) {
-    // Every wave reads its own computed frame; nothing here trusts a duplicated constant.
+    // Every wave reads its own computed box; nothing here trusts a duplicated constant.
     return context.cdp.eval(`(() => {
-        const scaleOf = value => {
-            const match = /(?:^|\\s)scale\\(\\s*([\\d.]+)/.exec(value ?? '');
-            if (match) return Number(match[1]);
-            const matrix = /matrix\\(([^)]+)\\)/.exec(value ?? '');
-            return matrix ? Number(matrix[1].split(',')[0]) : 1;
-        };
+        const rings = [...document.querySelectorAll('.radar > .radar-ripple')];
         return {
-            rings: [...document.querySelectorAll('.radar > .radar-ripple')].map(ring => {
+            rings: rings.map(ring => {
                 const style = getComputedStyle(ring);
-                return { opacity: Number(style.opacity), size: parseFloat(style.width), scale: scaleOf(style.transform),
+                const box = ring.getBoundingClientRect();
+                return { opacity: Number(style.opacity), size: parseFloat(style.width), rendered: box.width,
                     animation: style.animationName, delay: style.animationDelay, display: style.display };
             }),
             vmax: Math.max(innerWidth, innerHeight),
+            haloSize: 0.92 * Math.max(innerWidth, innerHeight),
             overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         };
     })()`);
@@ -613,7 +705,7 @@ async function uiRadarFreeze(context, progress) {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         return { count: animations.length };
     })()`);
-    if (frozen.count < 5) throw new Error(`Web Animations API exposed ${frozen.count} radar animations; expected the five waves`);
+    if (frozen.count < 8) throw new Error(`Web Animations API exposed ${frozen.count} radar animations; expected the eight waves`);
     return uiRadarRead(context);
 }
 
@@ -632,7 +724,7 @@ async function uiRadarResume(context) {
 async function uiRadarSettleSelfCheck(context) {
     const health = await context.cdp.eval(`(() => {
         const root = document.documentElement;
-        const box = document.querySelector('.radar').getBoundingClientRect();
+        const box = document.querySelector('.radar-core').getBoundingClientRect();
         return {
             halo: [root.style.getPropertyValue('--radar-halo-x'), root.style.getPropertyValue('--radar-halo-y')],
             centre: [Math.round(box.left + box.width / 2), Math.round(box.top + box.height / 2)],
@@ -673,12 +765,14 @@ async function uiRadarSettleSelfCheck(context) {
 
 async function uiRadarPortion(context, width, theme) {
     const { cdp } = context;
-    // Scroll first: the waves are position:fixed and the anchor is rewritten from the radar's
-    // viewport rect, so sampling before the scroll settles would compare two different frames.
+    // Scroll first: the waves are position:fixed and the anchor is rewritten from the
+    // core's viewport rect, so sampling before the scroll settles would compare two frames.
     await cdp.eval(`scrollTo({ top: 0, behavior: 'instant' })`);
-    // Then wait for the real reflow/observer work (bounded, frame-driven). Keep what it saw so a
-    // genuine mismatch can report the pre-settle geometry instead of only the final numbers.
+    await cdp.eval(`document.fonts?.ready ? document.fonts.ready.then(() => true) : true`);
+    // Then wait for the real reflow work (bounded, frame-driven). Keep what it saw so a
+    // genuine mismatch can report the pre-settle geometry instead of only final numbers.
     const settle = await uiRadarSettle(context, `${width}-${theme} radar anchor`);
+    assertRadarConcentric(settle, `${width}-${theme}`);
     const radar = await cdp.eval(`(() => {
         const rings = [...document.querySelectorAll('.radar > .radar-ripple')];
         const element = document.querySelector('.radar');
@@ -715,10 +809,6 @@ async function uiRadarPortion(context, width, theme) {
             vmax: Math.max(innerWidth, innerHeight), width: innerWidth, height: innerHeight,
             overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
             heroHit: hit(hero), toolsHit: hit(tools),
-            // The waves are position:fixed, so both sides of this comparison live in viewport coordinates.
-            centers: styles.map(style => [parseFloat(style.left), parseFloat(style.top)]),
-            radarCenterX: box.left + box.width / 2,
-            radarCenterY: box.top + box.height / 2,
             haloX: document.documentElement.style.getPropertyValue('--radar-halo-x').trim(),
             haloY: document.documentElement.style.getPropertyValue('--radar-halo-y').trim(),
             waveToken: token,
@@ -726,14 +816,13 @@ async function uiRadarPortion(context, width, theme) {
             paused: element.hasAttribute('data-paused'),
         };
     })()`);
-    const settleNote = settle?.settled
-        ? `anchored after ${settle.frames} frame(s)/${settle.waitedMs} ms`
-        : `anchor did not converge within ${settle?.frames ?? 0} frame(s)/${settle?.waitedMs ?? 0} ms `
-            + `(first=${JSON.stringify(settle?.first)} last=${JSON.stringify(settle?.sample)})`;
+    const settleNote = settle.settled
+        ? `rendered centres match after ${settle.frames} frame(s)/${settle.waitedMs} ms (worst ${settle.tolerance.toFixed(2)} px)`
+        : `rendered centres diverged by ${settle?.tolerance ?? 'n/a'} px after ${settle?.frames ?? 0} frame(s)`;
 
-    // Five real elements, not a pseudo-element pair: the spec asks for roughly five
-    // staggered waves in flight at once.
-    assert.equal(radar.count, 5, `${width}-${theme}: expected the five decorative waves (${radar.count})`);
+    // Eight real elements, not a pseudo-element pair: the v1.11.5 train needs a ring
+    // everywhere along the outward path so the flow reads as continuous.
+    assert.equal(radar.count, 8, `${width}-${theme}: expected the eight decorative rings (${radar.count})`);
     assert.equal(radar.ringElements, true, `${width}-${theme}: every wave must be a .radar-ripple element`);
     assert.deepEqual(radar.positions, ['fixed'], `${width}-${theme}: the waves must stay viewport-fixed, not grow the document`);
     assert.deepEqual(radar.pointerEvents, ['none'], `${width}-${theme}: the waves must never take pointer events`);
@@ -742,9 +831,9 @@ async function uiRadarPortion(context, width, theme) {
     assert.deepEqual(radar.borderStyles, ['solid']);
     assert.deepEqual(radar.radiuses, ['50%'], `${width}-${theme}: every wave is a true circle`);
     assert.deepEqual(radar.translates, ['-50% -50%'], `${width}-${theme}: every wave shares the radar centre`);
-    assert.equal(radar.paused, false, `${width}-${theme}: a searching page must animate the waves`);
-    assert.equal(radar.visibleRings >= 3, true,
-        `${width}-${theme}: several staggered waves must be mid-flight at the same instant (${radar.visibleRings})`);
+    assert.equal(radar.paused, false, `${width}-${theme}: the decoration must never be paused by peer/offline state`);
+    assert(radar.visibleRings >= 6,
+        `${width}-${theme}: the continuous train must keep most rings visible (${radar.visibleRings})`);
     assert.equal(radar.visible, true, `${width}-${theme}: the decorative radar must be visible in the empty state`);
     assert.equal(radar.radarPointer, 'none', `${width}-${theme}: the radar box must stay decorative`);
 
@@ -757,132 +846,100 @@ async function uiRadarPortion(context, width, theme) {
         `${width}-${theme}: the waves must use --radar-wave (${radar.waveToken}), not the quiet --radar-line`);
 
     assert.equal(radar.overflow, 0, `${width}-${theme}: the full-screen waves must not create horizontal overflow`);
-    // 92vmax is a loose, non-pixel contract: the widest wave must reach most of the first screen.
-    assert(Math.min(...radar.sizes) >= 0.85 * radar.vmax,
-        `${width}-${theme}: every wave shares the almost-first-screen diameter (${radar.sizes} of ${radar.vmax})`);
-    assert(Math.max(...radar.sizes) - Math.min(...radar.sizes) <= 1,
-        `${width}-${theme}: the five waves share one base diameter (${radar.sizes})`);
+    // 92vmax is the outer diameter; a ring's rendered box also carries its 2px stroke.
+    const haloSize = 0.92 * radar.vmax;
+    assert(radar.sizes.every(size => size >= haloSize * 0.03 - 2 && size <= haloSize + 4),
+        `${width}-${theme}: the rings must stay between the newborn and full diameter (${JSON.stringify(radar.sizes)} of ${haloSize})`);
+    // Equal spacing at any instant: the eight rings are one eighth of the travel apart.
+    const sortedSizes = [...radar.sizes].sort((a, b) => a - b);
+    const sizeGaps = sortedSizes.slice(1).map((size, index) => size - sortedSizes[index]);
+    assert(Math.max(...sizeGaps) - Math.min(...sizeGaps) <= Math.max(6, haloSize * 0.02),
+        `${width}-${theme}: the train must keep equal radial gaps (${JSON.stringify(sizeGaps)})`);
+    assert(Math.min(...sizeGaps) > haloSize * 0.08,
+        `${width}-${theme}: the gaps must be a real fraction of the travel (${JSON.stringify(sizeGaps)})`);
     // The custom properties fall back to left/top:50% (viewport centre) when the inline
     // properties are missing, e.g. a stale shell or a hydrate that never ran.
-    // Because the waves are position:fixed these may legitimately be negative once
-    // the radar scrolls above the viewport, so only the format and the centre match matter.
     assert.match(radar.haloX, /^-?\d+px$/, `${width}-${theme}: the radar halo x anchor must be written by the UI (${JSON.stringify(radar.haloX)})`);
     assert.match(radar.haloY, /^-?\d+px$/, `${width}-${theme}: the radar halo y anchor must be written by the UI (${JSON.stringify(radar.haloY)})`);
-    for (const [index, [x, y]] of radar.centers.entries()) {
-        assert(Math.abs(x - radar.radarCenterX) <= 2 && Math.abs(y - radar.radarCenterY) <= 2,
-            `${width}-${theme}: wave ${index + 1} must stay anchored to the radar centre (${settleNote}); ${JSON.stringify(radar.centers)}`);
-    }
+
     if (radar.scrollable > 40) {
         // The anchor is rewritten on scroll; a stale scroll offset would show up here and only here.
-        // Same bounded, frame-driven settle as above: scroll, then wait for the anchor to follow.
         await cdp.eval(`scrollTo({ top: Math.min(400, Math.round((document.documentElement.scrollHeight - innerHeight) * 0.6)), behavior: 'instant' })`);
         const scrollSettle = await uiRadarSettle(context, `${width}-${theme} scrolled anchor`);
-        const scrolled = await cdp.eval(`(() => {
-            const rings = [...document.querySelectorAll('.radar > .radar-ripple')];
-            const box = document.querySelector('.radar').getBoundingClientRect();
-            return {
-                scrollY,
-                centers: rings.map(ring => {
-                    const style = getComputedStyle(ring);
-                    return [parseFloat(style.left), parseFloat(style.top)];
-                }),
-                radarCenterX: box.left + box.width / 2, radarCenterY: box.top + box.height / 2,
-                haloY: document.documentElement.style.getPropertyValue('--radar-halo-y').trim(),
-                overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-            };
-        })()`);
-        const scrollNote = scrollSettle?.settled
-            ? `anchored after ${scrollSettle.frames} frame(s)/${scrollSettle.waitedMs} ms`
-            : `did not converge within ${scrollSettle?.frames ?? 0} frame(s)/${scrollSettle?.waitedMs ?? 0} ms `
-                + `(first=${JSON.stringify(scrollSettle?.first)} last=${JSON.stringify(scrollSettle?.sample)})`;
+        assertRadarConcentric(scrollSettle, `${width}-${theme} scrolled`);
+        const scrolled = await cdp.eval(`({
+            scrollY,
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        })`);
         assert(scrolled.scrollY > 0, `${width}-${theme}: the document must actually scroll for the anchor test (${JSON.stringify(scrolled)})`);
-        for (const [index, [x, y]] of scrolled.centers.entries()) {
-            assert(Math.abs(x - scrolled.radarCenterX) <= 2 && Math.abs(y - scrolled.radarCenterY) <= 2,
-                `${width}-${theme}: wave ${index + 1} must follow the radar after ${scrolled.scrollY}px of scrolling, `
-                + `not keep a stale offset (${scrollNote}); ${JSON.stringify(scrolled.centers)}`);
-        }
         assert.equal(scrolled.overflow, 0, `${width}-${theme}: scrolling must not introduce horizontal overflow`);
         await cdp.eval(`scrollTo({ top: 0, behavior: 'instant' })`);
+        await uiRadarSettle(context, `${width}-${theme} anchor after scrolling back`);
     }
     assert.equal(radar.heroHit, true, `${width}-${theme}: the hero must stay hit-testable above the decorative waves`);
     assert.equal(radar.toolsHit, true, `${width}-${theme}: the header tools must stay hit-testable above the decorative waves`);
 
     // The waves must be real animations with real staggered phases, not a CSS substitute.
-    assert.deepEqual(radar.animations, Array(5).fill('radar-ripple'),
+    assert.deepEqual(radar.animations, Array(8).fill('radar-ripple'),
         `${width}-${theme}: every wave must run the real radar-ripple animation (${JSON.stringify(radar.animations)})`);
-    assert.deepEqual(radar.durations, ['8s'], `${width}-${theme}: the waves share one 8s cycle (${radar.durations})`);
+    assert.deepEqual(radar.durations, ['16s'], `${width}-${theme}: the waves share one 16s cycle (${radar.durations})`);
     assert.deepEqual(radar.iterations, ['infinite'], `${width}-${theme}: the waves keep running`);
-    assert.deepEqual(radar.timings, ['cubic-bezier(0.16, 0.62, 0.24, 1)'],
-        `${width}-${theme}: the waves share one easing (${radar.timings})`);
+    assert.deepEqual(radar.timings, ['linear'],
+        `${width}-${theme}: linear timing keeps a constant outward speed (${radar.timings})`);
     const delaySeconds = radar.delays.map(delay => Number.parseFloat(delay));
-    assert.equal(new Set(delaySeconds).size, 5, `${width}-${theme}: every wave must start at a different phase (${radar.delays})`);
-    assert(delaySeconds.every((delay, index) => index === 0 || Math.abs((delaySeconds[0] - delay) - index * 1.6) < 1e-9),
-        `${width}-${theme}: the delays must be exactly 20 % of one cycle apart (${radar.delays})`);
+    assert.equal(new Set(delaySeconds).size, 8, `${width}-${theme}: every wave must start at a different phase (${radar.delays})`);
+    assert(delaySeconds.every((delay, index) => index === 0 || Math.abs((delaySeconds[0] - delay) - index * 2) < 1e-9),
+        `${width}-${theme}: the delays must be exactly one ring gap (2s of 16s) apart (${radar.delays})`);
 
-    // The default frame must be readable near the widest spread, not a wash that vanishes.
+    // The shipped keyframes animate the box size linearly with a single fade slope, so
+    // the stroke stays 2px at every radius and the train dims continuously.
     const frames = await uiRadarKeyframes(context);
     const frame = key => frames.find(entry => entry.key === key);
-    assert(frame('55%'), `${width}-${theme}: @keyframes radar-ripple must still define a 55% frame`);
-    assert.equal(radarScale(frame('55%').transform), 0.9, `${width}-${theme}: the 55% frame must expand the wave to scale(.9)`);
-    const midOpacity = Number(frame('55%').opacity);
-    assert(midOpacity >= 0.35 && midOpacity <= 0.5, `${width}-${theme}: the 55% frame must stay clearly readable (opacity ${frame('55%').opacity})`);
-    assert.deepEqual(frames.filter(entry => ['0%', '10%', '85%', '100%'].includes(entry.key)).map(entry => entry.key),
-        ['0%', '10%', '85%', '100%'], `${width}-${theme}: the shipped keyframes changed shape`);
-    assert.equal(radarScale(frame('100%').transform), 1.02, `${width}-${theme}: the wave must reach its full spread before fading`);
-    assert.deepEqual([frame('0%'), frame('10%'), frame('85%'), frame('100%')].map(entry => Number(entry.opacity)),
-        [0, 0.58, 0.26, 0], `${width}-${theme}: the wave must fade in and out across the cycle`);
+    assert(frame('0%'), `${width}-${theme}: @keyframes radar-ripple must define a 0% frame`);
+    assert(frame('100%'), `${width}-${theme}: @keyframes radar-ripple must define a 100% frame`);
+    assert.match(frame('0%').inlineSize.replace(/\s+/g, ''), /^calc\(var\(--radar-halo-size\)\*0?\.?0?3\)$/,
+        `${width}-${theme}: a newborn ring must start inside the core (${frame('0%').inlineSize})`);
+    assert.equal(Number(frame('0%').opacity), 0.32, `${width}-${theme}: the newborn ring must be visible (${frame('0%').opacity})`);
+    assert.match(frame('100%').inlineSize.replace(/\s+/g, ''), /^var\(--radar-halo-size\)$/,
+        `${width}-${theme}: the ring must reach the full 92vmax diameter (${frame('100%').inlineSize})`);
+    assert.equal(Number(frame('100%').opacity), 0, `${width}-${theme}: the ring must fade out at the rim`);
+    assert.doesNotMatch(frames.map(entry => entry.inlineSize).join(' '), /scale/,
+        `${width}-${theme}: the size animation must keep the 2px stroke crisp`);
+    assert.equal(frames.length, 2, `${width}-${theme}: exactly the two endpoint frames may ship (${JSON.stringify(frames)})`);
 
     // Freeze the real CSSAnimation objects at one shared wall-clock instant. The negative
-    // delays then expose five different phases, which is exactly what the stills must show.
-    let frozen = await uiRadarFreeze(context, 0);
-    let phaseSource = 'Web Animations API currentTime';
-    if (!(frozen.rings.filter(ring => ring.opacity > 0.05).length >= 3)) {
-        // Defensive fallback for an engine that exposes no animation handle. Evidence then
-        // shows a frame copied from the verified keyframes, never a silently passing still.
-        phaseSource = 'injected evidence frame copied from the verified keyframes';
-        const delays = radar.delays.map(delay => delay.replace('s', ''));
-        await cdp.eval(`(() => {
-            const style = document.createElement('style');
-            style.id = '__radar-screenshot-phase';
-            style.textContent = ${JSON.stringify(delays)}.map((delay, index) =>
-                '.radar-ripple:nth-child(' + (index + 1) + ') { animation: none !important; '
-                + 'opacity: ' + [0.29, 0.53, 0.46, 0.37, 0.26][index] + ' !important; '
-                + 'transform: scale(' + [0.04, 0.33, 0.71, 0.93, 0.98][index] + ') !important; }').join('');
-            document.head.append(style);
-        })()`);
-        frozen = await uiRadarRead(context);
-    }
+    // delays then expose eight different phases, which is exactly what the stills must show.
+    const frozen = await uiRadarFreeze(context, 0.2);
     try {
-        const scales = frozen.rings.map(ring => ring.scale);
+        const sizes = frozen.rings.map(ring => ring.size);
         const opacities = frozen.rings.map(ring => ring.opacity);
-        // The decorative layer must read as several waves in flight: several visible
-        // rings spanning a small and a near-full spread, never one shared phase.
         const visible = frozen.rings.filter(ring => ring.opacity > 0.05);
-        const spread = visible.map(ring => ring.scale);
-        assert.equal(frozen.rings.length, 5, `${width}-${theme}: the still must show all five waves`);
-        assert(visible.length >= 2,
-            `${width}-${theme}: at least two waves must be visible in the still (${JSON.stringify(opacities)})`);
-        assert(new Set(spread.map(scale => scale.toFixed(2))).size >= 2,
-            `${width}-${theme}: the visible waves must be out of phase, not one frozen frame (${JSON.stringify(spread)})`);
-        assert(Math.min(...spread) <= 0.8 && Math.max(...spread) >= 0.8,
-            `${width}-${theme}: the visible waves must span small and wide spreads (${JSON.stringify(spread)})`);
-        assert(new Set(scales.map(scale => scale.toFixed(2))).size >= 4,
-            `${width}-${theme}: the five staggered delays must still give five distinct phases when frozen (${JSON.stringify(scales)})`);
-        for (const ring of frozen.rings) {
-            // Each visible wave must be a readable fraction of the viewport-wide diameter.
-            if (ring.opacity <= 0.05) continue;
-            assert(ring.size >= 0.85 * frozen.vmax,
-                `${width}-${theme}: a visible wave must keep the wide footprint (${ring.size} of ${frozen.vmax})`);
-        }
+        const spread = visible.map(ring => ring.size);
+        assert.equal(frozen.rings.length, 8, `${width}-${theme}: the still must show all eight rings`);
+        assert(visible.length >= 6,
+            `${width}-${theme}: most rings must be visible in the still (${JSON.stringify(opacities)})`);
+        assert(new Set(spread.map(size => size.toFixed(1))).size >= 6,
+            `${width}-${theme}: the visible rings must be out of phase, not one frozen frame (${JSON.stringify(spread)})`);
+        // The dimmest ring nearest the rim has already faded below the visibility floor,
+        // so the visible set spans a newborn ring and most of the travel, never one frame.
+        assert(Math.min(...spread) <= haloSize * 0.4 && Math.max(...spread) >= haloSize * 0.75,
+            `${width}-${theme}: the visible rings must span a newborn and a wide diameter (${JSON.stringify(spread)} of ${haloSize})`);
+        const stillGaps = [...sizes].sort((a, b) => a - b).slice(1)
+            .map((size, index, sorted) => size - [...sizes].sort((a, b) => a - b)[index]);
+        assert(Math.max(...stillGaps) - Math.min(...stillGaps) <= Math.max(6, haloSize * 0.02),
+            `${width}-${theme}: the frozen train must keep equal radial gaps (${JSON.stringify(stillGaps)})`);
         assert.equal(frozen.overflow, 0, `${width}-${theme}: the frozen frame must not add horizontal overflow`);
         await uiStill(context, `radar-${width}-${theme}`);
     } finally {
-        await cdp.eval(`document.querySelector('#__radar-screenshot-phase')?.remove()`);
         await uiRadarResume(context);
     }
-    console.log(`PASS: five staggered radar waves at ${width}px ${theme}: viewport-fixed 92vmax rings centred on the radar `
-        + `(${settleNote}), decorative for hit-testing, visible phases ${JSON.stringify(frozen.rings.map(ring => ring.scale.toFixed(2)))} `
-        + `(opacity ${JSON.stringify(frozen.rings.map(ring => ring.opacity))}) captured via ${phaseSource}`);
+
+    // Real motion across wall-clock time: the train must advance, not hold one snapshot.
+    const motion = await uiRadarMotion(context, `${width}-${theme} empty state`);
+    assertRadarMoving(motion, `${width}-${theme} empty state`);
+    console.log(`PASS: eight continuous radar rings at ${width}px ${theme}: fixed 92vmax train, ${settleNote}, `
+        + `decorative for hit-testing, phases ${JSON.stringify(frozen.rings.map(ring => Math.round(ring.size)))} `
+        + `(opacity ${JSON.stringify(frozen.rings.map(ring => ring.opacity))}), progress +${Math.round(motion.elapsed)} ms`);
 }
 
 // The GitHub entries are asserted, never followed: no click here may navigate off-loopback.
@@ -905,7 +962,12 @@ async function uiRepoLinksPortion(context) {
                 href: link.getAttribute('href'),
                 rel: link.getAttribute('rel'),
                 target: link.getAttribute('target'),
+                // The compact entry is icon-only: the accessible name must be explicit,
+                // because the SVG itself is correctly decorative (aria-hidden).
+                ariaLabel: link.getAttribute('aria-label'),
+                i18nKey: link.getAttribute('data-i18n-key'),
                 name: (link.getAttribute('aria-label') || link.innerText || '').trim(),
+                text: link.innerText.replace(/\s+/g, ' ').trim(),
                 hidden: !!link.closest('[hidden]') || !link.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
                 // Reaching the link must not require opening the overflow menu or About.
                 inFooter: !!link.closest('footer'),
@@ -942,6 +1004,9 @@ async function uiRepoLinksPortion(context) {
     assert.match(home.home.rel ?? '', /\bnoopener\b/, 'the repository entry must sever window.opener');
     assert.match(home.home.rel ?? '', /\bnoreferrer\b/, 'the repository entry must not leak the referrer');
     assert.equal(home.home.name.length > 0, true, 'the home entry needs an accessible name');
+    assert.equal(home.home.ariaLabel, 'GitHub', `the compact home entry must name itself (${home.home.ariaLabel})`);
+    assert.equal(home.home.i18nKey, 'about.github', 'the home entry reuses the shipped tooltip key');
+    assert.equal(home.home.text, '', 'the compact entry must not reintroduce a visible text row');
     assert.equal(home.home.hidden, false, 'the home entry must be rendered, not hidden');
     assert.equal(home.home.inFooter, true, 'the home entry lives in the existing footer');
     assert.equal(home.home.inTools, false, 'the home entry must be reachable without opening the overflow menu');
@@ -949,6 +1014,8 @@ async function uiRepoLinksPortion(context) {
     assert.equal(home.home.overflow, 0, `the footer entry must not add horizontal overflow (${JSON.stringify(home.home.box)})`);
     assert(home.home.box.left >= -1 && home.home.box.right <= home.home.viewportWidth + 1,
         `the footer entry must fit the viewport horizontally (${JSON.stringify(home.home.box)})`);
+    assert(home.home.box.width >= 32 && home.home.box.height >= 32,
+        `the compact entry must still be a real touch target (${JSON.stringify(home.home.box)})`);
 
     // One shared symbol, not a fresh inline drawing per entry: the same #github mark.
     assert.equal(home.home.symbolId, 'github', 'the home entry must reuse the shared GitHub symbol');
@@ -1191,28 +1258,99 @@ async function uiInstallPortion(context) {
     assert.equal(final.hidden, true, 'no affordance may linger after the last event is consumed');
     assert.equal(final.overflow, 0, 'the install flow must not leave horizontal overflow');
 
-    // Narrow screens keep the button inside the collapsed #site-options menu. There the
-    // page must not take the prompt over: it could not show its own affordance, so the
-    // browser keeps its mini-infobar/menu fallback (not a hidden dead control).
+    // Narrow screens keep #install inside the collapsed #site-options menu. The menu is
+    // one step away, so the page now owns the event (preventDefault only suppresses the
+    // automatic promo, never the browser's own Install menu) and must expose the real
+    // control after #expand. With no event the same menu offers a help disclosure.
+    const helpState = () => cdp.eval(`(() => {
+        const help = document.querySelector('#install-help');
+        const button = document.querySelector('#install');
+        return {
+            exists: !!help,
+            inMenu: !!help?.closest('#site-options'),
+            hidden: !help || !!help.closest('[hidden]') || help.hasAttribute('hidden'),
+            rendered: help ? help.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : null,
+            summary: help?.querySelector('summary span')?.textContent?.trim() ?? null,
+            instructions: help?.querySelector('p')?.textContent?.trim() ?? null,
+            installHidden: button ? button.hasAttribute('hidden') : null,
+            installRendered: button ? button.getClientRects().length > 0 : null,
+            installed: pairDrop?.pwaInstall?.installed ?? null,
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+    })()`);
     await uiCloseTools(context);
     for (const width of [320, 390]) {
+        await uiCloseTools(context);
         await uiViewport(context, width);
         await waitFor(`${width}px compact toolbar`, () => cdp.eval(`innerWidth === ${width} && getComputedStyle(document.querySelector('#site-options')).display === 'none'`));
-        const beforeCollapsed = await cdp.eval(`document.querySelector('#install').getClientRects().length`);
-        assert.equal(beforeCollapsed, 0, `${width}px: the install control starts inside the collapsed menu`);
+
+        // No event: the menu must offer the real help disclosure, never a dead install button.
+        const idle = await helpState();
+        assert.equal(idle.exists, true, `${width}px: the install help disclosure is missing`);
+        assert.equal(idle.inMenu, true, `${width}px: the help must live in the collapsed overflow menu`);
+        assert.equal(idle.installHidden, true, `${width}px: no install event means no install button`);
+        assert.equal(idle.installed, false, `${width}px: no fresh load is installed`);
+        await uiClick(context, '#expand');
+        await waitFor(`${width}px overflow menu opens`, () => cdp.eval(`getComputedStyle(document.querySelector('#site-options')).display === 'flex'`));
+        const helpShown = await helpState();
+        assert.equal(helpShown.rendered, true, `${width}px: the install help must be reachable in the open menu`);
+        assert.equal(helpShown.summary, localePack.interface['install-help'],
+            `${width}px: the help summary must render its shipped label`);
+        assert.equal(helpShown.instructions, localePack.interface['install-instructions'],
+            `${width}px: the help must explain the browser menu/share path`);
+        assert.doesNotMatch(helpShown.instructions ?? '', /\binstalled\b|已安装|已安裝/,
+            `${width}px: the help must not claim a completed install`);
+        await uiStill(context, `install-help-${width}-light`);
+
+        // The menu is a reachable entry, so a new event must be retained rather than handed
+        // to the automatic promo; opening #expand then reveals the real button.
+        await uiCloseTools(context);
+        await waitFor(`${width}px overflow menu closes again`, () => cdp.eval(
+            `getComputedStyle(document.querySelector('#site-options')).display === 'none'`));
         const index = await dispatchStub('accepted');
         const collapsed = await stubState(index);
-        assert.equal(collapsed.defaultPrevented, false,
-            `${width}px: a page that cannot show its button must leave the native install UI alone`);
-        const state = await buttonState();
-        assert.equal(state.hidden, true, `${width}px: no install affordance may appear in the collapsed menu`);
-        assert.equal(state.retainedEvent, false, `${width}px: an unusable affordance must not retain the event`);
-        assert.equal(await cdp.eval(`document.querySelector('#install').click() || true`), true);
-        assert.equal((await stubState(index)).promptCalls, 0, `${width}px: nothing may be prompted from a hidden control`);
-        assert.equal(state.overflow, 0, `${width}px: the install flow must not add horizontal overflow`);
+        assert.equal(collapsed.defaultPrevented, true,
+            `${width}px: a reachable entry must keep the event instead of the automatic promo`);
+        const offered = await buttonState();
+        assert.equal(offered.retainedEvent, true, `${width}px: the event must stay promptable after expanding`);
+        assert.equal(offered.installed, false, `${width}px: the event itself is not an installation`);
+        assert.equal(await cdp.eval(`document.querySelector('#install').getClientRects().length`), 0,
+            `${width}px: the button is still inside the collapsed menu`);
+        assert.equal((await helpState()).hidden, true, `${width}px: the help yields to a real install entry`);
+
+        await uiClick(context, '#expand');
+        await waitFor(`${width}px install control after expanding`, () => cdp.eval(`(${visible(install)})`));
+        await clickByMouse(context, install);
+        const clicked = await stubState(index);
+        assert.equal(clicked.promptCalls, 1, `${width}px: one trusted click must prompt exactly once`);
+        assert.equal(clicked.activation[0]?.active, true, `${width}px: prompt() must run inside the user gesture`);
+        await settleStub({index, outcome: 'accepted'});
+        await waitFor(`${width}px install entry settled`,
+            async () => await buttonState().then(state => state.pending ? null : state));
+        const settled = await helpState();
+        assert.equal(settled.installed, false, `${width}px: accepting a prompt is not an installation`);
+        assert.equal(settled.installHidden, true, `${width}px: the consumed entry must be hidden`);
+        assert.equal(settled.rendered, true, `${width}px: the help returns once no event is left`);
+        assert.equal(settled.overflow, 0, `${width}px: the open menu must not overflow horizontally`);
+        await uiStill(context, `install-${width}-light`);
+        console.log(`PASS: ${width}px install menu: no event shows the "Install help" disclosure; a dispatched event is `
+            + `retained (defaultPrevented, menu still collapsed) and one trusted click after #expand calls prompt() once; `
+            + `accepting leaves the app not installed and the help back without overflow`);
+
+        // The page must stay usable: the menu still toggles and the main action is clickable.
+        await uiClick(context, '#expand');
+        await waitFor(`${width}px menu closes after the install flow`, () => cdp.eval(
+            `document.querySelector('#expand').getAttribute('aria-expanded') === 'false'`));
+        assert.equal(await cdp.eval(`(() => {
+            const button = document.querySelector('#pair-device');
+            const box = button.getBoundingClientRect();
+            return button.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+                && button.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+        })()`), true, `${width}px: the page must stay interactive after the install flow`);
     }
     await uiViewport(context, 1440);
     await waitFor('desktop viewport restored after the compact install checks', () => cdp.eval(`innerWidth === 1440`));
+    assert.equal((await helpState()).hidden, true, 'wide screens never show the compact install help');
 
     // Manifest / installability through CDP: recorded, and never claimed as a system install.
     const manifest = await cdp.send('Page.getAppManifest');
@@ -1277,16 +1415,20 @@ async function uiEmptyPortion(context) {
                 { name: 'prefers-color-scheme', value: scheme }, { name: 'prefers-reduced-motion', value: 'reduce' },
             ] });
             assert.equal(await cdp.eval('getComputedStyle(document.documentElement).colorScheme'), scheme, 'system appearance follows the selected media preference');
-            // Reduced motion removes this decoration entirely. Frozen concentric circles
-            // would read as a static radar array, so no frame is requested any more.
+            // Reduced motion keeps a still, faint ring set. It is decoration, present without
+            // moving, and it must be the same set with or without peers so it cannot read as
+            // a live discovery or connectivity state.
             const reduced = await cdp.eval(`(() => {
                 const element = document.querySelector('.radar');
                 const rings = [...document.querySelectorAll('.radar > .radar-ripple')];
+                const vmax = Math.max(innerWidth, innerHeight);
                 return {
                     count: rings.length,
                     animations: rings.map(ring => getComputedStyle(ring).animationName),
                     displays: [...new Set(rings.map(ring => getComputedStyle(ring).display))],
                     opacities: rings.map(ring => Number(getComputedStyle(ring).opacity)),
+                    widths: rings.map(ring => parseFloat(getComputedStyle(ring).width)),
+                    vmax,
                     webAnimations: document.getAnimations().filter(animation => animation.animationName === 'radar-ripple').length,
                     pointer: getComputedStyle(element).pointerEvents,
                     visible: element.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
@@ -1294,19 +1436,22 @@ async function uiEmptyPortion(context) {
                     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
                 };
             })()`);
-            assert.equal(reduced.count, 5, 'the reduced-motion page keeps the five wave elements in the DOM');
-            assert.deepEqual(reduced.displays, ['none'], `reduced motion must not paint frozen rings: ${JSON.stringify(reduced)}`);
-            assert.deepEqual(reduced.animations, Array(5).fill('none'), 'reduced motion must not animate the waves');
-            assert.deepEqual(reduced.opacities, Array(5).fill(0), 'no wave may keep a static opacity');
+            assert.equal(reduced.count, 8, 'the reduced-motion page keeps the eight rings in the DOM');
+            assert.equal(reduced.displays.includes('none'), false, `reduced motion must keep a static ring set: ${JSON.stringify(reduced)}`);
+            assert.deepEqual(reduced.animations, Array(8).fill('none'), 'reduced motion must not animate the waves');
+            assert.deepEqual(reduced.opacities, Array(8).fill(0.14), 'the still rings keep one faint constant opacity');
+            const stillSizes = reduced.widths.map(width => width / (0.92 * reduced.vmax));
+            assert.deepEqual(stillSizes.map(size => Math.round(size * 100) / 100),
+                [.13, .25, .38, .5, .63, .75, .88, 1], `the still set must be evenly spaced radii: ${JSON.stringify(stillSizes)}`);
             assert.equal(reduced.webAnimations, 0, 'reduced motion must not start radar animations');
             assert.equal(reduced.pointer, 'none', 'the reduced-motion radar must stay decorative');
             assert.equal(reduced.visible, true, 'the radar itself remains the visible decoration');
-            assert.equal(reduced.coreVisible, true, 'the centred core stays visible without the waves');
-            assert.equal(reduced.overflow, 0,
-                `reduced motion at 320px must not introduce horizontal overflow`);
+            assert.equal(reduced.coreVisible, true, 'the centred core stays visible with the still rings');
+            assert.equal(reduced.overflow, 0, 'reduced motion at 320px must not introduce horizontal overflow');
+            radarStillSignature = stillSizes.map(size => Math.round(size * 1000) / 1000);
             await uiStill(context, `radar-320-${scheme}-reduced-motion`);
         }
-        // Keep one large and one narrow still as evidence that the decoration is gone.
+        // Keep one large and one narrow still as evidence that the still decoration remains.
         for (const width of [390, 1440]) {
             await uiViewport(context, width);
             await cdp.send('Emulation.setEmulatedMedia', { features: [
@@ -1324,16 +1469,47 @@ async function uiEmptyPortion(context) {
                     overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
                 };
             })()`);
-            assert.deepEqual(reduced.animations, Array(5).fill('none'), `${width}px reduced motion must not animate the waves`);
-            assert.deepEqual(reduced.displays, ['none'], `${width}px reduced motion must not paint static rings`);
+            assert.deepEqual(reduced.animations, Array(8).fill('none'), `${width}px reduced motion must not animate the waves`);
+            assert.equal(reduced.displays.includes('none'), false, `${width}px reduced motion must keep the still rings`);
             assert(reduced.core > 0 && reduced.coreRadius === '50%', `${width}px reduced motion keeps the circular core: ${JSON.stringify(reduced)}`);
             assert.equal(reduced.pointer, 'none', `${width}px reduced motion keeps the radar decorative`);
             assert.equal(reduced.overflow, 0, `${width}px reduced motion must not add horizontal overflow`);
             await uiStill(context, `radar-${width}-light-reduced-motion`);
         }
         await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+
+        phase = 'UI continuous decoration while the isolated profile reports offline (no peers yet)';
+        // Offline is simulated as a page-level hint in this still-peerless profile: the real
+        // signaling socket is never closed, so the later discovery phase is unaffected.
+        await uiViewport(context, 390);
+        await uiTheme(context, 'light');
+        assert.equal(await cdp.eval(`(() => {
+            Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
+            window.dispatchEvent(new Event('offline'));
+            return !navigator.onLine;
+        })()`), true, 'the offline hint must be visible to the page');
+        const offlineMotion = await uiRadarMotion(context, '390 offline, no peers');
+        assertRadarMoving(offlineMotion, '390 offline, no peers');
+        assert.equal(await cdp.eval(`document.querySelector('.radar').hasAttribute('data-paused')`), false,
+            'the decoration must not pause while offline');
+        assert.equal(await cdp.eval(`pairDrop.server._socket?.readyState === WebSocket.OPEN`), true,
+            'the offline hint must not close the real signaling socket');
+        await uiStill(context, 'radar-390-light-offline');
+        await cdp.eval(`(() => { delete navigator.onLine; })()`);
+
+        // Baseline for the peer-arrival comparison. The viewport deliberately stays at
+        // 390 so the first peer arrives in the same window that measured the empty state.
+        const opened = await uiRadarSettle(context, '390 just after opening the page');
+        assertRadarConcentric(opened, '390 just after opening the page');
+        await delay(500);
+        const early = await uiRadarSettle(context, '390 about half a second after opening');
+        assertRadarConcentric(early, '390 about half a second after opening');
+        radarPeerBaseline = early;
+        console.log(`PASS: offline decoration keeps moving (${Math.round(offlineMotion.elapsed)} ms of real progress); `
+            + `390px anchor holds at page open and 0.5 s later`);
+    } else {
+        await uiViewport(context);
     }
-    await uiViewport(context);
     console.log('PASS: UI empty state before opening the second browser profile (mobile and desktop widths, light and dark)');
 }
 
@@ -1826,6 +2002,36 @@ async function uiMultiPortion(a, b, port, proxyPort) {
     await uiClearToastForEvidence(a);
     await uiHome(a, 'multi', 320, 'en', 'light', true);
     if (options.ui) {
+        // Two real peers: the train must still move, stay concentric, and the reduced-motion
+        // set must be identical to the peerless one -- otherwise it could read as state.
+        const multiMotion = await uiRadarMotion(a, '320 two real peers');
+        assertRadarMoving(multiMotion, '320 two real peers');
+        const multiSettle = await uiRadarSettle(a, '320 two real peers');
+        assertRadarConcentric(multiSettle, '320 two real peers');
+        await uiStill(a, 'radar-peer-320-light');
+        const { cdp } = a;
+        await cdp.send('Emulation.setEmulatedMedia', { features: [
+            { name: 'prefers-color-scheme', value: 'light' }, { name: 'prefers-reduced-motion', value: 'reduce' },
+        ] });
+        const still = await cdp.eval(`(() => {
+            const rings = [...document.querySelectorAll('.radar > .radar-ripple')];
+            const vmax = Math.max(innerWidth, innerHeight);
+            return {
+                animations: document.getAnimations().filter(animation => animation.animationName === 'radar-ripple').length,
+                opacities: rings.map(ring => Number(getComputedStyle(ring).opacity)),
+                sizes: rings.map(ring => parseFloat(getComputedStyle(ring).width) / (0.92 * vmax)),
+            };
+        })()`);
+        assert.equal(still.animations, 0, 'two peers must not start the reduced-motion rings');
+        assert.deepEqual(still.opacities, Array(8).fill(0.14), 'the still rings keep their faint constant opacity with peers');
+        const signature = still.sizes.map(size => Math.round(size * 1000) / 1000);
+        assert.deepEqual(signature, radarStillSignature,
+            `the reduced-motion decoration must not change with peers (${JSON.stringify(signature)} vs ${JSON.stringify(radarStillSignature)})`);
+        await uiStill(a, 'radar-320-light-reduced-motion-with-peers');
+        await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+        console.log('PASS: two real peers: rings still move, stay concentric, and the reduced-motion still set is unchanged');
+    }
+    if (options.ui) {
         for (const position of [1, 2]) {
             const selector = `x-peer:nth-of-type(${position}) label`;
             await a.cdp.eval(`document.querySelector('${selector}').scrollIntoView({ block: 'center', behavior: 'instant' })`);
@@ -1902,32 +2108,16 @@ async function uiMultiPortion(a, b, port, proxyPort) {
                     assert(measured.documentHeight > measured.viewport && measured.reach.lastScroll > 0,
                         `320px: ten cards must require real document scrolling (${JSON.stringify(measured.reach)})`);
                     // The decorative waves are position:fixed and re-anchored on scroll; a stale
-                    // offset would park every ring over the device cards instead of the radar.
-                    // Scroll first, then wait two frames: the scroll handler and paint settle asynchronously.
-                    const anchor = await a.cdp.eval(`(async () => {
-                        scrollTo({ top: Math.round((document.documentElement.scrollHeight - innerHeight) * 0.6), behavior: 'instant' });
-                        await new Promise(resolve => requestAnimationFrame(resolve));
-                        await new Promise(resolve => requestAnimationFrame(resolve));
-                        const box = document.querySelector('.radar').getBoundingClientRect();
-                        return {
-                            scrollY,
-                            rings: [...document.querySelectorAll('.radar > .radar-ripple')].map(ring => {
-                                const style = getComputedStyle(ring);
-                                return [parseFloat(style.left), parseFloat(style.top)];
-                            }),
-                            radarCenterY: box.top + box.height / 2,
-                            radarCenterX: box.left + box.width / 2,
-                            haloY: document.documentElement.style.getPropertyValue('--radar-halo-y').trim(),
-                            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-                        };
-                    })()`);
-                    assert(anchor.scrollY > 0, '320px: the anchor check needs a scrolled document');
-                    for (const [x, y] of anchor.rings) {
-                        assert(Math.abs(y - anchor.radarCenterY) <= 2 && Math.abs(x - anchor.radarCenterX) <= 2,
-                            `320px: after scrolling every wave must stay centred on the radar, not keep a stale offset (${JSON.stringify(anchor.rings)})`);
-                    }
-                    assert.match(anchor.haloY, /^-?\d+px$/, '320px: the halo y anchor must stay a written pixel value while scrolling');
-                    assert.equal(anchor.overflow, 0, '320px: the scrolled ten-card page must still avoid horizontal overflow');
+                    // offset would park every ring over the device cards instead of the core.
+                    // Measure the rendered boxes after the scroll has settled.
+                    await a.cdp.eval(`scrollTo({ top: Math.round((document.documentElement.scrollHeight - innerHeight) * 0.6), behavior: 'instant' })`);
+                    const scrollSettle = await uiRadarSettle(a, '320 scrolled ten-card page');
+                    assertRadarConcentric(scrollSettle, '320 scrolled ten-card page');
+                    assert.equal(await a.cdp.eval(`scrollY > 0`), true, '320px: the anchor check needs a scrolled document');
+                    assert.equal(await a.cdp.eval(`document.documentElement.scrollWidth - document.documentElement.clientWidth`), 0,
+                        '320px: the scrolled ten-card page must still avoid horizontal overflow');
+                    assert.match(await a.cdp.eval(`document.documentElement.style.getPropertyValue('--radar-halo-y').trim()`),
+                        /^-?\d+px$/, '320px: the halo y anchor must stay a written pixel value while scrolling');
                     await a.cdp.eval(`scrollTo({ top: 0, behavior: 'instant' })`);
                 }
                 console.log(`PASS: ten rendered cards (two real peers + eight layout-only clones) keep natural document scroll, `
@@ -1995,6 +2185,39 @@ async function normalPortion(a, b, port, proxyPort) {
     assert.notEqual(peers[0].id, peers[1].id, 'Profiles must have distinct peer identities');
     assert.equal(peers[0].id, peers[1].other);
     assert.equal(peers[1].id, peers[0].other);
+
+    if (uiEnabled && radarPeerBaseline) {
+        // R-001: the same 390px window that measured the empty state must stay
+        // concentric once the first real peer swaps x-no-peers for x-peers. This is
+        // the in-place reflow a #center-only ResizeObserver misses.
+        phase = 'UI first real peer in the same 390px window: rendered rings stay on the core';
+        const arrived = await uiRadarSettle(a, '390 first real peer');
+        assertRadarConcentric(arrived, '390 first real peer');
+        const before = radarPeerBaseline.sample;
+        const after = arrived.sample;
+        assert.equal(after.rings.length, before.rings.length, 'a peer must not add or remove decorative rings');
+        assert(Math.abs(after.core[1] - before.core[1]) > 5,
+            `the peer list must actually move the radar core between the samples `
+            + `(before ${before.core[1]}, after ${after.core[1]})`);
+        const shift = Math.round((after.core[1] - before.core[1]) * 10) / 10;
+        const peerMotion = await uiRadarMotion(a, '390 first real peer');
+        assertRadarMoving(peerMotion, '390 first real peer');
+        await uiStill(a, 'radar-peer-390-light');
+
+        await uiViewport(a, 1440);
+        const wide = await uiRadarSettle(a, '1440 first real peer');
+        assertRadarConcentric(wide, '1440 first real peer');
+        const wideMotion = await uiRadarMotion(a, '1440 first real peer');
+        assertRadarMoving(wideMotion, '1440 first real peer');
+        await uiStill(a, 'radar-peer-1440-light');
+        await uiViewport(a);
+        await uiTheme(a, 'auto');
+        radarPeerBaseline = null;
+        console.log(`PASS: first real peer moved the radar core by ${shift} px at 390px; every rendered ring stayed `
+            + `on the core (worst ${arrived.tolerance.toFixed(2)} px) and at 1440px (worst ${wide.tolerance.toFixed(2)} px); `
+            + `progress kept advancing (${Math.round(peerMotion.elapsed)} ms / ${Math.round(wideMotion.elapsed)} ms)`);
+    }
+
     const measureNatBadge = () => a.cdp.eval(`(() => {
         const badge = document.getElementById('nat-type');
         const panel = document.querySelector('footer .discovery-wrapper');
@@ -2500,7 +2723,7 @@ async function swLogPrivacyPortion(context) {
         return { names, keys };
     })()`);
     const initial = await scanCache();
-    assert.deepEqual(initial.names, ['pairdrop-cache-v1.12.1-wispdrop.1'], 'only the current app cache generation remains');
+    assert.deepEqual(initial.names, ['pairdrop-cache-v1.12.2-wispdrop.1'], 'only the current app cache generation remains');
     assert(!initial.keys.some(key => sensitiveMarkers.some(marker => key.includes(marker))), 'no synthetic sensitive query may already be cached');
 
     const sensitiveUrl = new URL('/manifest.json', workerUrl);

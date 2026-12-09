@@ -13,7 +13,9 @@
         "pair": "配對裝置",
         "room": "臨時房間",
         "lineage": "項目源自：",
-        "notices": "第三方聲明及對應源碼"
+        "notices": "第三方聲明及對應源碼",
+        "install-help": "安裝說明",
+        "install-instructions": "喺瀏覽器選單揀「安裝應用程式」；iPhone 可以喺 Safari 嘅分享選單揀「加入主畫面」。如果系統仍然顯示「正在安裝」，呢個進度由瀏覽器或系統管理。"
     },
     "header": {
         "expand_title": "展開標題按鈕列",
@@ -181,9 +183,9 @@
         "online-requirement-pairing": "需要網絡連線嚟配對裝置",
         "online-requirement-public-room": "需要網絡連線嚟建立公共房間",
         "connecting": "連線中…",
-        "nat4-failure": "直連未能建立。你嘅網絡可能係對稱 NAT（NAT4）或 CGNAT；呢次建置冇 TURN 中繼。可以試吓轉網絡，或者用有 TURN 嘅版本。",
-        "stun-blocked": "直連未能建立，亦未觀察到 STUN 反射候選。STUN/UDP 可能被防火牆、VPN 或瀏覽器策略限制；呢次建置冇 TURN 中繼。",
-        "direct-connection-failed": "直連未能建立。可能係 NAT、防火牆或網絡條件限制；呢次建置冇 TURN 中繼。",
+        "nat4-failure": "直連未能建立。你嘅網絡可能係對稱 NAT（NAT4）或 CGNAT；目前嘅服務冇提供 TURN 中繼。可以試吓轉網絡。",
+        "stun-blocked": "直連未能建立，亦未觀察到 STUN 反射候選。STUN/UDP 可能被防火牆、VPN 或瀏覽器策略限制；目前嘅服務冇提供 TURN 中繼。",
+        "direct-connection-failed": "直連未能建立。可能係 NAT、防火牆或網絡條件限制；目前嘅服務冇提供 TURN 中繼。",
         "files-incorrect": "檔案不正確",
         "file-transfer-completed": "檔案傳輸已完成",
         "ios-memory-limit": "傳送至 iOS 嘅檔案單次上限為 200 MB",
