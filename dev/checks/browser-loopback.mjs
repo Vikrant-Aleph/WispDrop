@@ -2045,7 +2045,11 @@ async function uiInstallPortion(context) {
     const start = new URL(manifestData.start_url, manifest.url);
     assert.equal(start.origin, new URL(manifest.url).origin, `start_url must stay same-origin (${start.href})`);
     assert.equal(new URL(manifest.url).origin, new URL(context.pageUrl).origin, 'the manifest belongs to this page origin');
-    assert.equal(manifestData.share_target?.action, '/', 'the share target must keep its action');
+    // The share target action is document-relative so a subpath deployment keeps it inside
+    // the manifest scope; on the root deployment it resolves to the same "/" as before.
+    assert.equal(manifestData.share_target?.action, './', 'the share target must stay document-relative');
+    assert.equal(new URL(manifestData.share_target.action, manifest.url).pathname, new URL(manifestData.scope ?? './', manifest.url).pathname,
+        'the share target must resolve inside the manifest scope');
     assert.equal(manifestData.icons?.length, 4, 'the manifest keeps its four icons');
     for (const icon of manifestData.icons) {
         assert(await cdp.eval(`fetch(${JSON.stringify(icon.src)}, { cache: 'no-store' }).then(response => response.ok)`),
