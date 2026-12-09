@@ -9,3 +9,10 @@
 - 仍未验证：手机系统/浏览器安装器「正在安装中」不能由本机复现；真机、Safari/Firefox、读屏和非根路径未测。发布不代替平台验收。
 
 提交与远端回读在推送后回写。
+
+## 实际发布
+
+- 发布提交 `055ebfa2e61ebc685629a514354f099d717baede`（`release: WispDrop 1.12.2`），父提交 `3a6c4a9`；annotated 标签 `v1.12.2`（对象 `512058333c7bc14550f1e15f533093f5fa4e24f7`）指向该提交。
+- 已原子快进推送 `master` 与标签；`git ls-remote` 回读：`refs/heads/master` = `055ebfa…`，`refs/tags/v1.12.2` peel 后 = `055ebfa…`。
+- GitHub Actions 回读：Zip Release、GHCR Image CI、Engineering checks、Security integration checks、Docker Image CI 均 `completed/success`。GitHub Release [`v1.12.2`](https://github.com/Vikrant-Aleph/WispDrop/releases/tag/v1.12.2) 已创建（非草稿、非预发布），含 `pairdrop-cli.zip`（25,687 B）。GHCR 标签因包 API 需鉴权未回读，镜像由成功完成的 GHCR 工作流构建；未拉取镜像。
+- 未部署、未改旧标签、未改清单与网络/存储/安全策略。真机与系统安装仍为未验证边界。

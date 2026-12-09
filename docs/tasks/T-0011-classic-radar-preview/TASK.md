@@ -2,5 +2,5 @@
 
 - 2026-12-09（Asia/Shanghai）｜类型：标准 UI；`lead` 协调，获准的 Command Code `deepseek/deepseek-v4.1-flash` 分工实施及独立复审。
 - 现场：唯一 `D:\project\WispDrop` / `master`，基准 `3a6c4a9b3f0ba92d61b5de998a90f7b27eadacfc`，起点干净，已发标签 `v1.12.1` 留原样。未造成 T-0010 历史发布状态变动。
-- 状态：`IN_REVIEW`（本地复审通过；发布 `1.12.2` 由 [RELEASE-001](RELEASE-001.md) 记录）/ 集成与远端以发布记录回读为准。以 [需求](SPEC-001.md)、[方案](PLAN-001.md)、[实施](IMPLEMENTATION-001.md)、[进度](PROGRESS.md) 为准。
+- 状态：`ACCEPTED`（本地独立复审通过）｜集成 `MERGED`｜发布 `RELEASED`（`1.12.2`，提交 `055ebfa2e61ebc685629a514354f099d717baede`，标签 `v1.12.2`）。手机真机与系统安装仍属未验证平台边界。以 [需求](SPEC-001.md)、[方案](PLAN-001.md)、[实施](IMPLEMENTATION-001.md)、[进度](PROGRESS.md)、[发布](RELEASE-001.md) 为准。
 - 授权：用户直接要求按 `1.11.5` 的形态/运动重新调整装饰波纹、发现其它设备后不消失，替换用户所见的“本次构建”式 TURN 文案，并启动可交互本地网页供查看；优先委派 DeepSeek。追加要求：手机已看不到网页安装按钮，原生菜单安装也持续「正在安装中」；恢复可发现入口、诊断可控范围，并把首页大 GitHub 按钮改成位置协调的小图标。范围仅源码、相关检查和可停止的回环预览；未授权提交、推送、发布、部署、外网验证、安装依赖或改变网络、存储、安全策略及许可。
