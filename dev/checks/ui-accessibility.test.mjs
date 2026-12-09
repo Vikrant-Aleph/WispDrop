@@ -233,9 +233,15 @@ test('the compact install fallback is a disclosure, never a second install butto
 
     // The controller offers the help only in the compact shell with no prompt to hand out,
     // and a pending/accepted prompt is not an installation.
+    // The controller offers the help only when it has no prompt to hand out, and a
+    // pending/accepted prompt is not an installation. `2ec96b8` widened the trigger to
+    // coarse pointers so a landscape phone still has an entry; the mutual exclusion
+    // with a live install button is the part that must not change.
     const main = read('public/scripts/main.js');
     assert.match(main, /matchMedia\('\(max-width: 600px\)'\)/, 'the help follows the header breakpoint');
-    assert.match(main, /!this\.installed && !this\.pending && !canOffer && this\._isCompact\(\)/,
+    assert.match(main, /matchMedia\('\(pointer: coarse\)'\)/,
+        'coarse pointers keep an entry on a wide landscape phone');
+    assert.match(main, /!this\.installed && !this\.pending && !canOffer &&\s*\(this\._isCompact\(\) \|\| this\._isCoarse\(\)\)/,
         'the help never appears next to a live install entry or after installation');
     assert.match(main, /this\.\$help\.removeAttribute\('hidden'\)/);
     assert.match(main, /this\.\$help\?\.setAttribute\('hidden', ''\)/);

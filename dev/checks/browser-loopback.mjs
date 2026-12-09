@@ -755,7 +755,10 @@ const radarFrameReader = `(() => {
 async function uiRadarFrameWindowStart(context) {
     await context.cdp.eval(`(() => {
         const read = () => ${radarFrameReader};
-        window.__radarWindow = { samples: [read()], stop: false };
+        window.__radarWindow = { samples: [], stop: false };
+        // Sample from the first real frame callback, never synchronously here: a read
+        // taken in the same task as the caller cannot observe a rendering update, so it
+        // is not a paintable frame and must not be judged as one.
         const tick = () => {
             if (window.__radarWindow.stop) return;
             window.__radarWindow.samples.push(read());
@@ -779,6 +782,17 @@ function assertRadarFrameWindow(samples, label, { transition } = {}) {
     const summary = summarizeRadarFrames({ frames: samples });
     assert(summary.visible >= 4,
         `${label}: the decoration must stay visible across the state change (${summary.visible} of ${summary.samples} frames)`);
+    if (summary.broken.length) {
+        // Report the offending frame with its neighbours: a one-frame miss right after
+        // the DOM change means the anchor was rewritten a frame late, which is the
+        // same "wrong first, corrected later" defect this task exists to remove.
+        const firstIndex = summary.broken[0] ? samples.indexOf(samples.find(sample =>
+            radarFrameDeviation(sample) === summary.broken[0].deviation)) : -1;
+        const window = firstIndex >= 0 ? samples.slice(Math.max(0, firstIndex - 2), firstIndex + 3)
+            .map(sample => ({ t: Math.round(sample.t), peers: sample.peers, dev: radarFrameDeviation(sample),
+                core: sample.core, ring: sample.rings?.[0], anchor: sample.anchor, visible: sample.visible })) : null;
+        console.log(`RADAR WINDOW FAIL ${label}: ${JSON.stringify(window)}`);
+    }
     assert.equal(summary.broken.length, 0,
         `${label}: every visible frame of the state change must keep the rings on the core within ${RADAR_FRAME_TOLERANCE}px `
         + `(${summary.broken.length}/${summary.visible} visible frame(s) missed; worst ${summary.worst?.toFixed(2)} px `
@@ -938,6 +952,51 @@ async function uiRadarFrameWindowSelfCheck(context) {
         + `${RADAR_FRAME_TOLERANCE}px; forced ${stale.join('/')} rejected in ${displaced.broken.length}/${displaced.samples} frame(s) `
         + `(worst ${displaced.worst?.toFixed(2)} px); restore ${health.anchor.join('/')} accepted again `
         + `(${restoredSummary.samples} frames, worst ${restoredSummary.worst?.toFixed(2)} px)`);
+}
+
+// A programmatic scroll is the one layout change the decoration reacts to through
+// an event rather than a ResizeObserver. Characterise that lag explicitly so the
+// state-change windows are not blamed for a pre-existing one-frame offset.
+async function uiRadarScrollFrames(context, label) {
+    // Scroll coverage itself is asserted where the document is really scrollable (the
+    // 320px ten-card case). Here the probe only has to prove the page is quiescent
+    // before the state-change window opens; when maxScroll is 0 it verifies nothing and
+    // says so in the log instead of implying a scroll happened.
+    const run = await context.cdp.eval(`(async () => {
+        const read = () => {
+            const root = document.documentElement;
+            const box = document.querySelector('.radar-core').getBoundingClientRect();
+            const rings = [...document.querySelectorAll('.radar > .radar-ripple')];
+            return {
+                t: performance.now(), scrollY: Math.round(scrollY),
+                core: [box.left + box.width / 2, box.top + box.height / 2],
+                rings: rings.map(ring => {
+                    const rect = ring.getBoundingClientRect();
+                    return [rect.left + rect.width / 2, rect.top + rect.height / 2];
+                }),
+                anchor: [root.style.getPropertyValue('--radar-halo-x').trim(),
+                    root.style.getPropertyValue('--radar-halo-y').trim()],
+            };
+        };
+        const out = [];
+        const maxScroll = document.documentElement.scrollHeight - innerHeight;
+        // Read only from real frame callbacks. A read taken in the same task as
+        // scrollTo() sees the new offset but not the event-driven anchor update, and no
+        // rendering update can happen inside that task, so it is not a paintable frame.
+        scrollTo({ top: Math.max(0, Math.round(maxScroll * 0.5)), behavior: 'instant' });
+        for (let i = 0; i < 8; i++) {
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            out.push(read());
+        }
+        return { samples: out, maxScroll, scrolled: Math.round(scrollY) };
+    })()`);
+    const summary = summarizeRadarFrames({ frames: run.samples.map(sample => ({ ...sample, visible: true, peers: 0 })) });
+    console.log(`RADAR SCROLL ${label}: scrolled to ${run.scrolled}px of ${run.maxScroll}px; ${summary.samples} frame(s), `
+        + `worst ${summary.worst?.toFixed(2)} px, ${summary.broken.length} offending; per-frame `
+        + `${JSON.stringify(run.samples.map(sample => ({
+            scrollY: sample.scrollY, dev: Math.round(radarFrameDeviation(sample) * 100) / 100, anchor: sample.anchor,
+        })))}`);
+    return summary;
 }
 
 async function uiStill(context, name) {
@@ -1442,6 +1501,7 @@ async function uiRadarPortion(context, width, theme) {
         console.log(`RADAR STROKE ${width}-${theme}: source ${JSON.stringify(radar.borderWidths)}, rendered `
             + `${JSON.stringify(strokes.map(entry => [Math.round(entry.fraction * 1000) / 1000, Math.round(entry.stroke * 1000) / 1000]))} `
             + `as [diameterFraction, strokePx]`);
+    }
     // The custom properties fall back to left/top:50% (viewport centre) when the inline
     // properties are missing, e.g. a stale shell or a hydrate that never ran.
     assert.match(radar.haloX, /^-?\d+px$/, `${width}-${theme}: the radar halo x anchor must be written by the UI (${JSON.stringify(radar.haloX)})`);
@@ -2781,7 +2841,16 @@ async function uiMultiPortion(a, b, port, proxyPort) {
     }
     // Item 1 + 3: a device leaving is the same in-place reflow as one arriving.
     // Sample every frame of the two-peer -> one-peer swap, not only its settled end.
-    if (options.ui) await uiRadarFrameWindowStart(a);
+    // The window starts only after the ten-card scroll fixture has been restored and
+    // the page is back at the top: otherwise a programmatic scrollTo would be
+    // measured as part of the departure.
+    if (options.ui) {
+        await uiRadarScrollFrames(a, 'pre-departure quiescence check');
+        const backToTop = await uiRadarSettle(a, 'anchor settled after restoring scroll');
+        assertRadarConcentric(backToTop, 'anchor settled after restoring scroll');
+        await delay(120);
+        await uiRadarFrameWindowStart(a);
+    }
     await c.cdp.send('Browser.close');
     await Promise.all([a, b].map(context => waitFor('return to a single peer after third profile closes', () => context.cdp.eval(channels(1)))));
     if (options.ui) {
