@@ -9,7 +9,7 @@
 
 | 任务 ID | 名称 | 类型 | 生命周期 | 集成 / 发布 | 入口 | 负责角色 |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-0012 | 首帧共心、全站性能与移动安装深挖 | UI / 性能 / PWA | IN_PROGRESS | NOT_MERGED / NOT_RELEASED | [任务入口](T-0012-halo-perf-install/TASK.md) | 主开发 Agent；独立审查 Agent |
+| T-0012 | 首帧共心、全站性能与移动安装深挖 | UI / 性能 / PWA | IN_REVIEW（本地自检完成；`master` 已推送，未发布） | MERGED（未打标签）/ NOT_RELEASED | [任务入口](T-0012-halo-perf-install/TASK.md) | 主开发 Agent；独立审查 Agent |
 | T-0011 | 连续背景波纹、服务提示与本地预览 | UI | ACCEPTED（本地复审通过，未平台验收） | MERGED / RELEASED（v1.12.2，提交 `055ebfa`） | [任务入口](T-0011-classic-radar-preview/TASK.md) | 主开发 Agent；独立审查 Agent |
 | T-0010 | 波纹、仓库入口与移动安装 | UI / PWA 兼容 | IN_REVIEW | MERGED / RELEASED（v1.12.1，平台未验收） | [任务入口](T-0010-ui-install-followup/TASK.md) | 主开发 Agent；独立审查 Agent |
 
