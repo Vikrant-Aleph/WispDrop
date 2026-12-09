@@ -1,6 +1,6 @@
 # Deployment Notes
 
-> This guide is inherited from upstream PairDrop. WispDrop is a secondary development fork of PairDrop. The [official GitHub repository](../README.md#project-status) is the project home. This guide covers running your own instance; see the [public deployment checklist](development.md#公开网站发布前核对) if you expose it to the internet.
+> This guide is inherited from upstream PairDrop. WispDrop is a secondary development fork of PairDrop. The project home is the [WispDrop README](../README.en.md#project-status). This guide covers running your own instance; see the public deployment checklist in the [Chinese development guide](development.md#公开网站发布前核对) (Chinese) if you expose it to the internet.
 
 ## TURN server for Internet Transfer
 
@@ -173,7 +173,7 @@ DEBUG_MODE="true"
 > is configured correctly, so the auto-discovery feature works correctly.
 > Otherwise, all clients discover each other mutually, independently of their network status.
 >
-> Keep `DEBUG_MODE` off on public instances. It prints connection details, including the source address selected by the server. Use it only on a controlled test instance with synthetic traffic, then disable it. The inherited log label `PairDrop uses:` is a diagnostic field, not the name of a public service.
+> Keep `DEBUG_MODE` off on public instances. It prints connection details, including the source address selected by the server. Use it only on a controlled test instance with synthetic traffic, then disable it. The `WispDrop uses:` log label is a human-readable diagnostic field, not the name of a public service.
 
 ### Rate limiting requests
 
@@ -269,7 +269,13 @@ WS_FALLBACK=true
 
 ### Specify STUN/TURN Servers
 
-For a direct-only deployment, mount your own `rtc_config.json` read-only (for example `./rtc_config.json:/etc/pairdrop/rtc_config.json:ro` in Compose) and set `RTC_CONFIG=/etc/pairdrop/rtc_config.json` and `WS_FALLBACK=false`. To use more than one STUN server, supply an array of URLs in an `iceServers` entry, for example `{ "iceServers": [{ "urls": ["stun:stun-a.example.com:3478", "stun:stun-b.example.com:3478"] }] }`. Replace the example hosts with operator-approved endpoints reachable from your users’ networks. The browser gathers candidates using that list; WispDrop does not rotate endpoints or guarantee an attempt order. Clients receive this configuration, so do not put private server credentials in the file. STUN does not relay file traffic; some network pairs will not connect without a relay. An unset `RTC_CONFIG` still uses the upstream default below.
+WispDrop only forwards an ICE server list to the browser; it does not operate a relay itself. Which list is in effect depends on how the instance starts:
+
+- The [Dockerfile](../Dockerfile#L24) sets `RTC_CONFIG=/home/node/app/rtc_config.default.json`, so an image built from this checkout starts with the four public STUN endpoints described under [Built-in STUN list, ICE diagnostics, and NAT heuristic](#built-in-stun-list-ice-diagnostics-and-nat-heuristic).
+- The checked-in [standard](../docker-compose.yml#L10) and [development](../docker-compose-dev.yml#L11) Compose files set `RTC_CONFIG=false`, which overrides that image default, so those services run on the fallback list below. The [coturn Compose file](../docker-compose-coturn.yml#L12) points `RTC_CONFIG` at a mounted `rtc_config.json` instead.
+- A direct `npm start` with `RTC_CONFIG` unset (or set to `false`) uses the same fallback list ([Node entry](../server/index.js#L42-L51)). An explicit `RTC_CONFIG` file path replaces both the image default and the fallback.
+
+For a direct-only deployment, mount your own `rtc_config.json` read-only (for example `./rtc_config.json:/etc/wispdrop/rtc_config.json:ro` in Compose), set `RTC_CONFIG=/etc/wispdrop/rtc_config.json`, and set `WS_FALLBACK=false`. To use more than one STUN server, supply an array of URLs in an `iceServers` entry, for example `{ "iceServers": [{ "urls": ["stun:stun-a.example.com:3478", "stun:stun-b.example.com:3478"] }] }`. Replace the example hosts with operator-approved endpoints reachable from your users’ networks. The browser gathers candidates using that list; WispDrop does not rotate endpoints or guarantee an attempt order. Clients receive this configuration, so do not put private server credentials in the file. STUN does not relay file traffic; some network pairs will not connect without a relay.
 
 If devices do not appear, first check that both browsers can reach the instance’s `/config` and open its signaling WebSocket. Automatic discovery also requires the same server-side IP room: a client proxy or VPN can change the IP that the instance sees. A pairing code or public room can put devices in the same signaling room across different IPs, but cannot bypass ICE: the page only shows a device once its WebRTC data channel opens (unless the configured WebSocket fallback applies).
 
@@ -277,11 +283,11 @@ If devices do not appear, first check that both browsers can reach the instance�
 RTC_CONFIG="rtc_config.json"
 ```
 
-> Default: `false`
+> Default: `false` (unset behaves the same in the Node process); the Docker image sets its own default file instead.
 >
 > Set `RTC_CONFIG` to a JSON file to specify the STUN/TURN servers used by the browser. Use `rtc_config_example.json` as a starting point and point it at infrastructure trusted by the operator.
 >
-> Default configuration:
+> Fallback configuration used when `RTC_CONFIG` is unset or `false` in the Node process:
 >
 > ```json
 > {
@@ -298,7 +304,7 @@ RTC_CONFIG="rtc_config.json"
 
 ### Built-in STUN list, ICE diagnostics, and NAT heuristic
 
-A deployment that does not override `RTC_CONFIG` uses the built-in `rtc_config.default.json` (the same list is the image default). It sends all four STUN URLs to the browser for the same connection: `stun:stun.miwifi.com:3478`, `stun:stun.chat.bilibili.com:3478`, `stun:stun.cloudflare.com:3478`, and `stun:stun.l.google.com:19302`. WispDrop does not rotate or rank them; the browser controls when it sends requests. `WS_FALLBACK` defaults to `false` and the default list contains no TURN server. Set `RTC_CONFIG` to your own file to use different endpoints.
+A deployment built from this checkout's [Dockerfile](../Dockerfile#L24) and not overriding `RTC_CONFIG` uses the built-in `rtc_config.default.json` (that file is the image default). It sends all four STUN URLs to the browser for the same connection: `stun:stun.miwifi.com:3478`, `stun:stun.chat.bilibili.com:3478`, `stun:stun.cloudflare.com:3478`, and `stun:stun.l.google.com:19302`. WispDrop does not rotate or rank them; the browser controls when it sends requests. `WS_FALLBACK` defaults to `false` and the default list contains no TURN server. Set `RTC_CONFIG` to your own file to use different endpoints.
 
 STUN services learn the source IP address and port of requests, not the files or text you transfer. These public services are independent third parties, have no availability guarantee, and can be blocked on either network. Getting a `srflx` candidate does not guarantee that two devices can establish a direct connection.
 
@@ -310,7 +316,7 @@ The same page also has a **检查 NAT 行为** (Check NAT behaviour) section. It
 
 After a Wi-Fi or network-interface change, the page waits for the server heartbeat and reconnects only if the socket is silent. It keeps the same peerId and room instead of sending a disconnect on every network-information change, but peers may still see a brief reconnect and an in-progress transfer may be interrupted.
 
-To roll back to the upstream single-STUN default, set `RTC_CONFIG=false`; an explicit trusted RTC config file overrides the built-in one. To return to an earlier release, replace the image tag with the previously tested version and recreate the container the same way you changed its tag. There is no data migration. Do not enable `WS_FALLBACK` with this default if you do not want payloads relayed through the instance, and do not combine it with `SIGNALING_SERVER`: an external signaling service supplies its own ICE configuration, and the diagnostic is intentionally same-origin.
+In the image, set `RTC_CONFIG=false` to fall back to the single Google STUN entry above; an explicit trusted RTC config file overrides the built-in list there and in a direct Node run. To return to an earlier release, replace the image tag with the previously tested version and recreate the container the same way you changed its tag. There is no data migration. Do not enable `WS_FALLBACK` with this default if you do not want payloads relayed through the instance, and do not combine it with `SIGNALING_SERVER`: an external signaling service supplies its own ICE configuration, and the diagnostic is intentionally same-origin.
 
 ### Specify Signaling Server
 
@@ -451,7 +457,7 @@ a2enmod proxy_http
 
 Create a new configuration file under `/etc/apache2/sites-available` (on Debian)
 
-**pairdrop.conf**
+**wispdrop.conf**
 
 #### Allow HTTP and HTTPS requests
 
@@ -478,7 +484,7 @@ Create a new configuration file under `/etc/apache2/sites-available` (on Debian)
 Activate the new virtual host and reload Apache:
 
 ```bash
-a2ensite pairdrop
+a2ensite wispdrop
 ```
 
 ```bash
@@ -489,7 +495,7 @@ service apache2 reload
 
 ## Coturn and WispDrop via Docker Compose
 
-### Setup container
+### Prepare the TURN server
 To run coturn and WispDrop using `docker-compose-coturn.yml`, first prepare a trusted TURN server. The Compose file exposes relay ports; it is not a local-only setup.
 
 1. Generate or retrieve certificates for your `<DOMAIN>` (e.g. letsencrypt / certbot)
@@ -506,13 +512,13 @@ To run coturn and WispDrop using `docker-compose-coturn.yml`, first prepare a tr
 
 <br>
 
-#### Setup container
+#### Restart the container
 To restart the container including coturn run: \
   `docker compose -f docker-compose-coturn.yml restart`
 
 <br>
 
-#### Setup container
+#### Stop the container
 To stop the container including coturn run: \
   `docker compose -f docker-compose-coturn.yml stop`
 

@@ -38,6 +38,13 @@ test('both release workflows keep their tag trigger and use the same classifier'
     assert.ok(zip.includes("prerelease: ${{ steps.release-tag.outputs.is_prerelease == 'true' }}"));
 });
 
+test('CLI release archive uses the WispDrop asset name and upload path', () => {
+    const zip = readWorkflow('zip-release');
+    assert.ok(zip.includes("filename: 'wispdrop-cli.zip'"));
+    assert.ok(zip.includes('artifacts: "pairdrop-cli/wispdrop-cli.zip"'));
+    assert.equal(zip.includes('pairdrop-cli.zip'), false);
+});
+
 // Only model the GitHub Actions glob operators used here: digit classes, +,
 // *, and ordered negation. The dot is literal and * does not cross a slash.
 function matchesBranch(patterns, ref) {

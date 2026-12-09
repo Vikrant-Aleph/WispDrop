@@ -1,6 +1,10 @@
 #!/bin/bash
 set -e
 
+# The inherited `pairdrop` entry keeps its name; the `wispdrop` wrapper passes
+# the name it was invoked as so help and errors show the command the user ran.
+cli_name="${WISPDROP_CLI_NAME:-$(basename "$0")}"
+
 # Upstream PairDrop release the inherited CLI comes from.
 upstream_version="v1.10.4"
 
@@ -14,11 +18,11 @@ help()
    echo "Configured instance: ${DOMAIN:-not set}"
    echo
    echo "Usage:"
-   echo -e "Open WispDrop:\t\t$(basename "$0")"
-   echo -e "Send files:\t\t$(basename "$0") file1/directory1 (file2/directory2 file3/directory3 ...)"
-   echo -e "Send text:\t\t$(basename "$0") -t \"text\""
-   echo -e "Set instance URL:\t$(basename "$0") -d \"http://127.0.0.1:3000/\""
-   echo -e "Show this help text:\t$(basename "$0") (-h|--help)"
+   echo -e "Open WispDrop:\t\t$cli_name"
+   echo -e "Send files:\t\t$cli_name file1/directory1 (file2/directory2 file3/directory3 ...)"
+   echo -e "Send text:\t\t$cli_name -t \"text\""
+   echo -e "Set instance URL:\t$cli_name -d \"http://127.0.0.1:3000/\""
+   echo -e "Show this help text:\t$cli_name (-h|--help)"
    echo
    echo "Based on the PairDrop CLI from ${upstream_version}. See SOURCE in WispDrop release archives for their revision."
 }
@@ -72,11 +76,11 @@ isUpstreamDomain()
 requireDomain()
 {
   if [[ -z $DOMAIN ]]; then
-    printf 'No WispDrop instance configured. Set one with %s -d "http://127.0.0.1:3000/".\n' "$(basename "$0")" >&2
+    printf 'No WispDrop instance configured. Set one with %s -d "http://127.0.0.1:3000/".\n' "$cli_name" >&2
     return 1
   fi
   if isUpstreamDomain && [[ $DOMAIN_EXPLICIT != true ]]; then
-    printf 'Detected a legacy upstream PairDrop address in the CLI configuration (%s).\nSet your own WispDrop instance with %s -d "http://127.0.0.1:3000/" before sending.\n' "$DOMAIN" "$(basename "$0")" >&2
+    printf 'Detected a legacy upstream PairDrop address in the CLI configuration (%s).\nSet your own WispDrop instance with %s -d "http://127.0.0.1:3000/" before sending.\n' "$DOMAIN" "$cli_name" >&2
     return 1
   fi
 }
@@ -208,12 +212,12 @@ sendFiles()
       # remove all special characters
       zipName=${baseNameTrunk//[^a-zA-Z0-9_]/}
       
-      zipToSendAbs="${tmpDir}${zipName}_pairdrop.zip"
-      wrapperZipAbs="${tmpDir}${zipName}_pairdrop_wrapper.zip"
+      zipToSendAbs="${tmpDir}${zipName}_wispdrop.zip"
+      wrapperZipAbs="${tmpDir}${zipName}_wispdrop_wrapper.zip"
 
       if [[ $OS == "Windows" ]];then
-        zipToSendAbsPS="${tmpDirPS}${zipName}_pairdrop.zip"
-        wrapperZipAbsPS="${tmpDirPS}${zipName}_pairdrop_wrapper.zip"
+        zipToSendAbsPS="${tmpDirPS}${zipName}_wispdrop.zip"
+        wrapperZipAbsPS="${tmpDirPS}${zipName}_wispdrop_wrapper.zip"
       fi
     fi
 
@@ -233,7 +237,7 @@ sendFiles()
   #
   # Preferred zip structure:
   # pairdrop "d1/d2/d3/f1" "../../d4/d5/d6/f2" "d7/" "../d8/" "f5"
-  # zip structure: pairdrop.zip
+  # zip structure: wispdrop.zip
   #                |-f1
   #                |-f2
   #                |-d7/

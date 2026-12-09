@@ -10,7 +10,7 @@
 
 WispDrop is a website for sharing files, links, and text between devices. It works on a local network and over the internet, right in your browser. No sign-up or installation required. It supports large-file streaming and resumable transfers.
 
-**[Open WispDrop](https://wispdrop.109601.xyz)** · [User guide](docs/how-to.md) · [FAQ](docs/faq.md)
+**[Open WispDrop](https://wispdrop.109601.xyz)** · [User guide](docs/how-to.en.md) · [FAQ (Chinese)](docs/faq.md)
 
 ## How to use it
 
@@ -30,14 +30,14 @@ The comparison uses [PairDrop 1.11.3](https://github.com/schlagmichdoch/PairDrop
 | Large-file streaming | The sender limits the size of its WebRTC send queue. Supported browsers can write chunks to disk or to browser storage (OPFS), which can also stage large multi-file ZIP archives, so the full file does not stay in memory. |
 | Resume and retry saving | If both devices support resume and the receiver still has a checkpoint, select the original file again and accept the transfer on the receiving device. If saving fails after the transfer, you can retry while the staged file is still available, without sending it again. |
 | File integrity checks | When both devices support verification, the receiver checks each file with incremental SHA-256 before completing the transfer. Files from older peers can still be received but are marked as unverified. |
-| Multiple STUN servers by default | The built-in list has [four STUN endpoints](docs/host-your-own.md#built-in-stun-list-ice-diagnostics-and-nat-heuristic), so transfers across regions rely less on any single server. If one is unreachable from a region, browsers can use another reachable one when trying to establish a direct WebRTC connection, but success is not guaranteed. |
+| Multiple STUN servers in the image default | The Docker image uses [four STUN endpoints](docs/host-your-own.md#built-in-stun-list-ice-diagnostics-and-nat-heuristic) unless deployment settings override it. Browsers can try the reachable servers, though a direct connection is not guaranteed. In a direct Node run or with the checked-in default Compose settings, explicitly select this list with `RTC_CONFIG`. |
 | Reconnect after a network change | After a Wi-Fi or interface change the page waits for the server heartbeat and reconnects only when the socket is silent. It keeps the same device identity and room instead of disconnecting on every network-information change. |
 | Direct-failure hint and NAT heuristic | The footer shows `NAT4-like`, `STUN blocked` or `unknown`; a failed direct connection is reported as a possible symmetric NAT/CGNAT, firewall or network limit. This is a client-side heuristic, not an exact NAT1–NAT4 classification, and `cone-like` is never shown. Without a TURN relay, devices may still fail to appear. |
 | Pairing and signaling safeguards | Pairing codes expire and can only be used once. The server limits pairing attempts, checks room membership before relaying signals, and uses forwarded client IPs only when a trusted proxy hop count is configured. |
 | Privacy and caching | Links carrying pairing, room or share parameters are fetched by their original URL and are not written to the runtime cache; page logs do not print request URLs, pairing codes or shared text. |
 | Guidance for WeChat and QQ | When WispDrop detects these in-app browsers, it prompts the user to open the site in the device's default browser. |
 
-See the [FAQ](docs/faq.md) for browser requirements and how long checkpoints are kept.
+See the [FAQ (Chinese)](docs/faq.md) for browser requirements and how long checkpoints are kept.
 
 Files and text normally travel over WebRTC. The server handles discovery, pairing, and signaling, and WebSocket data fallback is off by default. Seeing a peer across networks does not guarantee a usable transfer path: some networks need a configured TURN relay. See the [architecture notes](docs/architecture.md) for details.
 
@@ -52,7 +52,7 @@ npm start -- --localhost-only
 
 Open <http://127.0.0.1:3000> on the machine running the server to try it locally. To make your instance available to other devices, see the [deployment guide](docs/host-your-own.md) and [development notes](docs/development.md) for Docker, HTTPS, trusted proxies, and ICE configuration. Upstream PairDrop images do not include the changes described here.
 
-- [How to use it](docs/how-to.md) · [FAQ](docs/faq.md) · [Architecture](docs/architecture.md)
+- [How to use it](docs/how-to.en.md) · [FAQ (Chinese)](docs/faq.md) · [Architecture](docs/architecture.md)
 - [Report an issue or request a feature](https://github.com/Vikrant-Aleph/WispDrop/issues/new/choose) · [Contributing](CONTRIBUTING.md)
 - Translation files originate in PairDrop; upstream translations are managed on [Hosted Weblate](https://hosted.weblate.org/engage/pairdrop/).
 

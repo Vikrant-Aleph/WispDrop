@@ -1,5 +1,5 @@
 {
-  "name": "pairdrop",
+  "name": "wispdrop",
   "version": "1.12.3",
   "type": "module",
   "description": "",
@@ -8,7 +8,7 @@
     "start": "node server/index.js",
     "start:prod": "node server/index.js --rate-limit --auto-restart",
     "check": "node dev/checks/check-project.mjs",
-    "test:check": "node --test dev/checks/check-project.test.mjs dev/checks/security-unit.test.mjs dev/checks/icon-assets.test.mjs dev/checks/connectivity-about.test.mjs dev/checks/ice-config.test.mjs dev/checks/ice-probe.test.mjs dev/checks/privacy-logs.test.mjs dev/checks/peer-log-privacy.test.mjs dev/checks/nat-type.test.mjs dev/checks/release-tags.test.mjs dev/checks/ui-accessibility.test.mjs dev/checks/pwa-install.test.mjs",
+    "test:check": "node --test dev/checks/check-project.test.mjs dev/checks/security-unit.test.mjs dev/checks/icon-assets.test.mjs dev/checks/connectivity-about.test.mjs dev/checks/ice-config.test.mjs dev/checks/ice-probe.test.mjs dev/checks/privacy-logs.test.mjs dev/checks/peer-log-privacy.test.mjs dev/checks/nat-type.test.mjs dev/checks/release-tags.test.mjs dev/checks/ui-accessibility.test.mjs dev/checks/pwa-install.test.mjs dev/checks/readme-locales.test.mjs",
     "test:security": "node --test dev/checks/security.integration.test.mjs"
   },
   "author": "schlagmichdoch (PairDrop, https://github.com/schlagmichdoch/PairDrop)",

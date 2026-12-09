@@ -16,3 +16,4 @@ Make sure to follow these guidelines before opening an [issue](https://github.co
 - Before opening an issue of a pull request, please check if the issue or the pull request already exists.
 - Pull requests for packages updates are not allowed since there is [Dependabot](https://github.com/Vikrant-Aleph/WispDrop/blob/master/.github/dependabot.yml) that checks them automatically.
 - If you don't know how to contribute, also if you don't know JavaScript or Node.js, you can still share your awesome ideas with a new issue (feature request) and check the whole project for misspellings, too.
+- For WispDrop translations, submit a correction to the corresponding `public/lang/` file in this repository. The [upstream Weblate project](https://hosted.weblate.org/engage/pairdrop/) is only for strings maintained by PairDrop.

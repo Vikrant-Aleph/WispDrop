@@ -233,7 +233,7 @@ class Localization {
     }
 
     static logHelpCall() {
-        console.log("Upstream PairDrop translations: https://hosted.weblate.org/engage/pairdrop/");
+        console.log("Contribute WispDrop translations: https://github.com/Vikrant-Aleph/WispDrop/blob/master/CONTRIBUTING.md");
     }
 
     static logHelpCallKey(key, attr) {
@@ -243,7 +243,7 @@ class Localization {
             ? key
             : `${key}_${attr}`;
 
-        console.warn(`Translate this string here: https://hosted.weblate.org/browse/pairdrop/pairdrop-spa/${locale}/?q=${keyComplete}`);
+        console.warn(`Look up this key in upstream PairDrop translations: https://hosted.weblate.org/browse/pairdrop/pairdrop-spa/${locale}/?q=${keyComplete}`);
     }
 
     static escapeHTML(unsafeText) {

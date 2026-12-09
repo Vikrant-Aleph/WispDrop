@@ -1,0 +1,25 @@
+#!/bin/bash
+set -e
+
+# Compatibility entry point for the inherited CLI. The `pairdrop` script and
+# its `.pairdrop-cli-config` file keep their names and locations; this wrapper
+# only locates the companion script and tells it which name the user invoked.
+source_path="${BASH_SOURCE[0]:-$0}"
+while [ -h "$source_path" ]; do
+  source_dir="$(cd "$(dirname "$source_path")" >/dev/null 2>&1 && pwd)"
+  source_path="$(readlink "$source_path")"
+  [[ $source_path != /* ]] && source_path="$source_dir/$source_path"
+done
+script_dir="$(cd "$(dirname "$source_path")" >/dev/null 2>&1 && pwd -P)"
+
+if [[ ! -f "$script_dir/pairdrop" ]]; then
+  printf 'wispdrop: cannot find the companion script %s\n' "$script_dir/pairdrop" >&2
+  exit 1
+fi
+
+WISPDROP_CLI_NAME="$(basename "$0")"
+export WISPDROP_CLI_NAME
+
+# Run through bash: a git checkout or ZIP extraction often has no executable
+# bit on the inherited script, and `bash script` works on every supported OS.
+exec bash "$script_dir/pairdrop" "$@"

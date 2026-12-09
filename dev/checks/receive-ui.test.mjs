@@ -246,6 +246,44 @@ test('regular download uses the prepared ZIP, while a queued in-memory result ha
     assert.equal(env.attempts.length, 1);
 });
 
+test('multi-file ZIP download uses the WispDrop shell name for OPFS and the saved download', async () => {
+    const openedNames = [], downloads = [];
+    const env = fixtures({
+        storage: {async open(mode, meta) {
+            assert.equal(mode, 'opfs');
+            openedNames.push(meta.name);
+            const file = new File([], meta.name, {type: 'application/zip'});
+            return {
+                async write() {},
+                async close() { return {file, release() {}}; },
+                async abort() {},
+            };
+        }},
+        download: {start(_output, name) { downloads.push(name); return Promise.resolve('unsupported'); }},
+    });
+    new env.ReceiveFileDialog();
+    env.Events.fire('files-received', batchOf([new File(['a'], 'a.bin'), new File(['b'], 'b.bin')]));
+    for (let i = 0; i < 100 && !env.attempts.length; i++) await flush();
+    const name = env.attempts.at(-1)?.name;
+    assert.match(name, /^WispDrop_files_\d{8}_\d{4}\.zip$/);
+    assert.deepEqual(openedNames, [name], 'the disk-backed ZIP is written under the download name');
+    assert.deepEqual(downloads, [name], 'the OPFS handoff receives the same name');
+});
+
+test('single-file downloads keep the sender file name instead of the ZIP shell name', async () => {
+    const opened = [], downloads = [];
+    const env = fixtures({
+        storage: {async open(mode, meta) { opened.push(meta.name); throw new Error('single files need no ZIP storage'); }},
+        download: {start(_output, name) { downloads.push(name); return Promise.resolve('unsupported'); }},
+    });
+    new env.ReceiveFileDialog();
+    env.Events.fire('files-received', batchOf([new File(['payload'], 'single.bin')]));
+    for (let i = 0; i < 20 && !env.attempts.length; i++) await flush();
+    assert.deepEqual(opened, [], 'a single file must not open the ZIP writer');
+    assert.deepEqual(downloads, ['single.bin']);
+    assert.equal(env.attempts.at(-1)?.name, 'single.bin');
+});
+
 test('an OPFS stream keeps the source past 60 seconds and releases it only after drain', async () => {
     let finish, releases = 0;
     const env = fixtures({download: {start(_output, _name, _signal, onRequest) {

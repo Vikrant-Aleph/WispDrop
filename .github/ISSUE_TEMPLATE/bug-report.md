@@ -34,17 +34,17 @@ If applicable, add screenshots to help explain your problem.
  - Browser [e.g. stock browser, safari]
  - Version [e.g. 22]
 
-**Bug occurs on upstream PairDrop instance https://pairdrop.net/**
-No | Yes
-Version: v1.11.3
+**WispDrop instance**
+Public | Self-hosted
+Version: [from About, the image tag, or the source revision]
 
-**Bug occurs on self-hosted WispDrop instance**
-No | Yes
+**Upstream PairDrop comparison (optional, if already tested)**
+Does it also happen on https://pairdrop.net/? No | Yes | Not tested
+Upstream version: [if known]
 
-**Self-Hosted Setup**
-Proxy: Nginx | Apache2
+**Self-Hosted Setup (if applicable)**
+Proxy: Nginx | Apache2 | Other | None
 Deployment: docker run | docker compose | npm run start:prod
-Version: v1.11.3
 
 **Additional context**
 Add any other context about the problem here.

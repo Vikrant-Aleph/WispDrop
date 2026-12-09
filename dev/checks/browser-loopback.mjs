@@ -3466,7 +3466,7 @@ async function swLogPrivacyPortion(context) {
         return { names, keys };
     })()`);
     const initial = await scanCache();
-    assert.deepEqual(initial.names, ['pairdrop-cache-v1.12.3-wispdrop.1'], 'only the current app cache generation remains');
+    assert.deepEqual(initial.names, ['pairdrop-cache-v1.12.3-wispdrop.2'], 'only the current app cache generation remains');
     assert(!initial.keys.some(key => sensitiveMarkers.some(marker => key.includes(marker))), 'no synthetic sensitive query may already be cached');
 
     const sensitiveUrl = new URL('/manifest.json', workerUrl);
@@ -3645,6 +3645,8 @@ async function streamPortion(a, b, probe) {
     const zipIndex = probe.downloads.length;
     await sendFiles(a, b, parts.map(file => file.path), { timeout: streamTimeout, dialogSelector: resultSelector });
     const zipDownload = await waitForNativeOpfsDownload(probe, zipIndex, name => name.endsWith('.zip'));
+    assert.match(zipDownload.suggestedFilename, /^WispDrop_files_\d{8}_\d{4}\.zip$/,
+        'multi-file ZIP keeps the current WispDrop download name');
     const zipPath = await waitForDownload(b, name => name === zipDownload.suggestedFilename, streamTimeout);
     const zipOutput = await digestStream(createReadStream(zipPath));
     await waitForNativeBody(probe, zipDownload, { size: zipOutput.size, firstRead: zipFirstRead });

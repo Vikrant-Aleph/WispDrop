@@ -56,7 +56,7 @@ export default class Peer {
             }
             console.debug("Source IP for limits:", this.sourceIp);
             console.debug("Rate-limit key:", this.rateLimitKey);
-            console.debug("PairDrop uses:", this.ip);
+            console.debug("WispDrop uses:", this.ip);
             console.debug("IP is private:", this.ipIsPrivate(this.ip));
             console.debug("if IP is private, '127.0.0.1' is used instead");
             console.debug("----DEBUGGING-PEER-IP-END----");

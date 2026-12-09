@@ -1257,7 +1257,7 @@ class ReceiveFileDialog extends ReceiveDialog {
     _zipName() {
         const now = new Date();
         const pad = value => String(value).padStart(2, '0');
-        return `PairDrop_files_${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}.zip`;
+        return `WispDrop_files_${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}.zip`;
     }
 
     async _createZip(batch, name, signal) {

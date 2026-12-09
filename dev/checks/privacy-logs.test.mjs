@@ -289,6 +289,8 @@ test('missing or broken translations log keys and placeholders, never their valu
             if (typeof value === 'string' && value.startsWith('fixture-private-')) assert.ok(!text.includes(value), `${key}: data value ${name} must not be logged`);
         }
         assert.ok(logs.some(args => args.join(' ').includes(key)), `${key} must still be identifiable in the warning`);
+        assert.match(text, /Contribute WispDrop translations: https:\/\/github\.com\/Vikrant-Aleph\/WispDrop\/blob\/master\/CONTRIBUTING\.md/);
+        assert.doesNotMatch(text, /Translate this string here:/);
         assert.ok(!text.includes('"fixture-private-'), `${key}: no synthetic private value may reach any log`);
     }
 });

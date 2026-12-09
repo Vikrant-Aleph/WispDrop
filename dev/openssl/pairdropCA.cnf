@@ -9,9 +9,9 @@ string_mask        = utf8only
 prompt             = no
 
 [ subject ]
-organizationName = PairDrop
+organizationName = WispDrop
 OU               = CA
-commonName       = pairdrop-CA
+commonName       = wispdrop-CA
 
 [ x509_ext ]
 subjectKeyIdentifier      = hash
