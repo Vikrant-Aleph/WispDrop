@@ -83,6 +83,21 @@ function decodePng(buffer) {
 
 const pixelAt = (image, x, y) => [...image.pixels.subarray((y * image.width + x) * 4, (y * image.width + x) * 4 + 4)];
 
+test('the manifest share target stays inside its scope on the root and under a subpath', () => {
+    const manifest = JSON.parse(readText('public/manifest.json'));
+    // The action and scope are document-relative so a reverse proxy prefix keeps the
+    // share target inside the installed app. Root deployment resolves to "/" as before.
+    assert.equal(manifest.share_target?.action, './');
+    assert.equal(manifest.scope, './');
+    for (const base of ['https://host/manifest.json', 'https://host/app/manifest.json', 'https://host/app/deep/manifest.json']) {
+        const scope = new URL(manifest.scope, base);
+        const action = new URL(manifest.share_target.action, base);
+        assert.equal(action.origin, scope.origin, `${base}: same origin`);
+        assert.equal(scope.pathname, new URL('.', base).pathname, `${base}: scope is the manifest directory`);
+        assert.equal(action.pathname, scope.pathname, `${base}: share target inside scope`);
+    }
+});
+
 test('PWA icons match the manifest, the SVG source, and their alpha mode', () => {
     const svg = readText('public/images/wispdrop.svg');
     assert.match(svg, /viewBox="0 0 64 64"/);
