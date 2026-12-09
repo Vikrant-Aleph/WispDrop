@@ -1,4 +1,20 @@
 {
+    "interface": {
+        "tools": "WispDrop 工具",
+        "more_title": "更多工具",
+        "appearance_title": "外观",
+        "theme-system": "跟随系统",
+        "theme-light": "浅色",
+        "theme-dark": "深色",
+        "title": "跨设备，自在传输。",
+        "subtitle": "直接在浏览器中分享文件和文字，无需安装或注册。",
+        "devices": "可用设备",
+        "searching": "正在寻找设备…",
+        "pair": "配对设备",
+        "room": "临时房间",
+        "lineage": "项目源自：",
+        "notices": "第三方声明与对应源码"
+    },
     "header": {
         "about_title": "关于 WispDrop",
         "about_aria-label": "打开 关于 WispDrop",
@@ -19,7 +35,7 @@
         "x-instructions_data-drop-peer": "释放以发送到此设备",
         "no-peers_data-drop-bg": "释放来选择接收者",
         "no-peers-subtitle": "配对新设备 或 加入一个公共房间 以便在其他网络上可见",
-        "no-peers-title": "在其他设备上打开 WispDrop 来发送文件",
+        "no-peers-title": "在另一台设备上打开 WispDrop，即可开始传输。",
         "x-instructions_desktop": "点击以发送文件 或 右键来发送信息",
         "x-instructions_mobile": "轻触以发送文件 或 长按来发送信息",
         "x-instructions_data-drop-bg": "释放来选择接收者",

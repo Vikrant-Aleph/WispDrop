@@ -111,8 +111,12 @@ class PairDrop {
     }
 
     loadDeferredAssets() {
-        const stylePromises = this.deferredStyles.map(url => this.loadAndApplyStylesheet(url));
-        const scriptPromises = this.deferredScripts.map(url => this.loadAndApplyScript(url));
+        // Deferred assets are part of the UI shell and must match the document's own
+        // generation: private app queries are fetched from the network, so a document can
+        // otherwise be paired with styles and scripts cached by an older worker.
+        const query = Localization.shellGenerationQuery();
+        const stylePromises = this.deferredStyles.map(url => this.loadAndApplyStylesheet(url + query));
+        const scriptPromises = this.deferredScripts.map(url => this.loadAndApplyScript(url + query));
 
         return Promise.all([...stylePromises, ...scriptPromises]);
     }

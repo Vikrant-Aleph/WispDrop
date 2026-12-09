@@ -1,4 +1,20 @@
 {
+    "interface": {
+        "tools": "WispDrop-Werkzeuge",
+        "more_title": "Weitere Werkzeuge",
+        "appearance_title": "Darstellung",
+        "theme-system": "System",
+        "theme-light": "Hell",
+        "theme-dark": "Dunkel",
+        "title": "Zwischen Geräten teilen.",
+        "subtitle": "Sende Dateien und Text direkt im Browser. Ohne Installation oder Anmeldung.",
+        "devices": "Verfügbare Geräte",
+        "searching": "Suche nach Geräten …",
+        "pair": "Geräte koppeln",
+        "room": "Temporärer Raum",
+        "lineage": "Basiert auf:",
+        "notices": "Drittanbieterhinweise und Quellcode"
+    },
     "header": {
         "about_title": "Über WispDrop",
         "notification_title": "Benachrichtigungen aktivieren",

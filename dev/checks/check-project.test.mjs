@@ -187,3 +187,61 @@ test('ignores resource lookalikes in raw text while decoding common HTML attribu
         '<meta name=twitter&colon;image content=images&#x2f;local.png>');
     assert.deepEqual(checkProject(root).errors.map(e => e.message), ['asset not found: images/absent.png']);
 });
+
+test('checks static i18n directives against non-empty English bundle values', t => {
+    const { root, put } = fixture(t);
+    put('public/lang/en.json', {
+        interface: { title: 'Share across devices.', more: 'ignored base',
+            more_title: 'More tools', 'more_aria-label': 'More tools' },
+    });
+    put('public/index.html', '<h1 data-i18n-key="interface.title" data-i18n-attrs="text">fallback</h1>' +
+        '<summary data-i18n-key="interface.more" data-i18n-attrs="title aria-label"></summary>');
+    const result = checkProject(root);
+    assert.deepEqual(result.errors, []);
+    assert.equal(result.counts.i18n, 3);
+});
+
+test('rejects missing, blank or unsuffixed English i18n values', t => {
+    const { root, put } = fixture(t);
+    put('public/lang/en.json', { interface: { title: ' ', more: 'More' } });
+    put('public/index.html', '<h1 data-i18n-key="interface.title" data-i18n-attrs="text"></h1>' +
+        '<button data-i18n-key="interface.missing" data-i18n-attrs="text"></button>' +
+        '<button data-i18n-key="interface.more" data-i18n-attrs="aria-label"></button>');
+    const messages = checkProject(root).errors.map(e => e.message);
+    assert.equal(messages.length, 3);
+    assert.ok(messages.some(message => message.includes('"interface.title"')));
+    assert.ok(messages.some(message => message.includes('"interface.missing"')));
+    assert.ok(messages.some(message => message.includes('"interface.more_aria-label"')));
+});
+
+test('rejects a directive without a usable data-i18n-key or data-i18n-attrs list', t => {
+    const { root, put } = fixture(t);
+    put('public/lang/en.json', { interface: { title: 'Share' } });
+    put('public/index.html', '<h1 data-i18n-key="interface.title"></h1>' +
+        '<p data-i18n-key="interface.title" data-i18n-attrs="text "></p>' +
+        '<span data-i18n-key="" data-i18n-attrs="text"></span>');
+    const messages = checkProject(root).errors.map(e => e.message);
+    assert.equal(messages.length, 3);
+    assert.ok(messages.some(message => message.includes('missing data-i18n-attrs')));
+    assert.ok(messages.some(message => message.includes('empty data-i18n-attrs')));
+    assert.ok(messages.some(message => message.includes('non-empty data-i18n-key')));
+});
+
+test('ignores commented, script and textarea i18n lookalikes', t => {
+    const { root, put } = fixture(t);
+    put('public/lang/en.json', { interface: { title: 'Share across devices.' } });
+    put('public/index.html', '<!-- <h1 data-i18n-key="missing.commented" data-i18n-attrs="text"></h1> -->' +
+        '<script>const sample = `<span data-i18n-key="missing.script" data-i18n-attrs="text"></span>`;</script>' +
+        '<textarea><span data-i18n-key="missing.textarea" data-i18n-attrs="text"></span></textarea>' +
+        '<h1 data-i18n-key=interface.title data-i18n-attrs=text></h1>');
+    assert.deepEqual(checkProject(root).errors, []);
+});
+
+test('does not treat a non-object default translation bundle as translations', t => {
+    const { root, put } = fixture(t);
+    put('public/lang/en.json', []);
+    put('public/index.html', '<h1 data-i18n-key="interface.title" data-i18n-attrs="text"></h1>');
+    const messages = checkProject(root).errors.map(e => e.message);
+    assert.equal(messages.length, 1);
+    assert.ok(messages[0].includes('interface.title'));
+});

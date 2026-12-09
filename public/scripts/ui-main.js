@@ -19,105 +19,90 @@ class Events {
 
 // UIs needed on start
 class ThemeUI {
-
     constructor() {
-        this.prefersDarkTheme = window.matchMedia('(prefers-color-scheme: dark)').matches;
-        this.prefersLightTheme = window.matchMedia('(prefers-color-scheme: light)').matches;
-
-        this.$themeAutoBtn = document.getElementById('theme-auto');
-        this.$themeLightBtn = document.getElementById('theme-light');
-        this.$themeDarkBtn = document.getElementById('theme-dark');
-
-        let currentTheme = this.getCurrentTheme();
-        if (currentTheme === 'dark') {
-            this.setModeToDark();
-        } else if (currentTheme === 'light') {
-            this.setModeToLight();
+        this.$root = document.documentElement;
+        this.$themeColor = $$('meta[name="theme-color"]');
+        this.$menu = $('theme-wrapper');
+        this.$summary = this.$menu.querySelector('summary');
+        this.$icon = this.$summary?.querySelector('use');
+        this.system = window.matchMedia('(prefers-color-scheme: dark)');
+        const modes = ['auto', 'light', 'dark'];
+        this.buttons = modes.map(mode => $(`theme-${mode}`));
+        this.buttons.forEach((button, index) => {
+            button.addEventListener('click', () => {
+                this._applyTheme(modes[index], true);
+                this._closeMenu(true);
+            });
+        });
+        let stored = this.$root.dataset.theme;
+        if (!stored) {
+            try { stored = localStorage.getItem('theme'); } catch (_) {}
         }
+        this._applyTheme(modes.includes(stored) ? stored : 'auto');
+        if (this.system.addEventListener) this.system.addEventListener('change', () => this._updateChromeColor());
+        else if (this.system.addListener) this.system.addListener(() => this._updateChromeColor());
 
-        this.$themeAutoBtn.addEventListener('click', _ => this.onClickAuto());
-        this.$themeLightBtn.addEventListener('click', _ => this.onClickLight());
-        this.$themeDarkBtn.addEventListener('click', _ => this.onClickDark());
+        document.addEventListener('pointerdown', event => {
+            if (!this.$menu.contains(event.target)) this._closeMenu();
+        });
+        this.$menu.addEventListener('keydown', event => {
+            if (event.key !== 'Escape' || !this.$menu.open) return;
+            event.stopPropagation();
+            this._closeMenu(true);
+        });
     }
 
-    getCurrentTheme() {
-        return localStorage.getItem('theme');
-    }
+    _applyTheme(mode, save = false) {
+        if (mode === 'auto') delete this.$root.dataset.theme;
+        else this.$root.dataset.theme = mode;
 
-    setCurrentTheme(theme) {
-        localStorage.setItem('theme', theme);
-    }
-
-    onClickAuto() {
-        if (this.getCurrentTheme()) {
-            this.setModeToAuto();
-        } else {
-            this.setModeToDark();
+        this.buttons.forEach(button => {
+            const current = button.id === `theme-${mode}`;
+            button.classList.toggle('selected', current);
+            button.setAttribute('aria-pressed', String(current));
+        });
+        if (this.$icon) this.$icon.setAttribute('href', `#icon-theme-${mode}`);
+        this._updateChromeColor();
+        if (save) {
+            try {
+                if (mode === 'auto') localStorage.removeItem('theme');
+                else localStorage.setItem('theme', mode);
+            } catch (_) { /* The current tab still uses the selected appearance. */ }
         }
     }
 
-    onClickLight() {
-        if (this.getCurrentTheme() !== 'light') {
-            this.setModeToLight();
-        } else {
-            this.setModeToAuto();
-        }
+    _updateChromeColor() {
+        const explicit = this.$root.dataset.theme;
+        const dark = explicit ? explicit === 'dark' : this.system.matches;
+        this.$themeColor.content = dark ? '#111522' : '#f7f8fc';
     }
 
-    onClickDark() {
-        if (this.getCurrentTheme() !== 'dark') {
-            this.setModeToDark();
-        } else {
-            this.setModeToLight();
-        }
-    }
-
-    setModeToDark() {
-        document.body.classList.remove('light-theme');
-        document.body.classList.add('dark-theme');
-
-        this.setCurrentTheme('dark');
-
-        this.$themeAutoBtn.classList.remove("selected");
-        this.$themeLightBtn.classList.remove("selected");
-        this.$themeDarkBtn.classList.add("selected");
-    }
-
-    setModeToLight() {
-        document.body.classList.remove('dark-theme');
-        document.body.classList.add('light-theme');
-
-        this.setCurrentTheme('light');
-
-        this.$themeAutoBtn.classList.remove("selected");
-        this.$themeLightBtn.classList.add("selected");
-        this.$themeDarkBtn.classList.remove("selected");
-    }
-
-    setModeToAuto() {
-        document.body.classList.remove('dark-theme');
-        document.body.classList.remove('light-theme');
-        if (this.prefersDarkTheme) {
-            document.body.classList.add('dark-theme');
-        }
-        else if (this.prefersLightTheme) {
-            document.body.classList.add('light-theme');
-        }
-        localStorage.removeItem('theme');
-
-        this.$themeAutoBtn.classList.add("selected");
-        this.$themeLightBtn.classList.remove("selected");
-        this.$themeDarkBtn.classList.remove("selected");
+    _closeMenu(restoreFocus = false) {
+        if (!this.$menu.open) return;
+        this.$menu.open = false;
+        if (restoreFocus) this.$summary.focus();
     }
 }
 
 class HeaderUI {
-
     constructor() {
         this.$header = $$('header');
         this.$expandBtn = $('expand');
-        Events.on("resize", _ => this.evaluateOverflowing());
-        this.$expandBtn.addEventListener('click', _ => this.onExpandBtnClick());
+        this.$options = $('site-options');
+        this.compact = window.matchMedia('(max-width: 600px)');
+        Events.on('resize', () => this.evaluateOverflowing());
+        this.$expandBtn.addEventListener('click', () => {
+            this._setExpanded(this.$expandBtn.getAttribute('aria-expanded') !== 'true');
+        });
+        this.$header.addEventListener('keydown', event => {
+            if (event.key !== 'Escape' || this.$expandBtn.getAttribute('aria-expanded') !== 'true') return;
+            event.stopPropagation();
+            this._setExpanded(false);
+            this.$expandBtn.focus();
+        });
+        document.addEventListener('pointerdown', event => {
+            if (!this.$header.contains(event.target)) this._setExpanded(false);
+        });
     }
 
     async fadeIn() {
@@ -125,71 +110,28 @@ class HeaderUI {
     }
 
     async evaluateOverflowing() {
-        // remove bracket icon before evaluating
-        this.$expandBtn.setAttribute('hidden', true);
-        // reset bracket icon rotation and header overflow
-        this.$expandBtn.classList.add('flipped');
-        this.$header.classList.remove('overflow-expanded');
-
-
-        const rtlLocale = Localization.currentLocaleIsRtl();
-        let icon;
-        const $headerIconsShown = document.querySelectorAll('body > header:first-of-type > *:not([hidden])');
-
-        for (let i= 1; i < $headerIconsShown.length; i++) {
-            let isFurtherLeftThanLastIcon = $headerIconsShown[i].offsetLeft >= $headerIconsShown[i-1].offsetLeft;
-            let isFurtherRightThanLastIcon = $headerIconsShown[i].offsetLeft <= $headerIconsShown[i-1].offsetLeft;
-            if ((!rtlLocale && isFurtherLeftThanLastIcon) || (rtlLocale && isFurtherRightThanLastIcon)) {
-                // we have found the first icon on second row. Use previous icon.
-                icon = $headerIconsShown[i-1];
-                break;
-            }
-        }
-        if (icon) {
-            // overflowing
-            // add overflowing-hidden class
-            this.$header.classList.add('overflow-hidden');
-            // add expand btn 2 before icon
-            this.$expandBtn.removeAttribute('hidden');
-            icon.before(this.$expandBtn);
-        }
-        else {
-            // no overflowing
-            // remove overflowing-hidden class
-            this.$header.classList.remove('overflow-hidden');
-        }
+        if (!this.compact.matches) this._setExpanded(false);
     }
 
-    onExpandBtnClick() {
-        // toggle overflowing-hidden class and flip expand btn icon
-        if (this.$header.classList.contains('overflow-hidden')) {
-            this.$header.classList.remove('overflow-hidden');
-            this.$header.classList.add('overflow-expanded');
-            this.$expandBtn.classList.remove('flipped');
-        }
-        else {
-            this.$header.classList.add('overflow-hidden');
-            this.$header.classList.remove('overflow-expanded');
-            this.$expandBtn.classList.add('flipped');
-        }
+    _setExpanded(expanded) {
+        if (this.$expandBtn.getAttribute('aria-expanded') === String(expanded)) return;
+        this.$expandBtn.setAttribute('aria-expanded', String(expanded));
+        if (!expanded) this.$options?.querySelector('details')?.removeAttribute('open');
         Events.fire('header-changed');
     }
 }
 
 class CenterUI {
-
     constructor() {
         this.$center = $$('#center');
-        this.$xNoPeers = $$('x-no-peers');
+        this.$center.querySelectorAll('[data-open-dialog]').forEach(button => {
+            // Keep a single authoritative pairing / room handler on the original control.
+            button.addEventListener('click', () => $(button.dataset.openDialog).click());
+        });
     }
 
     async fadeIn() {
         this.$center.classList.remove('opacity-0');
-
-        // Prevent flickering on load
-        setTimeout(() => {
-            this.$xNoPeers.classList.remove('no-animation-on-load');
-        }, 600);
     }
 }
 
@@ -235,7 +177,7 @@ class FooterUI {
     }
 
     async _evaluateFooterBadges() {
-        if (this.$discoveryWrapper.querySelectorAll('div:last-of-type > span[hidden]').length < 2) {
+        if (this.$discoveryWrapper.querySelectorAll('.badge[hidden]').length < 2) {
             this.$discoveryWrapper.classList.remove('row');
             this.$discoveryWrapper.classList.add('column');
         }
@@ -243,7 +185,6 @@ class FooterUI {
             this.$discoveryWrapper.classList.remove('column');
             this.$discoveryWrapper.classList.add('row');
         }
-        Events.fire('redraw-canvas');
     }
 
     async _loadSavedDisplayName() {
@@ -265,6 +206,7 @@ class FooterUI {
 
     _insertDisplayName(displayName) {
         this.$displayName.textContent = displayName;
+        this.$displayName.scrollLeft = 0;
     }
 
     _onKeyDownDisplayName(e) {
@@ -291,8 +233,9 @@ class FooterUI {
             e.target.innerText = '';
         }
 
-        // Remove selection from text
+        // Reveal the start again after the caret has scrolled a long name.
         window.getSelection().removeAllRanges();
+        e.target.scrollLeft = 0;
 
         await this._saveDisplayName(e.target.innerText)
     }
@@ -349,234 +292,21 @@ class FooterUI {
 
 class BackgroundCanvas {
     constructor() {
-        this.$canvas = $$('canvas');
-        this.$footer = $$('footer');
+        this.$radar = $$('.radar');
+        if (!this.$radar) return;
 
-        this.initAnimation();
+        // These events only govern the CSS effect; they never drive device discovery.
+        const syncAnimation = () => {
+            this.$radar.toggleAttribute('data-paused', !navigator.onLine || !!$$('x-peer'));
+        };
+        syncAnimation();
+        Events.on('background-animation', syncAnimation);
+        Events.on('offline', syncAnimation);
+        Events.on('online', syncAnimation);
+        Events.on('share-mode-changed', e => this.$radar.toggleAttribute('data-sharing', e.detail.active));
     }
 
     async fadeIn() {
-        this.$canvas.classList.remove('opacity-0');
-    }
-
-    initAnimation() {
-        this.baseColorNormal = '168 168 168';
-        this.baseColorShareMode = '168 168 255';
-        this.baseOpacityNormal = 0.3;
-        this.baseOpacityShareMode = 0.8;
-        this.speed = 0.5;
-        this.fps = 60;
-
-        // if browser supports OffscreenCanvas
-        //      -> put canvas drawing into serviceworker to unblock main thread
-        // otherwise
-        //      -> use main thread
-        let {init, startAnimation, switchAnimation, onShareModeChange} =
-            this.$canvas.transferControlToOffscreen
-                ? this.initAnimationOffscreen()
-                : this.initAnimationOnscreen();
-
-        init();
-        startAnimation();
-
-        // redraw canvas
-        Events.on('resize', _ => init());
-        Events.on('redraw-canvas', _ => init());
-        Events.on('translation-loaded', _ => init());
-
-        // ShareMode
-        Events.on('share-mode-changed', e => onShareModeChange(e.detail.active));
-
-        // Start and stop animation
-        Events.on('background-animation', e => switchAnimation(e.detail.animate))
-        Events.on('offline', _ => switchAnimation(false));
-        Events.on('online', _ => switchAnimation(true));
-    }
-
-    initAnimationOnscreen() {
-        let $canvas = this.$canvas;
-        let $footer = this.$footer;
-
-        let baseColorNormal = this.baseColorNormal;
-        let baseColorShareMode = this.baseColorShareMode;
-        let baseOpacityNormal = this.baseOpacityNormal;
-        let baseOpacityShareMode = this.baseOpacityShareMode;
-        let speed = this.speed;
-        let fps = this.fps;
-
-        let c;
-        let cCtx;
-
-        let x0, y0, w, h, dw, offset;
-
-        let startTime;
-        let animate = true;
-        let currentFrame = 0;
-        let lastFrame;
-        let baseColor;
-        let baseOpacity;
-
-        function createCanvas() {
-            c = $canvas;
-            cCtx = c.getContext('2d');
-
-            lastFrame = fps / speed - 1;
-            baseColor = baseColorNormal;
-            baseOpacity = baseOpacityNormal;
-        }
-
-        function init() {
-            initCanvas($footer.offsetHeight, document.documentElement.clientWidth, document.documentElement.clientHeight);
-        }
-
-        function initCanvas(footerOffsetHeight, clientWidth, clientHeight) {
-            let oldW = w;
-            let oldH = h;
-            let oldOffset = offset;
-            w = clientWidth;
-            h = clientHeight;
-            offset = footerOffsetHeight - 28;
-
-            if (oldW === w && oldH === h && oldOffset === offset) return; // nothing has changed
-
-            c.width = w;
-            c.height = h;
-            x0 = w / 2;
-            y0 = h - offset;
-            dw = Math.round(Math.min(Math.max(0.6 * w, h)) / 10);
-
-            drawFrame(currentFrame);
-        }
-
-        function startAnimation() {
-            startTime = Date.now();
-            animateBg();
-        }
-
-        function switchAnimation(state) {
-            if (!animate && state) {
-                // animation starts again. Set startTime to specific value to prevent frame jump
-                startTime = Date.now() - 1000 * currentFrame / fps;
-            }
-            animate = state;
-            requestAnimationFrame(animateBg);
-        }
-
-        function onShareModeChange(active) {
-            baseColor = active ? baseColorShareMode : baseColorNormal;
-            baseOpacity = active ? baseOpacityShareMode : baseOpacityNormal;
-            drawFrame(currentFrame);
-        }
-
-        function drawCircle(ctx, radius) {
-            ctx.lineWidth = 2;
-
-            let opacity = Math.max(0, baseOpacity * (1 - 1.2 * radius / Math.max(w, h)));
-            if (radius > dw * 7) {
-                opacity *= (8 * dw - radius) / dw
-            }
-
-            if (ctx.setStrokeColor) {
-                // older blink/webkit browsers do not understand opacity in strokeStyle. Use deprecated setStrokeColor
-                // https://developer.mozilla.org/en-US/docs/Web/API/CanvasRenderingContext2D/strokeStyle#webkitblink-specific_note
-                ctx.setStrokeColor("grey", opacity);
-            }
-            else {
-                ctx.strokeStyle = `rgb(${baseColor} / ${opacity})`;
-            }
-            ctx.beginPath();
-            ctx.arc(x0, y0, radius, 0, 2 * Math.PI);
-            ctx.stroke();
-        }
-
-        function drawCircles(ctx, frame) {
-            ctx.clearRect(0, 0, w, h);
-            for (let i = 7; i >= 0; i--) {
-                drawCircle(ctx, dw * i + speed * dw * frame / fps + 33);
-            }
-        }
-
-        function drawFrame(frame) {
-            cCtx.clearRect(0, 0, w, h);
-            drawCircles(cCtx, frame);
-        }
-
-        function animateBg() {
-            let now = Date.now();
-
-            if (!animate && currentFrame === lastFrame) {
-                // Animation stopped and cycle finished -> stop drawing frames
-                return;
-            }
-
-            let timeSinceLastFullCycle = (now - startTime) % (1000 / speed);
-            let nextFrame = Math.trunc(fps * timeSinceLastFullCycle / 1000);
-
-            // Only draw frame if it differs from current frame
-            if (nextFrame !== currentFrame) {
-                drawFrame(nextFrame);
-                currentFrame = nextFrame;
-            }
-
-            requestAnimationFrame(animateBg);
-        }
-
-        createCanvas();
-
-        return {init, startAnimation, switchAnimation, onShareModeChange};
-    }
-
-    initAnimationOffscreen() {
-        console.log("Use OffscreenCanvas to draw background animation.")
-
-        let baseColorNormal = this.baseColorNormal;
-        let baseColorShareMode = this.baseColorShareMode;
-        let baseOpacityNormal = this.baseOpacityNormal;
-        let baseOpacityShareMode = this.baseOpacityShareMode;
-        let speed = this.speed;
-        let fps = this.fps;
-        let $canvas = this.$canvas;
-        let $footer = this.$footer;
-
-        const offscreen = $canvas.transferControlToOffscreen();
-        const worker = new Worker("scripts/worker/canvas-worker.js");
-
-        function createCanvas() {
-            worker.postMessage({
-                type: "createCanvas",
-                canvas: offscreen,
-                baseColorNormal: baseColorNormal,
-                baseColorShareMode: baseColorShareMode,
-                baseOpacityNormal: baseOpacityNormal,
-                baseOpacityShareMode: baseOpacityShareMode,
-                speed: speed,
-                fps: fps
-            }, [offscreen]);
-        }
-
-        function init() {
-            worker.postMessage({
-                type: "initCanvas",
-                footerOffsetHeight: $footer.offsetHeight,
-                clientWidth: document.documentElement.clientWidth,
-                clientHeight: document.documentElement.clientHeight
-            });
-        }
-
-        function startAnimation() {
-            worker.postMessage({ type: "startAnimation" });
-        }
-
-        function onShareModeChange(active) {
-            worker.postMessage({ type: "onShareModeChange", active: active });
-        }
-
-        function switchAnimation(animate) {
-            worker.postMessage({ type: "switchAnimation", animate: animate });
-        }
-
-        createCanvas();
-
-        return {init, startAnimation, switchAnimation, onShareModeChange};
+        this.$radar?.classList.remove('opacity-0');
     }
 }

@@ -1,4 +1,20 @@
 {
+    "interface": {
+        "tools": "WispDrop 工具",
+        "more_title": "更多工具",
+        "appearance_title": "外觀",
+        "theme-system": "跟隨系統",
+        "theme-light": "淺色",
+        "theme-dark": "深色",
+        "title": "跨裝置，輕鬆傳送。",
+        "subtitle": "直接喺瀏覽器分享檔案同文字，毋須安裝或登記。",
+        "devices": "可用裝置",
+        "searching": "正在搜尋裝置…",
+        "pair": "配對裝置",
+        "room": "臨時房間",
+        "lineage": "項目源自：",
+        "notices": "第三方聲明及對應源碼"
+    },
     "header": {
         "expand_title": "展開標題按鈕列",
         "about_title": "關於 WispDrop",
@@ -17,7 +33,7 @@
     },
     "instructions": {
         "no-peers_data-drop-bg": "放開以選擇接收者",
-        "no-peers-title": "喺其他裝置開啟 WispDrop 嚟傳送檔案",
+        "no-peers-title": "喺另一部裝置開啟 WispDrop，就可以開始傳送。",
         "no-peers-subtitle": "配對新裝置 或 加入公共房間 以便喺其他網絡顯示",
         "x-instructions_desktop": "按一下傳送檔案 或 右鍵傳送訊息",
         "x-instructions_mobile": "點擊傳送檔案 或 長按傳送訊息",

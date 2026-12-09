@@ -1,0 +1,390 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createContext, runInContext} from 'node:vm';
+import test from 'node:test';
+
+// Source-level gate for the T-0009 accessibility and decoration fixes.
+// It checks the markup contract, the dialog focus/isolation code and the CSS
+// decisions that can regress without a browser. Real focus/Tab behaviour and
+// ripple geometry are asserted by the isolated browser check, not here.
+const root = new URL('../../', import.meta.url);
+const read = path => readFileSync(new URL(path, root), 'utf8');
+
+const page = read('public/index.html');
+const ui = read('public/scripts/ui.js');
+const mainCss = read('public/styles/styles-main.css');
+const deferredCss = read('public/styles/styles-deferred.css');
+
+function blockAfter(text, marker) {
+    const start = text.indexOf(marker);
+    assert.notEqual(start, -1, `missing "${marker}"`);
+    const open = text.indexOf('{', start);
+    assert.notEqual(open, -1, `missing "{ after "${marker}"`);
+    let depth = 0;
+    for (let i = open; i < text.length; i++) {
+        if (text[i] === '{') depth++;
+        else if (text[i] === '}' && --depth === 0) return text.slice(open + 1, i);
+    }
+    assert.fail(`unterminated block for "${marker}"`);
+}
+
+function relativeLuminance(hex) {
+    let value = hex.replace('#', '');
+    if (value.length === 3) value = value.split('').map(char => char + char).join('');
+    const channels = value.match(/.{2}/g).map(pair => parseInt(pair, 16) / 255);
+    return channels
+        .map(channel => channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+        .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+}
+
+function contrast(foreground, background) {
+    const values = [relativeLuminance(foreground), relativeLuminance(background)].sort((a, b) => b - a);
+    return (values[0] + 0.05) / (values[1] + 0.05);
+}
+
+function themeTokens(block) {
+    const tokens = {};
+    for (const match of block.matchAll(/--([\w-]+)\s*:\s*(#[0-9a-fA-F]{3,6})\s*;/g)) {
+        let value = match[2].slice(1);
+        if (value.length === 3) value = value.split('').map(char => char + char).join('');
+        tokens[match[1]] = `#${value}`;
+    }
+    return tokens;
+}
+
+test('every modal panel keeps role, aria-modal and a heading reference', () => {
+    const panels = [...page.matchAll(/<x-paper[^>]*role="dialog"[^>]*>/g)].map(match => match[0]);
+    assert.equal(panels.length, 10, 'expected the ten migrated dialog panels');
+    assert.equal((page.match(/aria-modal="true"/g) || []).length, 10);
+    for (const panel of panels) {
+        assert.match(panel, /tabindex="-1"/, 'panel must be programmatically focusable');
+        const labelledBy = panel.match(/aria-labelledby="([^"]+)"/);
+        assert.ok(labelledBy, `missing aria-labelledby in ${panel}`);
+        assert.ok(page.includes(`id="${labelledBy[1]}"`), `aria-labelledby points at missing #${labelledBy[1]}`);
+    }
+});
+
+test('dialogs isolate the page background and restore the opener', () => {
+    assert.match(ui, /static _syncBackgroundIsolation\(\)/);
+    assert.match(ui, /static _topModal\(\)/);
+    // Both mechanisms: inert for interaction, aria-hidden as the AT fallback.
+    assert.match(ui, /node\.setAttribute\('inert', ''\)/);
+    assert.match(ui, /node\.setAttribute\('aria-hidden', 'true'\)/);
+    // The toast stays a live region and never becomes the isolated subtree.
+    assert.match(ui, /toast-container/);
+    // Opening remembers the focus owner; closing returns it.
+    assert.match(ui, /this\.\$returnFocus = active/);
+    assert.match(ui, /Dialog\._restoreFocus\(opener\)/);
+    assert.match(ui, /this\.\$panel\.focus\(\{preventScroll: true\}\)/);
+    // No legacy focus-dropping exit that discards the opener.
+    assert.doesNotMatch(ui, /window\.blur\(\)/);
+    // A restored text field must not summon the phone keyboard.
+    assert.match(ui, /window\.isMobile && Dialog\._isTextEntryElement\(element\)/);
+    // Tab containment follows the topmost dialog, not document order.
+    assert.match(ui, /Dialog\._topModal\(\)\?\.querySelector\('x-paper'\)/);
+    // The overlay lift stays bounded between the shell and the live toasts.
+    assert.doesNotMatch(ui, /String\(30 \+/);
+});
+
+test('an open dialog paints above the About page and below the toast', () => {
+    // #about is a real, hash-driven page at a fixed layer: with an incoming
+    // request real-user-visible above it, the dialog must not be painted under
+    // the About scrim (it was clickable but nearly invisible).
+    const topLayer = Number(ui.match(/topBackground\.style\.zIndex = '(\d+)'/)?.[1]);
+    const baseLayer = Number(blockAfter(deferredCss, 'x-dialog[show] x-background {').match(/z-index:\s*(\d+)/)[1]);
+    const aboutLayer = Number(blockAfter(mainCss, '\n#about {').match(/z-index:\s*(\d+)/)[1]);
+    const toastLayer = Number(blockAfter(mainCss, '\n.toast-container {').match(/z-index:\s*(\d+)/)[1]);
+
+    assert.ok(Number.isInteger(topLayer), 'the top overlay must set a concrete layer');
+    assert.ok(baseLayer < aboutLayer, `expected the dialog shell (${baseLayer}) under #about (${aboutLayer})`);
+    assert.ok(topLayer > aboutLayer, `expected the open dialog (${topLayer}) above #about (${aboutLayer})`);
+    assert.ok(topLayer < toastLayer, `expected the open dialog (${topLayer}) below the toast (${toastLayer})`);
+    // Ordinary dialogs must not stack over the About page by default.
+    assert.ok(baseLayer < aboutLayer);
+});
+
+test('language dialog scrolls only its list and keeps the heading in view', () => {
+    assert.doesNotMatch(ui, /\.scrollIntoView\(/, 'no viewport-level scrolling from the dialog');
+    assert.match(ui, /_revealCurrentLanguage\(\)/);
+    assert.match(ui, /list\.scrollTop/, 'list-local scrolling');
+    // The overlay still starts at the top on every open.
+    assert.match(ui, /this\.\$xBackground\.scrollTop = 0/);
+    assert.match(ui, /setAttribute\('aria-current', 'true'\)/);
+    assert.match(ui, /removeAttribute\('aria-current'\)/);
+});
+
+test('translated labels are never spliced into an HTML attribute', () => {
+    assert.doesNotMatch(ui, /aria-label\s*=\s*["'`]\s*\$\{/, 'use DOM assignment for dynamic aria-label');
+    assert.match(ui, /setAttribute\('aria-label', autoAcceptString\)/);
+    const initDom = blockAfter(ui, 'async _initDOM()');
+    assert.doesNotMatch(initDom, /innerHTML/, 'paired-device rows must be built as DOM nodes');
+    assert.match(initDom, /textContent = roomSecretsEntry\.display_name/);
+    assert.match(initDom, /textContent = roomSecretsEntry\.device_name/);
+});
+
+test('control boundaries use the contrast token while separators stay quiet', () => {
+    const light = themeTokens(blockAfter(mainCss, ':root {'));
+    const dark = themeTokens(blockAfter(mainCss, ':root[data-theme="dark"] {'));
+    for (const tokens of [light, dark]) {
+        for (const surface of ['surface', 'surface-raised', 'page']) {
+            assert.ok(contrast(tokens.edge, tokens[surface]) >= 3,
+                `--edge must reach 3:1 on --${surface}`);
+        }
+        assert.ok(contrast(tokens.edge, tokens.surface) > contrast(tokens.line, tokens.surface),
+            '--edge must stay stronger than the decorative --line');
+    }
+
+    assert.match(blockAfter(mainCss, '.btn-grey {'), /border-color: var\(--edge\)/);
+    assert.match(blockAfter(deferredCss, '.language-buttons > .btn {'), /border: 1px solid var\(--edge\)/);
+    assert.match(blockAfter(deferredCss, 'x-peer [data-action="cancel-transfer"] {'), /border: 1px solid var\(--edge\)/);
+    // Purely decorative frames keep the quiet separator.
+    assert.match(blockAfter(deferredCss, 'x-peer .icon-wrapper {'), /border: 1px solid var\(--line\)/);
+    assert.match(blockAfter(deferredCss, 'x-dialog x-paper {'), /border: 1px solid var\(--edge\)/);
+});
+
+test('radar ripples are viewport-wide decoration behind the content', () => {
+    const radar = blockAfter(mainCss, '.radar {');
+    assert.match(radar, /--radar-halo-size: 92vmax/);
+    assert.doesNotMatch(radar, /isolation: isolate/, 'negative z-index needs the root stacking context');
+    assert.doesNotMatch(blockAfter(mainCss, '\nbody {'), /background:/,
+        'the page colour belongs on <html> so the ripples paint above the canvas');
+
+    const ripple = blockAfter(mainCss, '.radar::before,');
+    assert.match(ripple, /position: fixed/, 'fixed layers are clipped instead of growing the document');
+    assert.match(ripple, /z-index: -1/, 'decoration paints behind all content');
+    assert.match(ripple, /pointer-events: none/);
+    assert.match(ripple, /left: var\(--radar-halo-x, 50%\)/);
+    assert.match(ripple, /inline-size: var\(--radar-halo-size\)/);
+
+    // Animation exists only while the existing pause rule is not active.
+    assert.match(mainCss, /\.radar:not\(\[data-paused\]\)::before \{ animation: radar-ripple/);
+    assert.match(mainCss, /\.radar:not\(\[data-paused\]\)::after \{ animation: radar-ripple/);
+    assert.doesNotMatch(mainCss, /data-paused[^{]*\{[^}]*radar-breathe/);
+    // The default (animated) state must also look laid out: hold ~83% of the
+    // viewport's large axis at 55% while still faint but visible, then fade.
+    const rippleKeyframes = blockAfter(mainCss, '@keyframes radar-ripple');
+    assert.match(rippleKeyframes, /55% \{ transform: scale\(\.9\); opacity: \.2; \}/,
+        'the near-full spread frame keeps a readable opacity');
+    assert.match(rippleKeyframes, /90% \{ opacity: \.08; \}/, 'the ring fades out instead of vanishing');
+    assert.match(rippleKeyframes, /14% \{ opacity: \.5; \}/);
+    // Reduced motion removes the animation but keeps one static, faint frame.
+    assert.match(mainCss, /@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{ animation: none !important/);
+    const reducedRipple = blockAfter(mainCss, '/* Motion is suppressed globally in this mode');
+    assert.match(reducedRipple, /\.radar::before \{ opacity: \.16; transform: scale\(\.9\); \}/);
+    assert.match(reducedRipple, /\.radar::after \{ opacity: \.1; transform: scale\(\.58\); \}/);
+
+    // The radar centre is measured from presentation only, in viewport
+    // coordinates (the layer is fixed; adding scroll would double the offset),
+    // and it follows the first screen away as the page scrolls.
+    assert.match(ui, /function syncRadarHaloCenter\(\)/);
+    assert.match(ui, /setProperty\('--radar-halo-x'/);
+    assert.match(ui, /setProperty\('--radar-halo-y'/);
+    assert.doesNotMatch(ui, /Math\.round\(box\.(?:left|top) \+ \(window\.scroll/,
+        'fixed coordinates must not add the scroll offset');
+    assert.match(ui, /Events\.on\('scroll', syncRadarHaloCenter, \{passive: true\}\)/,
+        'a long page must move the decoration out with the first screen');
+    assert.match(ui, /new ResizeObserver\(syncRadarHaloCenter\)/);
+    // Calls are coalesced so scrolling does not thrash the root custom props.
+    assert.match(ui, /syncRadarHaloCenter\._last/);
+});
+
+// A tiny element stub is enough to execute Dialog's modal-layer code without a
+// browser: the class only needs attributes, ancestry, visibility and focus.
+class FakeElement {
+    constructor(tag) {
+        this.tagName = tag.toUpperCase();
+        this._attributes = new Map();
+        // The real NamedNodeMap supports el.attributes["show"]; Dialog.isShown()
+        // relies on that, so the stub exposes the same named lookup.
+        const attributes = new Proxy({}, {
+            get: (_, name) => typeof name === 'string' && this._attributes.has(name)
+                ? this._attributes.get(name)
+                : undefined,
+            has: (_, name) => this._attributes.has(name),
+        });
+        this.attributes = attributes;
+        this.children = [];
+        this.parentElement = null;
+        this.classList = {names: new Set(), contains: name => this.classList.names.has(name)};
+        this.style = {
+            zIndex: '',
+            setProperty(name, value) { if (name === 'z-index') this.zIndex = value; },
+            removeProperty(name) { if (name === 'z-index') this.zIndex = ''; },
+        };
+        this.visible = true;
+        this.isConnected = true;
+        this.focusCalls = 0;
+        this.blurCalls = 0;
+    }
+
+    append(...nodes) {
+        for (const node of nodes) {
+            node.parentElement = this;
+            this.children.push(node);
+        }
+        return this;
+    }
+
+    querySelector(selector) {
+        return this.children.find(child => child.tagName === selector.toUpperCase()) || null;
+    }
+
+    setAttribute(name, value) { this._attributes.set(name, String(value)); }
+    getAttribute(name) { return this._attributes.has(name) ? this._attributes.get(name) : null; }
+    hasAttribute(name) { return this._attributes.has(name); }
+    removeAttribute(name) { this._attributes.delete(name); }
+
+    contains(node) {
+        for (let current = node; current; current = current.parentElement) {
+            if (current === this) return true;
+        }
+        return false;
+    }
+
+    closest(selector) {
+        for (let node = this; node; node = node.parentElement) {
+            if (selector === 'x-dialog' && node.tagName === 'X-DIALOG') return node;
+            if (selector === '[inert]' && node.hasAttribute('inert')) return node;
+        }
+        return null;
+    }
+
+    getClientRects() { return this.visible ? [{}] : []; }
+
+    focus() {
+        this.focusCalls++;
+        this.document.activeElement = this;
+    }
+
+    blur() {
+        this.blurCalls++;
+        if (this.document.activeElement === this) this.document.activeElement = this.document.body;
+    }
+}
+
+function modalHarness() {
+    const body = new FakeElement('body');
+    const header = new FakeElement('header');
+    // Pre-existing value, including the literal "false", must survive the cycle.
+    header.setAttribute('aria-hidden', 'false');
+    const main = new FakeElement('main');
+    const toast = new FakeElement('div');
+    toast.classList.names.add('toast-container');
+    body.append(header, main, toast);
+
+    const registry = [];
+    const document = {
+        body,
+        title: '',
+        activeElement: body,
+        querySelectorAll(selector) {
+            if (selector === 'x-dialog x-background') return registry.map(entry => entry.background);
+            if (selector !== 'x-dialog[show] x-background') return [];
+            return registry.filter(entry => entry.dialog.hasAttribute('show')).map(entry => entry.background);
+        },
+    };
+    for (const node of [body, header, main, toast]) node.document = document;
+
+    const context = createContext({
+        window: {isMobile: false},
+        HTMLElement: FakeElement,
+        document,
+        changeFavicon() {},
+    });
+    runInContext(ui, context);
+    const Dialog = runInContext('Dialog', context);
+
+    function create(id) {
+        const instance = Object.create(Dialog.prototype);
+        const dialog = new FakeElement('x-dialog');
+        dialog.setAttribute('id', id);
+        const background = new FakeElement('x-background');
+        const panel = new FakeElement('x-paper');
+        dialog.append(background);
+        background.append(panel);
+        body.append(dialog);
+        registry.push({dialog, background});
+        for (const node of [dialog, background, panel]) node.document = document;
+        Object.assign(instance, {
+            $el: dialog,
+            $xBackground: background,
+            $panel: panel,
+            $autoFocus: null,
+            $returnFocus: null,
+        });
+        return instance;
+    }
+
+    return {Dialog, document, body, header, main, toast, create};
+}
+
+test('the last opened dialog wins even when it is earlier in the DOM', () => {
+    const harness = modalHarness();
+    const {Dialog, create} = harness;
+    const first = create('dialog-a');   // earlier in the document
+    const second = create('dialog-b');  // later in the document
+
+    second.show();                      // opens in reverse DOM order ...
+    first.show();                       // ... then the earlier node opens last
+
+    assert.equal(Dialog._topModal(), first.$el, 'top modal follows opening order, not DOM order');
+    assert.equal(first.$xBackground.style.zIndex, '36', 'the top overlay is lifted above the About page');
+    assert.equal(second.$xBackground.style.zIndex, '', 'the lower overlay keeps the shared level');
+});
+
+test('closing the top dialog returns the About page to its own layer', () => {
+    const harness = modalHarness();
+    const {Dialog, create} = harness;
+    const dialog = create('dialog-a');
+
+    dialog.show();
+    assert.equal(dialog.$xBackground.style.zIndex, '36', 'a real dialog must paint over an open About page');
+    dialog.hide();
+    assert.equal(dialog.$xBackground.style.zIndex, '', 'the overlay lift is released on close');
+    assert.equal(Dialog._topModal(), null, 'About (outside the dialog layer) is reachable again');
+});
+
+test('opening isolates the page background and restores existing attribute values', () => {
+    const harness = modalHarness();
+    const {document, header, main, toast, create} = harness;
+    const dialog = create('dialog-a');
+
+    dialog.show();
+    assert.equal(header.getAttribute('aria-hidden'), 'true');
+    assert.ok(header.hasAttribute('inert'));
+    assert.equal(main.getAttribute('aria-hidden'), 'true');
+    assert.ok(main.hasAttribute('inert'));
+    assert.equal(toast.getAttribute('aria-hidden'), null, 'the toast live region stays announced');
+    assert.ok(!toast.hasAttribute('inert'));
+
+    dialog.hide();
+    assert.equal(header.getAttribute('aria-hidden'), 'false', 'the original value is restored verbatim');
+    assert.ok(!header.hasAttribute('inert'));
+    assert.equal(main.getAttribute('aria-hidden'), null);
+    assert.equal(document.activeElement, document.body);
+});
+
+test('closing a dialog under another one does not move focus out of the top dialog', () => {
+    const harness = modalHarness();
+    const {document, header, main, create} = harness;
+    const lower = create('dialog-a');
+    const top = create('dialog-b');
+
+    lower.show();
+    top.show();
+    assert.equal(document.activeElement, top.$panel, 'the top panel holds focus');
+
+    top.$returnFocus = main;
+    lower.$returnFocus = header;
+    const focusBefore = document.activeElement;
+    lower.hide();
+
+    assert.equal(document.activeElement, focusBefore, 'focus stays in the open top dialog');
+    assert.equal(top.$panel.blurCalls, 0);
+    assert.equal(header.focusCalls, 0, 'a hidden lower dialog must not claim focus');
+    assert.ok(top.$el.hasAttribute('show'));
+
+    top.hide();
+    assert.equal(main.focusCalls, 1, 'closing the real top returns focus to its opener');
+    assert.equal(document.activeElement, main);
+});

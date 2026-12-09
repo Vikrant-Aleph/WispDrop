@@ -3,11 +3,11 @@ import { spawn } from 'node:child_process';
 import { createCipheriv, createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createReadStream, createWriteStream, existsSync } from 'node:fs';
-import { mkdir, mkdtemp, open, readFile, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, readdir, realpath, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -17,7 +17,10 @@ import { createInflateRaw } from 'node:zlib';
 // Run with Node 24, existing project dependencies and locally installed Chromium:
 // node dev/checks/browser-loopback.mjs [--root <checkout>] [--browser <binary>] [--guard] [--stream] [--integrity] [--resume] [--resume-review] [--download-lifecycle] [--download-fallback] [--network-recovery] [--ice-probe] [--sw-log-privacy]
 // Add --resume --memory <output.json> [--memory-size <MiB>] to sample the resumable OPFS transfer.
-const options = { root: fileURLToPath(new URL('../..', import.meta.url)), browser: process.env.BROWSER_BIN };
+// Add --ui for responsive UI assertions. Add --ui-screenshots to retain evidence in a new system temp directory.
+// Use --root <pre-UI checkout> --ui-baseline --ui-screenshots for comparable screenshots without candidate-only assertions.
+const checkout = fileURLToPath(new URL('../..', import.meta.url));
+const options = { root: checkout, browser: process.env.BROWSER_BIN };
 for (let i = 2; i < process.argv.length; i++) {
     const arg = process.argv[i];
     if (arg === '--guard') options.guard = true;
@@ -30,11 +33,16 @@ for (let i = 2; i < process.argv.length; i++) {
     else if (arg === '--network-recovery') options.networkRecovery = true;
     else if (arg === '--ice-probe') options.iceProbe = true;
     else if (arg === '--sw-log-privacy') options.swLogPrivacy = true;
+    else if (arg === '--ui') options.ui = true;
+    else if (arg === '--ui-baseline') options.uiBaseline = true;
+    else if (arg === '--ui-screenshots') options.uiScreenshots = true;
     else if (['--root', '--browser', '--memory', '--memory-size'].includes(arg) && process.argv[i + 1] && !process.argv[i + 1].startsWith('--')) {
         options[arg.slice(2)] = process.argv[++i];
     } else throw new Error(`Unknown or incomplete option: ${arg}`);
 }
 assert(!options.memory || options.resume, '--memory requires --resume');
+assert(!options.uiBaseline || (!options.ui && options.uiScreenshots), '--ui-baseline requires --ui-screenshots instead of --ui');
+assert(!options.uiScreenshots || options.ui || options.uiBaseline, '--ui-screenshots requires --ui or --ui-baseline');
 const measuredMiB = Number(options['memory-size'] ?? 500);
 assert(options['memory-size'] === undefined || (options.memory && Number.isSafeInteger(measuredMiB) && measuredMiB >= 50),
     '--memory-size requires --memory and an integer of at least 50 MiB');
@@ -60,6 +68,17 @@ const work = await mkdtemp(join(tmpdir(), 'wispdrop-browser-loopback-'));
 const started = Date.now();
 const cleanups = [];
 let phase = 'startup';
+let uiScreenshots;
+
+async function createUiEvidenceDirectory() {
+    const temp = await realpath(tmpdir());
+    for (const path of new Set([checkout, root, process.cwd()])) {
+        const fromCheckout = relative(await realpath(path), temp);
+        assert(fromCheckout === '..' || fromCheckout.startsWith(`..${sep}`) || isAbsolute(fromCheckout),
+            `UI evidence requires system temp outside ${path}`);
+    }
+    return mkdtemp(join(temp, 'wispdrop-ui-evidence-'));
+}
 
 async function waitFor(description, probe, timeoutMs = 15_000) {
     const end = Date.now() + timeoutMs;
@@ -241,7 +260,8 @@ async function openBrowser(name, port, proxyPort, locale, guardToken, path = gua
     const { debuggerPort, debuggerPath } = await waitFor(`${name} CDP`, async () => {
         status();
         const endpoint = await readFile(join(profile, 'DevToolsActivePort'), 'utf8').catch(err => {
-            if (err.code === 'ENOENT') return '';
+            // Windows can briefly lock DevToolsActivePort while Chromium creates it.
+            if (err.code === 'ENOENT' || (process.platform === 'win32' && err.code === 'EBUSY')) return '';
             throw err;
         });
         const [port, path] = endpoint.split(/\r?\n/);
@@ -279,8 +299,1193 @@ async function openBrowser(name, port, proxyPort, locale, guardToken, path = gua
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const visible = selector => `document.querySelector(${JSON.stringify(selector)})?.checkVisibility({ opacityProperty: true, visibilityProperty: true })`;
 const configRequests = context => context.requests.filter(url => new URL(url).pathname === '/config');
+const uiEnabled = options.ui || options.uiBaseline;
+const uiWidths = [320, 375, 390, 768, 1024, 1280, 1440, 1920];
+const uiEvidenceWidths = [390, 1440];
+const uiLocales = ['en', 'zh-CN', 'ar'];
+const uiThemes = ['light', 'dark'];
+const uiLanguages = '#language-select-dialog';
 
-async function normalPortion(a, b, port) {
+async function uiViewport(context, width = 0) {
+    if (!width) return context.cdp.send('Emulation.clearDeviceMetricsOverride');
+    const height = width === 320 ? 640 : width <= 390 ? 800 : width === 1920 ? 1080 : 900;
+    // These are CSS viewport checks, not mobile OS/UA, touch, safe-area or real-device tests.
+    await context.cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await waitFor(`CSS viewport ${width} × ${height}`, () => context.cdp.eval(`innerWidth === ${width} && innerHeight === ${height}`));
+}
+
+// Bounded settle: poll the real anchor inside the page with requestAnimationFrame instead of
+// guessing a sleep. The wait is capped in frames and wall-clock, so a genuinely stale anchor
+// still fails fast and reports what it saw.
+async function uiRadarSettle(context, description, { maxFrames = 20, maxMs = 1200 } = {}) {
+    return context.cdp.eval(`(async () => {
+        const read = () => {
+            const element = document.querySelector('.radar');
+            if (!element) return { missing: true };
+            const before = getComputedStyle(element, '::before');
+            const box = element.getBoundingClientRect();
+            const root = document.documentElement;
+            return {
+                viewport: [innerWidth, innerHeight],
+                radar: [box.left + box.width / 2, box.top + box.height / 2],
+                ripple: [parseFloat(before.left), parseFloat(before.top)],
+                halo: [root.style.getPropertyValue('--radar-halo-x').trim(), root.style.getPropertyValue('--radar-halo-y').trim()],
+                scroll: [Math.round(scrollX), Math.round(scrollY)],
+            };
+        };
+        const aligned = sample => !sample.missing
+            && Math.abs(sample.radar[0] - sample.ripple[0]) <= 2
+            && Math.abs(sample.radar[1] - sample.ripple[1]) <= 2
+            && sample.halo[0] === Math.round(sample.radar[0]) + 'px'
+            && sample.halo[1] === Math.round(sample.radar[1]) + 'px';
+        const started = performance.now();
+        const samples = [];
+        let sample = read();
+        for (let frame = 0; frame < ${maxFrames}; frame++) {
+            samples.push(sample);
+            if (aligned(sample)) return { settled: true, frames: frame, waitedMs: Math.round(performance.now() - started), sample };
+            if (performance.now() - started > ${maxMs}) break;
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            sample = read();
+        }
+        return { settled: false, frames: samples.length, waitedMs: Math.round(performance.now() - started),
+            sample, first: samples[0], lastFrames: samples.slice(-3), description: ${JSON.stringify(description)} };
+    })()`);
+}
+
+async function uiStill(context, name) {
+    if (!uiScreenshots) return;
+    await context.cdp.eval(`(async () => {
+        await document.fonts.ready;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const finite = document.getAnimations().filter(animation => animation.playState === 'running' && Number.isFinite(animation.effect.getComputedTiming().endTime));
+        await Promise.race([Promise.allSettled(finite.map(animation => animation.finished)), new Promise(resolve => setTimeout(resolve, 800))]);
+    })()`);
+    const { data } = await context.cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: false });
+    await writeFile(join(uiScreenshots, `${name}.png`), Buffer.from(data, 'base64'), { flag: 'wx' });
+}
+
+async function uiKey(context, key, vk, modifiers = 0) {
+    const event = { key, code: key, windowsVirtualKeyCode: vk, modifiers };
+    await context.cdp.send('Input.dispatchKeyEvent', key === 'Enter' ? { type: 'keyDown', text: '\r', ...event } : { type: 'rawKeyDown', ...event });
+    await context.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
+}
+
+async function uiClick(context, selector) {
+    await context.cdp.eval(`document.querySelector(${JSON.stringify(selector)})?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })`);
+    await clickByMouse(context, selector);
+}
+
+async function uiClearToastForEvidence(context) {
+    if (uiScreenshots) await context.cdp.eval(`document.querySelector('#toast[show] .icon-button')?.click()`);
+}
+
+async function uiOpenToolsIfNeeded(context, selector) {
+    if (await context.cdp.eval(`(() => {
+        const target = document.querySelector(${JSON.stringify(selector)});
+        const expand = document.querySelector('#expand[aria-expanded="false"]');
+        return !!(expand && expand.checkVisibility() && target?.closest('#site-options'));
+    })()`)) await uiClick(context, '#expand');
+}
+
+async function uiCloseTools(context) {
+    if (await context.cdp.eval(visible('#expand[aria-expanded="true"]'))) await uiClick(context, '#expand');
+    await context.cdp.eval(`scrollTo({ top: 0, behavior: 'instant' })`);
+}
+
+async function uiTheme(context, theme, checkKeyboard = false) {
+    const { cdp } = context;
+    const button = `#theme-${theme}`;
+    if (options.uiBaseline) {
+        // The original hover-only menu could hide the action on narrow viewports.
+        await cdp.eval(`document.querySelector('${button}').click()`);
+    } else {
+        const summary = '#theme-wrapper > summary';
+        await uiOpenToolsIfNeeded(context, summary);
+        if (checkKeyboard) {
+            await cdp.eval(`document.querySelector('${summary}').focus()`);
+            await uiKey(context, 'Enter', 13);
+        } else {
+            await uiClick(context, summary);
+        }
+        assert.equal(await cdp.eval(`document.querySelector('details#theme-wrapper').open`), true, 'theme details opens');
+        if (checkKeyboard) {
+            await uiKey(context, 'Tab', 9);
+            assert(await cdp.eval(`document.activeElement?.matches('#theme-wrapper button:focus-visible')`),
+                'Tab from theme summary must visibly focus a theme action');
+        }
+        await uiClick(context, button);
+        if (await cdp.eval(`document.querySelector('details#theme-wrapper').open`)) await uiClick(context, summary);
+        await uiCloseTools(context);
+        assert.equal(await cdp.eval(`document.documentElement.getAttribute('data-theme')`), theme === 'auto' ? null : theme);
+        if (theme !== 'auto') assert.equal(await cdp.eval('getComputedStyle(document.documentElement).colorScheme'), theme);
+    }
+    assert.equal(await cdp.eval(`localStorage.getItem('theme')`), theme === 'auto' ? null : theme);
+    if (theme !== 'auto' || options.ui) {
+        await waitFor(`${theme} theme selection indicator`, () => cdp.eval(`document.querySelector('${button}').matches('.selected, [aria-pressed="true"]')`));
+    }
+}
+
+async function uiLocale(context, locale, keepEvidence = false) {
+    const { cdp } = context;
+    if (options.uiBaseline) {
+        await cdp.eval(`document.querySelector('#language-selector').click()`);
+    } else {
+        await uiOpenToolsIfNeeded(context, '#language-selector');
+        await uiClick(context, '#language-selector');
+    }
+    await waitFor('language dialog open', () => cdp.eval(visible(`${uiLanguages}[show] x-paper`)));
+    if (options.ui) assert.equal(await cdp.eval(`document.querySelectorAll('${uiLanguages} button.current, ${uiLanguages} button[aria-current="true"]').length`), 1,
+        'one language choice must be visibly current');
+    if (keepEvidence) {
+        await uiModal(context, uiLanguages, 'single-390-en-dark-language', []);
+        await uiKey(context, 'Escape', 27);
+        await waitFor('Escape closes language dialog', () => cdp.eval(`!document.querySelector('${uiLanguages}[show]')`));
+        if (options.ui) await uiClick(context, '#language-selector');
+        else await cdp.eval(`document.querySelector('#language-selector').click()`);
+    }
+    const choice = locale ? `button[value="${locale}"]` : 'button:first-child';
+    const target = `${uiLanguages} .language-buttons ${choice}`;
+    if (options.uiBaseline) {
+        await cdp.eval(`document.querySelector('${target}').click()`);
+    } else {
+        await cdp.eval(`document.querySelector('${target}').focus()`);
+        assert(await cdp.eval(`document.activeElement.matches('${target}')`), 'language choice can receive focus');
+        await uiKey(context, 'Enter', 13);
+    }
+    await waitFor(`language dialog closes after choosing ${locale || 'system'}`, () => cdp.eval(`!document.querySelector('${uiLanguages}[show]')
+        && document.documentElement.lang === ${JSON.stringify(locale || 'en')}`));
+    if (options.ui) await uiCloseTools(context);
+}
+
+async function uiHome(context, state, width, locale, theme, capture) {
+    const { cdp } = context;
+    const label = `${state}-${width}-${locale}-${theme}`;
+    const observed = await cdp.eval(`(() => {
+        const $ = selector => document.querySelector(selector);
+        const root = document.documentElement;
+        const box = element => element?.getBoundingClientRect().toJSON();
+        const badge = $('#nat-type');
+        const panel = $('footer .discovery-wrapper');
+        const [caption, scopes] = panel.children;
+        const visible = element => !!element?.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+        const boxes = Object.fromEntries(['#site-tools', '.hero', '.discovery-stage', '#display-name', 'x-peer', 'x-no-peers']
+            .filter(selector => visible($(selector))).map(selector => [selector, box($(selector))]));
+        const extraPeers = [...document.querySelectorAll('x-peer')].slice(1).map(box);
+        const overflow = Math.max(root.scrollWidth, document.body.scrollWidth) - root.clientWidth;
+        // A visibility:hidden native control can still contribute to scrollable overflow.
+        const overflowing = overflow ? [...document.querySelectorAll('body *')].flatMap(element => {
+            const { left, right } = box(element);
+            return left < -1 || right > root.clientWidth + 1 ? [[element.localName, element.id || element.getAttribute('class'), left, right]] : [];
+        }).slice(0, 12) : [];
+        return { direction: getComputedStyle(root).direction, lang: root.lang, theme: localStorage.getItem('theme'), width: root.clientWidth,
+            overflow, overflowing,
+            badge: box(badge), panel: box(panel), inside: panel.contains(badge), boxes, extraPeers, peers: document.querySelectorAll('x-peer').length,
+            empty: visible($('x-no-peers')), axis: box(caption).bottom <= box(scopes).top + 1 || box(scopes).bottom <= box(caption).top + 1 ? 'column' : 'row' };
+    })()`);
+    const peerCount = { empty: 0, single: 1, multi: 2 }[state];
+    assert.equal(observed.peers, peerCount, label);
+    assert.equal(observed.lang, locale, label);
+    assert.equal(observed.direction, locale === 'ar' ? 'rtl' : 'ltr', label);
+    assert.equal(observed.theme, theme, label);
+    if (capture || (options.ui && observed.overflow)) await uiStill(context, label);
+    if (options.ui) {
+        const { badge, panel, boxes, direction } = observed;
+        assert.equal(observed.overflow, 0, `${label}: horizontal document overflow; out-of-bounds boxes ${JSON.stringify(observed.overflowing)}`);
+        assert.equal(observed.empty, !peerCount, `${label}: empty state must only appear without peers`);
+        assert.equal(observed.inside, false, `${label}: NAT must be outside the discovery panel`);
+        assert(direction === 'rtl' ? badge.left >= panel.right - 1 : badge.right <= panel.left + 1,
+            `${label}: NAT badge must sit on the inline-start side of panel`);
+        assert(Math.abs((badge.top + badge.bottom - panel.top - panel.bottom) / 2) <= 1,
+            `${label}: NAT badge and discovery panel must share a midline`);
+        for (const selector of ['#site-tools', '.hero', '.discovery-stage', '#display-name', peerCount ? 'x-peer' : 'x-no-peers']) {
+            assert(boxes[selector], `${label}: ${selector} must be visible`);
+        }
+        const viewportBoxes = Object.entries({ ...boxes, '#nat-type': badge, '.discovery-wrapper': panel });
+        for (const [index, peer] of observed.extraPeers.entries()) viewportBoxes.push([`peer ${index + 2}`, peer]);
+        for (const [selector, rect] of viewportBoxes) {
+            assert(rect.width > 0 && rect.left >= -1 && rect.right <= observed.width + 1,
+                `${label}: ${selector} must fit the viewport horizontally (${rect.left}…${rect.right} of ${observed.width})`);
+        }
+    }
+    return observed.axis;
+}
+
+async function uiModal(context, selector, evidence, actions) {
+    const { cdp } = context;
+    const paperSelector = `${selector}[show] x-paper`;
+    await waitFor(`${selector} open`, () => cdp.eval(visible(paperSelector)));
+    await uiStill(context, evidence);
+    if (!options.ui) return;
+    const invalid = await cdp.eval(`(() => {
+        const paper = document.querySelector('${paperSelector}');
+        const modal = paper.closest('x-dialog');
+        const viewportWidth = document.documentElement.clientWidth;
+        const box = paper.getBoundingClientRect();
+        const issues = [];
+        if (box.width <= 0 || box.left < -1 || box.right > viewportWidth + 1 || paper.scrollWidth > paper.clientWidth + 1
+            || modal.scrollWidth > viewportWidth + 1 || document.documentElement.scrollWidth > viewportWidth + 1) issues.push('horizontal overflow');
+        const inputs = [...paper.querySelectorAll('.input-key-container input')].map(input => input.getBoundingClientRect());
+        if (inputs.some((input, i) => input.left < box.left - 1 || input.right > box.right + 1 || (i && input.left < inputs[i - 1].right - 1))) {
+            issues.push('code fields must fit the dialog left-to-right');
+        }
+        const rects = [];
+        for (const selector of ${JSON.stringify(actions)}) {
+            const action = paper.querySelector(selector);
+            if (!action?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) { issues.push(selector + ' hidden/missing'); continue; }
+            action.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+            const rect = action.getBoundingClientRect();
+            const relativeRect = { left: rect.left, right: rect.right, top: rect.top - paper.getBoundingClientRect().top, bottom: rect.bottom - paper.getBoundingClientRect().top };
+            if (rect.left < box.left - 1 || rect.right > box.right + 1 || rect.top < -1 || rect.bottom > innerHeight + 1) issues.push(selector + ' outside the dialog or viewport');
+            if (rects.some(other => relativeRect.left < other.right - 1 && relativeRect.right > other.left + 1
+                && relativeRect.top < other.bottom - 1 && relativeRect.bottom > other.top + 1)) issues.push(selector + ' overlaps another action');
+            if (!action.disabled && !action.contains(document.elementFromPoint((rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2))) {
+                issues.push(selector + ' is covered or inert');
+            }
+            rects.push(relativeRect);
+        }
+        paper.closest('x-background').scrollTop = 0;
+        return issues;
+    })()`);
+    assert.deepEqual(invalid, [], `${evidence}: ${invalid.join('; ')}`);
+}
+
+async function uiRadarKeyframes(context) {
+    // Read the shipped @keyframes instead of trusting a duplicated fixture value.
+    return context.cdp.eval(`(() => {
+        const frames = [];
+        for (const sheet of document.styleSheets) {
+            let rules;
+            try { rules = sheet.cssRules; } catch { continue; }
+            for (const rule of rules) {
+                if (rule.type !== CSSRule.KEYFRAMES_RULE || rule.name !== 'radar-ripple') continue;
+                for (const frame of rule.cssRules) {
+                    frames.push({ key: frame.keyText, transform: frame.style.transform, opacity: frame.style.opacity });
+                }
+            }
+        }
+        return frames;
+    })()`);
+}
+
+const radarScale = transform => {
+    const match = /scale\(\s*([\d.]+)\s*\)/.exec(transform ?? '');
+    return match ? Number(match[1]) : null;
+};
+
+async function uiRadarRead(context) {
+    return context.cdp.eval(`(() => {
+        const element = document.querySelector('.radar');
+        const before = getComputedStyle(element, '::before');
+        const after = getComputedStyle(element, '::after');
+        const scaleOf = value => {
+            const match = /(?:^|\\s)scale\\(\\s*([\\d.]+)/.exec(value ?? '');
+            if (match) return Number(match[1]);
+            const matrix = /matrix\\(([^)]+)\\)/.exec(value ?? '');
+            return matrix ? Number(matrix[1].split(',')[0]) : 1;
+        };
+        return {
+            beforeOpacity: Number(before.opacity), beforeSize: parseFloat(before.width),
+            beforeScale: scaleOf(before.transform),
+            afterOpacity: Number(after.opacity), afterSize: parseFloat(after.width),
+            vmax: Math.max(innerWidth, innerHeight),
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+    })()`);
+}
+
+async function uiRadarFreeze(context, progress) {
+    // Pause the real CSSAnimation objects (pseudo-element animations included) and seek them,
+    // rather than replacing the shipped keyframe with a copied constant.
+    const frozen = await context.cdp.eval(`(async () => {
+        const animations = document.getAnimations().filter(animation => animation.animationName === 'radar-ripple');
+        for (const animation of animations) {
+            const timing = animation.effect.getComputedTiming();
+            animation.pause();
+            animation.currentTime = timing.delay + timing.duration * ${progress};
+        }
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return animations.length;
+    })()`);
+    if (frozen < 2) throw new Error(`Web Animations API exposed ${frozen} radar animations; expected both pseudo-elements`);
+    return uiRadarRead(context);
+}
+
+async function uiRadarResume(context) {
+    await context.cdp.eval(`(() => {
+        for (const animation of document.getAnimations()) {
+            if (animation.animationName === 'radar-ripple') animation.play();
+        }
+    })()`);
+}
+
+// Negative control for the settle above: prove the guard really distinguishes a stale anchor from
+// a correct one. Without this, runs that report "0 frames" carry no evidence that the retry path
+// exists or that it can ever reject a mismatch. It only reads and restores the product's own inline
+// custom properties; it never forces a resize, a sleep, or a relaxed tolerance.
+async function uiRadarSettleSelfCheck(context) {
+    const health = await context.cdp.eval(`(() => {
+        const root = document.documentElement;
+        const box = document.querySelector('.radar').getBoundingClientRect();
+        return {
+            halo: [root.style.getPropertyValue('--radar-halo-x'), root.style.getPropertyValue('--radar-halo-y')],
+            centre: [Math.round(box.left + box.width / 2), Math.round(box.top + box.height / 2)],
+        };
+    })()`);
+    const settledBefore = await uiRadarSettle(context, 'self-check: healthy anchor');
+    assert.equal(settledBefore.settled, true,
+        `the settle guard must accept the live anchor (${JSON.stringify(settledBefore)})`);
+
+    // Push the anchor far outside the ±2px tolerance at whatever viewport this profile uses.
+    const stale = [health.centre[0] + 180, health.centre[1] + 120];
+    await context.cdp.eval(`(() => {
+        const root = document.documentElement;
+        root.style.setProperty('--radar-halo-x', '${stale[0]}px');
+        root.style.setProperty('--radar-halo-y', '${stale[1]}px');
+    })()`);
+    const settledStale = await uiRadarSettle(context, 'self-check: forced stale anchor');
+    assert.equal(settledStale.settled, false,
+        `the settle guard must reject a stale anchor instead of silently passing (${JSON.stringify(settledStale)})`);
+    assert(settledStale.frames > 1,
+        `a stale anchor must consume more than one probe before the guard reports failure (${JSON.stringify(settledStale)})`);
+    assert(Array.isArray(settledStale.lastFrames) && settledStale.lastFrames.length >= 1,
+        'a failed settle must keep the sampled frames for diagnosis');
+
+    // Restore exactly what the product had, then confirm the guard accepts the live anchor again.
+    await context.cdp.eval(`(() => {
+        const root = document.documentElement;
+        root.style.setProperty('--radar-halo-x', ${JSON.stringify(health.halo[0])});
+        root.style.setProperty('--radar-halo-y', ${JSON.stringify(health.halo[1])});
+    })()`);
+    const settledAfter = await uiRadarSettle(context, 'self-check: restored anchor');
+    assert.equal(settledAfter.settled, true,
+        `restoring the product anchor must settle again (${JSON.stringify(settledAfter)})`);
+    console.log(`PASS: R-013 settle self-check: live anchor accepted (${settledBefore.frames} frame(s)); `
+        + `forced stale ${stale.join('/')} rejected after ${settledStale.frames} frame(s) with first/last samples kept; `
+        + `restore ${health.halo.join('/')} accepted again`);
+}
+
+async function uiRadarPortion(context, width, theme) {
+    const { cdp } = context;
+    // Scroll first: the ripples are position:fixed and the anchor is rewritten from the radar's
+    // viewport rect, so sampling before the scroll settles would compare two different frames.
+    await cdp.eval(`scrollTo({ top: 0, behavior: 'instant' })`);
+    // Then wait for the real reflow/observer work (bounded, frame-driven). Keep what it saw so a
+    // genuine mismatch can report the pre-settle geometry instead of only the final numbers.
+    const settle = await uiRadarSettle(context, `${width}-${theme} radar anchor`);
+    const radar = await cdp.eval(`(() => {
+        const element = document.querySelector('.radar');
+        const before = getComputedStyle(element, '::before');
+        const after = getComputedStyle(element, '::after');
+        const hero = document.querySelector('.hero h1');
+        const tools = document.querySelector('#site-tools');
+        const box = element.getBoundingClientRect();
+        const hit = target => {
+            const targetBox = target.getBoundingClientRect();
+            return target.contains(document.elementFromPoint(targetBox.left + targetBox.width / 2, targetBox.top + targetBox.height / 2));
+        };
+        const size = parseFloat(before.width);
+        return {
+            beforePosition: before.position, beforePointer: before.pointerEvents, beforeAnimation: before.animationName,
+            afterPointer: after.pointerEvents, afterAnimation: after.animationName,
+            radarPointer: getComputedStyle(element).pointerEvents,
+            visible: element.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+            size, vmax: Math.max(innerWidth, innerHeight), width: innerWidth, height: innerHeight,
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            heroHit: hit(hero), toolsHit: hit(tools),
+            centerX: parseFloat(before.left), centerY: parseFloat(before.top),
+            // The ripples are position:fixed, so both sides of this comparison live in viewport coordinates.
+            radarCenterX: box.left + box.width / 2,
+            radarCenterY: box.top + box.height / 2,
+            haloX: document.documentElement.style.getPropertyValue('--radar-halo-x').trim(),
+            haloY: document.documentElement.style.getPropertyValue('--radar-halo-y').trim(),
+            scrollable: document.documentElement.scrollHeight - innerHeight,
+        };
+    })()`);
+    const settleNote = settle?.settled
+        ? `anchored after ${settle.frames} frame(s)/${settle.waitedMs} ms`
+        : `anchor did not converge within ${settle?.frames ?? 0} frame(s)/${settle?.waitedMs ?? 0} ms `
+            + `(first=${JSON.stringify(settle?.first)} last=${JSON.stringify(settle?.sample)})`;
+    assert.equal(radar.beforePosition, 'fixed', `${width}-${theme}: the expanded ripple must stay viewport-fixed, not grow the document`);
+    assert.equal(radar.visible, true, `${width}-${theme}: the decorative radar must be visible in the empty state`);
+    for (const [name, pointer] of [['radar', radar.radarPointer], ['::before', radar.beforePointer], ['::after', radar.afterPointer]]) {
+        assert.equal(pointer, 'none', `${width}-${theme}: ${name} must be decorative and never take pointer events`);
+    }
+    assert.equal(radar.overflow, 0, `${width}-${theme}: the full-screen ripple must not create horizontal overflow`);
+    // 92vmax is a loose, non-pixel contract: the circle must reach most of the first-screen diagonal.
+    assert(radar.size >= 0.85 * radar.vmax,
+        `${width}-${theme}: the ripple diameter must almost span the first screen (${radar.size} px of ${radar.vmax} px)`);
+    // The pseudo-elements fall back to left/top:50% (viewport centre) when the inline
+    // custom properties are missing, e.g. a stale shell or a hydrate that never ran.
+    // Because the ripples are position:fixed these may legitimately be negative once
+    // the radar scrolls above the viewport, so only the format and the centre match matter.
+    assert.match(radar.haloX, /^-?\d+px$/, `${width}-${theme}: the radar halo x anchor must be written by the UI (${JSON.stringify(radar.haloX)})`);
+    assert.match(radar.haloY, /^-?\d+px$/, `${width}-${theme}: the radar halo y anchor must be written by the UI (${JSON.stringify(radar.haloY)})`);
+    assert(Math.abs(radar.centerX - radar.radarCenterX) <= 2 && Math.abs(radar.centerY - radar.radarCenterY) <= 2,
+        `${width}-${theme}: the decorative ripple must stay anchored to the radar centre (${settleNote}); ${JSON.stringify(radar)}`);
+    if (radar.scrollable > 40) {
+        // The anchor is rewritten on scroll; a stale scroll offset would show up here and only here.
+        // Same bounded, frame-driven settle as above: scroll, then wait for the anchor to follow.
+        await cdp.eval(`scrollTo({ top: Math.min(400, Math.round((document.documentElement.scrollHeight - innerHeight) * 0.6)), behavior: 'instant' })`);
+        const scrollSettle = await uiRadarSettle(context, `${width}-${theme} scrolled anchor`);
+        const scrolled = await cdp.eval(`(() => {
+            const element = document.querySelector('.radar');
+            const before = getComputedStyle(element, '::before');
+            const box = element.getBoundingClientRect();
+            return {
+                scrollY,
+                centerX: parseFloat(before.left), centerY: parseFloat(before.top),
+                radarCenterX: box.left + box.width / 2, radarCenterY: box.top + box.height / 2,
+                haloY: document.documentElement.style.getPropertyValue('--radar-halo-y').trim(),
+                overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            };
+        })()`);
+        const scrollNote = scrollSettle?.settled
+            ? `anchored after ${scrollSettle.frames} frame(s)/${scrollSettle.waitedMs} ms`
+            : `did not converge within ${scrollSettle?.frames ?? 0} frame(s)/${scrollSettle?.waitedMs ?? 0} ms `
+                + `(first=${JSON.stringify(scrollSettle?.first)} last=${JSON.stringify(scrollSettle?.sample)})`;
+        assert(scrolled.scrollY > 0, `${width}-${theme}: the document must actually scroll for the anchor test (${JSON.stringify(scrolled)})`);
+        assert(Math.abs(scrolled.centerX - scrolled.radarCenterX) <= 2 && Math.abs(scrolled.centerY - scrolled.radarCenterY) <= 2,
+            `${width}-${theme}: the ripple must follow the radar after ${scrolled.scrollY}px of scrolling, not keep a stale offset (${scrollNote}); ${JSON.stringify(scrolled)}`);
+        assert.equal(scrolled.overflow, 0, `${width}-${theme}: scrolling must not introduce horizontal overflow`);
+        await cdp.eval(`scrollTo({ top: 0, behavior: 'instant' })`);
+    }
+    assert.equal(radar.heroHit, true, `${width}-${theme}: the hero must stay hit-testable above the decorative ripple`);
+    assert.equal(radar.toolsHit, true, `${width}-${theme}: the header tools must stay hit-testable above the decorative ripple`);
+    assert.equal(radar.beforeAnimation, 'radar-ripple', `${width}-${theme}: the ripple should animate when motion is allowed`);
+    assert.equal(radar.afterAnimation, 'radar-ripple', `${width}-${theme}: both decorative ripples should animate when motion is allowed`);
+
+    // The expanded wave is only visible mid-animation: 92vmax at 100 % is fully transparent, so
+    // assert the shipped 55 % keyframe and freeze the real animation there for the still.
+    const frames = await uiRadarKeyframes(context);
+    const mid = frames.find(frame => frame.key === '55%');
+    assert(mid, `${width}-${theme}: @keyframes radar-ripple must still define a 55% frame`);
+    assert.equal(radarScale(mid.transform), 0.9, `${width}-${theme}: the 55% frame must expand the ripple to scale(.9)`);
+    const midOpacity = Number(mid.opacity);
+    assert(midOpacity >= 0.18 && midOpacity <= 0.22, `${width}-${theme}: the 55% frame must stay restrained (opacity ${mid.opacity})`);
+    const falloff = frames.filter(frame => ['90%', '100%'].includes(frame.key)).map(frame => Number(frame.opacity));
+    assert.deepEqual(falloff, [0.08, 0], `${width}-${theme}: the ripple must fade out towards the end of the cycle`);
+
+    let frozen = await uiRadarFreeze(context, 0.55);
+    let phaseSource = 'Web Animations API currentTime';
+    if (!(frozen.beforeOpacity > 0)) {
+        // Defensive fallback for an engine without pseudo-element animation handles. Evidence then
+        // shows a fixed frame copied from the verified keyframes above, not the live animation.
+        phaseSource = 'injected evidence frame copied from the verified keyframes';
+        await cdp.eval(`(() => {
+            const style = document.createElement('style');
+            style.id = '__radar-screenshot-phase';
+            style.textContent = '.radar::before { animation: none !important; opacity: ${midOpacity} !important; transform: scale(.9) !important; }'
+                + '.radar::after { animation: none !important; opacity: .1 !important; transform: scale(.58) !important; }';
+            document.head.append(style);
+        })()`);
+        frozen = await uiRadarRead(context);
+    }
+    try {
+        assert(frozen.beforeOpacity >= 0.18 && frozen.beforeOpacity <= 0.22,
+            `${width}-${theme}: the frozen 55% frame must render the shipped restrained opacity (${JSON.stringify(frozen)})`);
+        assert(Math.abs(frozen.beforeScale - 0.9) <= 0.02,
+            `${width}-${theme}: the frozen 55% frame must render the shipped scale(.9) (${JSON.stringify(frozen)})`);
+        // The untransformed box is 92vmax; at 55% it is scaled to 0.9, so the visible diameter clears 80% of the short side.
+        assert(frozen.beforeSize * frozen.beforeScale >= 0.8 * frozen.vmax,
+            `${width}-${theme}: at 55% the visible ripple must nearly reach the viewport edge `
+            + `(${(frozen.beforeSize * frozen.beforeScale).toFixed(1)} px of ${frozen.vmax} px)`);
+        assert(frozen.overflow === 0, `${width}-${theme}: the frozen frame must not add horizontal overflow`);
+        await uiStill(context, `radar-${width}-${theme}`);
+    } finally {
+        await cdp.eval(`document.querySelector('#__radar-screenshot-phase')?.remove()`);
+        await uiRadarResume(context);
+    }
+    console.log(`PASS: radar decoration at ${width}px ${theme}: viewport-fixed 92vmax ripple centred on the radar `
+        + `(${settleNote}), decorative for hit-testing, real 55% frame (scale .9 / opacity ${midOpacity}) captured via ${phaseSource}`);
+}
+
+async function uiEmptyPortion(context) {
+    phase = 'UI empty state in an isolated profile before its first peer connects';
+    await waitFor('empty app shell ready', () => context.cdp.eval(`typeof pairDrop !== 'undefined' && !!navigator.serviceWorker.controller
+        && pairDrop.server?._socket?.readyState === WebSocket.OPEN && ${visible('x-no-peers')}`));
+    if (options.ui) await uiRadarSettleSelfCheck(context);
+    for (const width of uiEvidenceWidths) {
+        await uiViewport(context, width);
+        for (const theme of uiThemes) {
+            await uiTheme(context, theme, options.ui && width === 390 && theme === 'light');
+            await uiHome(context, 'empty', width, 'en', theme, true);
+            if (options.ui) await uiRadarPortion(context, width, theme);
+        }
+    }
+    await uiTheme(context, 'auto');
+    if (options.ui) {
+        const { cdp } = context;
+        await uiViewport(context, 320);
+        for (const scheme of uiThemes) {
+            await cdp.send('Emulation.setEmulatedMedia', { features: [
+                { name: 'prefers-color-scheme', value: scheme }, { name: 'prefers-reduced-motion', value: 'reduce' },
+            ] });
+            assert.equal(await cdp.eval('getComputedStyle(document.documentElement).colorScheme'), scheme, 'system appearance follows the selected media preference');
+            for (const ripple of ['::before', '::after']) {
+                assert.equal(await cdp.eval(`getComputedStyle(document.querySelector('.radar'), '${ripple}').animationName`), 'none',
+                    `reduced motion suppresses the ${ripple} decorative ripple at 320px`);
+            }
+            const reduced = await cdp.eval(`(() => {
+                const element = document.querySelector('.radar');
+                const before = getComputedStyle(element, '::before');
+                const after = getComputedStyle(element, '::after');
+                return {
+                    beforeOpacity: Number(before.opacity), afterOpacity: Number(after.opacity),
+                    pointer: before.pointerEvents, size: parseFloat(before.width),
+                    vmax: Math.max(innerWidth, innerHeight),
+                    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                };
+            })()`);
+            // Reduced motion keeps one restrained static frame of the same decoration instead of dropping it.
+            assert(reduced.beforeOpacity >= 0.05 && reduced.beforeOpacity <= 0.3,
+                `reduced motion must keep a restrained, visible outer ripple: ${JSON.stringify(reduced)}`);
+            assert(reduced.afterOpacity > 0 && reduced.afterOpacity < reduced.beforeOpacity,
+                `reduced motion must keep a quieter inner ripple: ${JSON.stringify(reduced)}`);
+            assert.equal(reduced.pointer, 'none', 'the static reduced-motion ripple must stay decorative');
+            assert(reduced.size >= 0.85 * reduced.vmax, 'the static reduced-motion ripple must keep the wide-first-screen footprint');
+            assert.equal(reduced.overflow, 0,
+                `reduced motion at 320px must keep the expanded decorative ripple out of horizontal overflow`);
+            await uiStill(context, `radar-320-${scheme}-reduced-motion`);
+        }
+        // Keep one large and one narrow still of the static reduced-motion frame as evidence.
+        for (const width of [390, 1440]) {
+            await uiViewport(context, width);
+            await cdp.send('Emulation.setEmulatedMedia', { features: [
+                { name: 'prefers-color-scheme', value: 'light' }, { name: 'prefers-reduced-motion', value: 'reduce' },
+            ] });
+            const reduced = await cdp.eval(`(() => {
+                scrollTo({ top: 0, behavior: 'instant' });
+                const element = document.querySelector('.radar');
+                const before = getComputedStyle(element, '::before');
+                return {
+                    animation: before.animationName, opacity: Number(before.opacity), size: parseFloat(before.width),
+                    vmax: Math.max(innerWidth, innerHeight), pointer: before.pointerEvents,
+                    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                };
+            })()`);
+            assert.equal(reduced.animation, 'none', `${width}px reduced motion must not animate the ripple`);
+            assert(reduced.opacity >= 0.05 && reduced.opacity <= 0.3, `${width}px reduced motion must keep the static ripple visible`);
+            assert(reduced.size >= 0.85 * reduced.vmax, `${width}px reduced motion must keep the wide footprint`);
+            assert.equal(reduced.overflow, 0, `${width}px reduced motion must not add horizontal overflow`);
+            await uiStill(context, `radar-${width}-light-reduced-motion`);
+        }
+        await cdp.send('Emulation.setEmulatedMedia', { features: [] });
+    }
+    await uiViewport(context);
+    console.log('PASS: UI empty state before opening the second browser profile (mobile and desktop widths, light and dark)');
+}
+
+async function uiSinglePortion(context) {
+    phase = 'UI responsive one-peer geometry and language/theme actions';
+    const axisByWidth = new Map();
+    for (const locale of uiLocales) {
+        for (const theme of uiThemes) {
+            await uiViewport(context, 390);
+            await uiTheme(context, theme);
+            for (const width of uiWidths) {
+                await uiViewport(context, width);
+                const axis = await uiHome(context, 'single', width, locale, theme,
+                    locale === 'en' && uiEvidenceWidths.includes(width) || locale !== 'en' && theme === 'dark' && width === 390);
+                if (!axisByWidth.has(width)) axisByWidth.set(width, new Set());
+                axisByWidth.get(width).add(axis);
+            }
+        }
+        if (locale === 'en') {
+            await uiViewport(context, 390);
+            await uiLocale(context, 'zh-CN', true);
+        } else if (locale === 'zh-CN') {
+            await uiLocale(context, 'ar');
+        } else {
+            await uiLocale(context, null);
+        }
+    }
+    const modes = [...axisByWidth].map(([width, axes]) => `${width}:${[...axes].join('/')}`).join(' ');
+    console.log(`PASS: UI one real peer across ${uiWidths.length} widths × ${uiLocales.length} locales × ${uiThemes.length} themes; measured NAT panel contents ${modes}`);
+
+    phase = 'UI pairing and public room modal geometry';
+    await uiViewport(context, 390);
+    await uiClick(context, '#pair-device');
+    await waitFor('local pairing code and QR', () => context.cdp.eval(`(/^\\d{3} \\d{3}$/).test(document.querySelector('#pair-device-dialog[show] .key')?.innerText)
+        && !!document.querySelector('#pair-device-dialog .key-qr-code svg')`));
+    await uiModal(context, '#pair-device-dialog', 'single-390-en-dark-pair', ['button[type=submit]', '[close]']);
+    if (options.ui) {
+        const qr = '#pair-device-dialog .key-qr-code';
+        await context.cdp.eval(`document.querySelector('${qr}').focus()`);
+        await uiKey(context, 'Tab', 9, 8); // Shift
+        assert(await context.cdp.eval(`document.activeElement.matches('#pair-device-dialog [close]')`), 'Shift+Tab wraps to the last modal control');
+        await uiKey(context, 'Tab', 9);
+        assert(await context.cdp.eval(`document.activeElement.matches('${qr}')`), 'Tab wraps to the first modal control');
+    }
+    await uiClick(context, '#pair-device-dialog[show] [close]');
+    await waitFor('pair dialog close/cancel', () => context.cdp.eval(`!document.querySelector('#pair-device-dialog[show]')`));
+    if (options.ui) {
+        const { cdp } = context;
+        let choice;
+        cdp.on('Page.fileChooserOpened', event => { choice = event; });
+        await cdp.send('Page.setInterceptFileChooserDialog', { enabled: true });
+        await cdp.eval(`document.querySelector('x-peer > label').focus()`);
+        try {
+            await uiKey(context, 'Enter', 13);
+            await waitFor('keyboard opens the native file chooser route', () => choice);
+            assert.equal(choice.mode, 'selectMultiple');
+        } finally {
+            await cdp.send('Page.setInterceptFileChooserDialog', { enabled: false });
+        }
+        console.log('PASS: desk keyboard wraps modal Tab focus and reaches the peer’s native multiple-file chooser (dialog intercepted for automation)');
+    }
+
+    await uiViewport(context, 1440);
+    await uiTheme(context, 'light');
+    await uiClick(context, '#join-public-room');
+    await waitFor('local public room code and QR', () => context.cdp.eval(`(/^[A-Z]{5}$/).test(document.querySelector('#public-room-dialog[show] .key')?.innerText)
+        && !!document.querySelector('#public-room-dialog .key-qr-code svg')`));
+    await uiModal(context, '#public-room-dialog', 'single-1440-en-light-room', ['button[type=submit]', '.leave-room', '[close]']);
+    await uiClick(context, '#public-room-dialog[show] .leave-room');
+    await waitFor('local public room left', () => context.cdp.eval(`!document.querySelector('#public-room-dialog[show]') && !sessionStorage.getItem('public_room_id')`));
+    await uiTheme(context, 'auto');
+    await uiViewport(context);
+    console.log('PASS: UI generated real local pairing and public-room QR/code dialogs, then cancelled pairing and left the created room');
+}
+
+async function uiViewportExact(context, width, height) {
+    await context.cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await waitFor(`CSS viewport ${width} × ${height}`, () => context.cdp.eval(`innerWidth === ${width} && innerHeight === ${height}`));
+}
+
+const localeText = (translations, key) => key.split('.').reduce((value, part) => value?.[part], translations);
+
+async function uiLocalePack(locale) {
+    return JSON.parse(await readFile(join(root, 'public', 'lang', `${locale}.json`), 'utf8'));
+}
+
+async function uiText(context, selector) {
+    return context.cdp.eval(`document.querySelector(${JSON.stringify(selector)})?.textContent.trim()`);
+}
+
+async function uiLocaleCoveragePortion(context) {
+    phase = 'UI German and Traditional Chinese compact-width text plus the existing English fallback';
+    const { cdp } = context;
+    const packs = {
+        en: await uiLocalePack('en'),
+        de: await uiLocalePack('de'),
+        'zh-TW': await uiLocalePack('zh-TW'),
+        fr: await uiLocalePack('fr'),
+    };
+    const localized = [
+        ['interface.title', '.hero h1'],
+        ['interface.subtitle', '.hero p'],
+        ['interface.pair', '.quick-actions > button:first-child span'],
+        ['interface.room', '.quick-actions > button:nth-of-type(2) span'],
+        ['interface.devices', '#discovery-label'],
+    ];
+
+    await uiViewport(context, 390);
+    await uiTheme(context, 'light');
+    for (const locale of ['de', 'zh-TW']) {
+        await uiLocale(context, locale);
+        await uiViewport(context, 320);
+        await uiClearToastForEvidence(context);
+        await uiHome(context, 'single', 320, locale, 'light', true);
+        for (const [key, selector] of localized) {
+            const expected = localeText(packs[locale], key);
+            assert(expected, `${locale} must translate ${key} in its own pack for this assertion to be meaningful`);
+            assert.equal(await uiText(context, selector), expected, `${locale}: ${key} must render from its own pack`);
+        }
+        assert.equal(await cdp.eval(`document.documentElement.scrollWidth - document.documentElement.clientWidth`), 0,
+            `${locale}: the compact layout must not overflow horizontally`);
+    }
+
+    // French has no interface bundle at all, so these keys exercise the pre-existing en fallback instead of a new translation.
+    phase = 'UI existing English fallback for a locale without the new interface keys';
+    await uiLocale(context, 'fr');
+    await uiViewport(context, 320);
+    assert.equal(await cdp.eval(`document.documentElement.lang`), 'fr', 'the fallback page keeps its requested language');
+    for (const [key, selector] of [localized[0], localized[1], localized[4], ['interface.searching', 'x-no-peers h2']]) {
+        assert.equal(await uiText(context, selector), localeText(packs.en, key),
+            `fr ${key} must reuse the existing English fallback`);
+    }
+    assert.equal(await cdp.eval(`document.body.innerText.includes('interface.')`), false,
+        'the English fallback must not expose raw dictionary keys');
+
+    phase = 'UI short-viewport language dialog opening at its title';
+    await uiLocale(context, 'zh-TW');
+    await uiViewportExact(context, 320, 360);
+    await uiOpenToolsIfNeeded(context, '#language-selector');
+    await uiClick(context, '#language-selector');
+    await waitFor('short-viewport language dialog open', () => cdp.eval(visible(`${uiLanguages}[show] x-paper`)));
+    const language = await cdp.eval(`(() => {
+        const dialog = document.querySelector('${uiLanguages}[show]');
+        const paper = dialog.querySelector('x-paper');
+        const title = dialog.querySelector('#language-select-dialog-title');
+        const box = title.getBoundingClientRect();
+        return {
+            top: box.top, bottom: box.bottom, paperTop: paper.getBoundingClientRect().top,
+            backgroundScrollTop: paper.closest('x-background').scrollTop,
+            current: !!dialog.querySelector('button.current, button[aria-current="true"]'),
+            viewport: innerHeight,
+        };
+    })()`);
+    assert.equal(language.current, true, 'the selected language must still be visibly current');
+    assert(language.top >= -1 && language.top < language.viewport && language.bottom <= language.viewport + 1,
+        `a short viewport must open the language dialog at its title: ${JSON.stringify(language)}`);
+    await uiStill(context, 'language-short-320-zh-TW');
+    await uiKey(context, 'Escape', 27);
+    await waitFor('short-viewport language dialog closed', () => cdp.eval(`!document.querySelector('${uiLanguages}[show]')`));
+    assert.equal(await cdp.eval(`document.activeElement?.id`), 'language-selector',
+        'closing the language dialog must return focus to its opener');
+
+    await uiLocale(context, null);
+    await uiViewport(context);
+    console.log('PASS: German and zh-TW render their own compact-width text; fr keeps the English fallback; '
+        + 'a 320 × 360 language dialog opens at its title and focus returns to the header opener '
+        + '(desktop Chrome viewport simulation, no assistive technology run)');
+}
+
+async function uiAxSnapshot(context) {
+    await context.cdp.send('Accessibility.enable');
+    const { nodes } = await context.cdp.send('Accessibility.getFullAXTree');
+    return { has: (role, name) => nodes.some(node => !node.ignored && node.role?.value === role && node.name?.value === name) };
+}
+
+async function uiDialogAccessibilityPortion(context) {
+    phase = 'UI dialog focus return, background Tab/AX isolation and trusted keyboard activation';
+    const { cdp } = context;
+    await uiViewport(context, 1440);
+    await uiTheme(context, 'light');
+    const openerNames = await cdp.eval(`Object.fromEntries(['#pair-device', '#join-public-room', '#language-selector']
+        .map(selector => [selector, document.querySelector(selector).getAttribute('title')]))`);
+    const keyboardFocusInBackground = `(() => {
+        const active = document.activeElement;
+        return !!active?.closest('body > header, body > main, body > footer');
+    })()`;
+
+    const open = async (selector, dialog) => {
+        await uiClick(context, selector);
+        await waitFor(`${dialog} open for accessibility checks`, () => cdp.eval(visible(`${dialog}[show] x-paper`)));
+        await delay(50);
+        const ax = await uiAxSnapshot(context);
+        for (const [opener, name] of Object.entries(openerNames)) {
+            assert.equal(ax.has('button', name), false,
+                `${dialog}: the background action ${opener} (${name}) must leave the accessibility tree while the modal is open`);
+        }
+        assert(ax.has('dialog', await uiText(context, `${dialog} .dialog-title`)), `${dialog}: the open dialog must be exposed as a named dialog`);
+        return ax;
+    };
+
+    await open('#pair-device', '#pair-device-dialog');
+    // Tab/Shift+Tab must wrap between the first and last modal control, and no key may focus the inert background.
+    await cdp.eval(`document.querySelector('#pair-device-dialog .key-qr-code').focus()`);
+    await uiKey(context, 'Tab', 9, 8);
+    assert(await cdp.eval(`document.activeElement.matches('#pair-device-dialog [close]')`), 'Shift+Tab wraps to the last pair-dialog control');
+    await uiKey(context, 'Tab', 9);
+    assert(await cdp.eval(`document.activeElement.matches('#pair-device-dialog .key-qr-code')`), 'Tab wraps to the first pair-dialog control');
+    for (const [key, vk, modifiers] of [['Tab', 9, 0], ['Tab', 9, 0], ['Tab', 9, 8], ['Tab', 9, 8], ['Tab', 9, 8]]) {
+        await uiKey(context, key, vk, modifiers);
+        assert.equal(await cdp.eval(keyboardFocusInBackground), false, 'Tab/Shift+Tab must not focus the inert background');
+        assert(await cdp.eval(`document.querySelector('#pair-device-dialog[show] x-paper').contains(document.activeElement)`),
+            'Tab/Shift+Tab must keep focus inside the open dialog');
+    }
+    await uiClick(context, '#pair-device-dialog[show] [close]');
+    await waitFor('pair dialog really closed', () => cdp.eval(`!document.querySelector('#pair-device-dialog[show]')`));
+    assert.equal(await cdp.eval(`document.activeElement.id`), 'pair-device', 'a real close must restore focus to the pair-device opener');
+    await delay(50);
+    assert((await uiAxSnapshot(context)).has('button', openerNames['#pair-device']), 'the background returns to the accessibility tree after close');
+
+    await open('#join-public-room', '#public-room-dialog');
+    await uiClick(context, '#public-room-dialog[show] [close]');
+    await waitFor('room dialog really closed', () => cdp.eval(`!document.querySelector('#public-room-dialog[show]')`));
+    assert.equal(await cdp.eval(`document.activeElement.id`), 'join-public-room', 'a real close must restore focus to the room opener');
+
+    await open('#language-selector', '#language-select-dialog');
+    await uiKey(context, 'Escape', 27);
+    await waitFor('language dialog closed by Escape', () => cdp.eval(`!document.querySelector('#language-select-dialog[show]')`));
+    assert.equal(await cdp.eval(`document.activeElement.id`), 'language-selector', 'Escape must restore focus to the language opener');
+
+    phase = 'UI Shift+F10 text dialog and Space file chooser on the peer card';
+    const label = `x-peer > label`;
+    await cdp.eval(`document.querySelector(${JSON.stringify(label)}).focus()`);
+    assert(await cdp.eval(`document.activeElement === document.querySelector(${JSON.stringify(label)})`), 'the peer card must accept focus');
+    await uiKey(context, 'F10', 121, 8); // Shift+F10
+    await waitFor('Shift+F10 opens the text dialog', () => cdp.eval(visible('#send-text-dialog[show] .textarea')));
+    assert((await uiAxSnapshot(context)).has('dialog', await uiText(context, '#send-text-dialog .dialog-title')),
+        'Shift+F10 must expose the text dialog as a named modal');
+    assert(await cdp.eval(`document.querySelector('#send-text-dialog[show] .textarea').contains(document.activeElement)
+        || document.activeElement.matches('#send-text-dialog[show] .textarea')`), 'the text dialog must take focus into its message field');
+    await uiClick(context, '#send-text-dialog[show] [close]');
+    await waitFor('text dialog closed', () => cdp.eval(`!document.querySelector('#send-text-dialog[show]')`));
+    assert(await cdp.eval(`document.activeElement === document.querySelector(${JSON.stringify(label)})`),
+        'closing the text dialog must restore focus to the peer card that opened it');
+
+    let chooser;
+    cdp.on('Page.fileChooserOpened', event => { chooser = event; });
+    await cdp.send('Page.setInterceptFileChooserDialog', { enabled: true });
+    try {
+        await uiKey(context, ' ', 32);
+        await waitFor('Space opens the native file chooser route', () => chooser);
+        assert.equal(chooser.mode, 'selectMultiple', 'Space on the peer card must request a multiple-file chooser');
+    } finally {
+        await cdp.send('Page.setInterceptFileChooserDialog', { enabled: false });
+    }
+
+    await uiTheme(context, 'auto');
+    await uiViewport(context);
+    console.log('PASS: modal Tab/Shift+Tab stays inside, a real close restores focus to the opener, background leaves the Tab order and CDP AX tree, '
+        + 'and Shift+F10/Space reach the text dialog and multiple-file chooser (desktop Chrome keyboard simulation; no screen reader run)');
+}
+
+async function uiAboutIncomingPortion(a, b) {
+    phase = 'UI incoming transfer while the About page is open (real file, paint order and recovery)';
+    const aboutClose = '#about .close';
+    const fixture = await generateFixture('wispdrop-about-incoming.bin', 64 * 1024);
+    await uiViewport(b, 390);
+    await uiTheme(b, 'dark');
+    await b.cdp.eval(`location.hash = 'about'`);
+    await waitFor('About page is the target', () => b.cdp.eval(visible('#about:target')));
+    assert.equal(await b.cdp.eval(`document.querySelector('#about').matches(':target')`), true,
+        'the About page must stay open before the incoming request');
+
+    let layering;
+    await sendFiles(a, b, [fixture.path], {
+        dialogSelector: resultSelector,
+        beforeAccept: async () => {
+            await waitFor('incoming request dialog over the About page', () => b.cdp.eval(visible(acceptSelector)));
+            // Paint order, not hit testing: both #about and x-dialog are fixed children of
+            // body in the same stacking context, so the computed z-index is the paint order.
+            // elementFromPoint cannot answer this because an inert #about is skipped by hit
+            // testing, which makes a covered dialog look clickable (the R-011 false positive).
+            layering = await b.cdp.eval(`(() => {
+                const about = document.querySelector('#about');
+                const dialogs = [...document.querySelectorAll('x-dialog[show] x-background')];
+                const top = dialogs[dialogs.length - 1];
+                const toast = document.querySelector('.toast-container');
+                const accept = document.querySelector('#accept-request');
+                const box = accept.getBoundingClientRect();
+                const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+                return {
+                    aboutTarget: about.matches(':target'),
+                    aboutVisible: about.checkVisibility({opacityProperty: true, visibilityProperty: true}),
+                    aboutZ: Number(getComputedStyle(about).zIndex),
+                    aboutInert: about.hasAttribute('inert'),
+                    aboutAriaHidden: about.getAttribute('aria-hidden'),
+                    dialogCount: dialogs.length,
+                    dialogZ: top ? Number(getComputedStyle(top).zIndex) : null,
+                    toastZ: Number(getComputedStyle(toast).zIndex),
+                    acceptVisible: accept.checkVisibility({opacityProperty: true, visibilityProperty: true}),
+                    acceptHitTest: accept.contains(hit),
+                };
+            })()`);
+            await uiStill(b, 'about-with-incoming-request-390-dark');
+            assert.equal(layering.aboutTarget, true, 'the About page must remain the :target while the request is open');
+            assert.equal(layering.aboutVisible, true, 'the About page must stay rendered behind the request');
+            assert.equal(layering.aboutInert, true, 'the inert modal isolation must still cover the About page');
+            assert.equal(layering.aboutAriaHidden, 'true', 'the About page must stay hidden from assistive tech while the modal is open');
+            assert.equal(layering.acceptVisible, true, 'the incoming request action must be rendered');
+            assert(layering.dialogCount >= 1, 'the incoming request dialog must be open');
+            assert(layering.dialogZ > layering.aboutZ,
+                `the top modal must paint above the About page: dialog ${layering.dialogZ} vs About ${layering.aboutZ}`);
+            assert(layering.toastZ > layering.dialogZ,
+                `the toast layer must stay above the modal: toast ${layering.toastZ} vs dialog ${layering.dialogZ}`);
+            // Hit testing still has to find the action (it is the accepted file flow); it is
+            // recorded as interaction evidence only, never as proof that the action is visible.
+            console.log(`R-011 layering: About z=${layering.aboutZ} (target=${layering.aboutTarget}, inert=${layering.aboutInert}); `
+                + `top dialog z=${layering.dialogZ}; toast z=${layering.toastZ}; accept hit-test=${layering.acceptHitTest}`);
+        },
+    });
+
+    const path = await waitForDownload(b, name => name === fixture.name);
+    const received = await readFile(path);
+    assert.equal(received.length, fixture.size);
+    assert.equal(sha256(received), fixture.hash, 'the accepted file must arrive complete while the About page was open');
+
+    phase = 'UI About page operability after the incoming transfer';
+    await closeFileDialog(b, { trusted: true });
+    await waitFor('file result hidden after the About-page transfer', () => b.cdp.eval(`!document.querySelector('#receive-file-dialog[show]')`));
+    const restored = await b.cdp.eval(`(() => {
+        const about = document.querySelector('#about');
+        const close = about.querySelector('.close');
+        const box = close.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return {
+            target: about.matches(':target'),
+            inert: about.hasAttribute('inert'),
+            ariaHidden: about.getAttribute('aria-hidden'),
+            closeVisible: close.checkVisibility({opacityProperty: true, visibilityProperty: true}),
+            closeHit: close.contains(hit),
+        };
+    })()`);
+    assert.equal(restored.target, true, 'the About page must still be open after the request closed');
+    assert.equal(restored.inert, false, 'closing the modal must restore the About page from inert');
+    assert.equal(restored.ariaHidden, null, 'closing the modal must restore the About page accessibility state');
+    assert.equal(restored.closeVisible, true, 'the About page must be rendered again after the modal closes');
+    assert.equal(restored.closeHit, true, 'the About page close control must be operable after the modal closes');
+
+    await clickByMouse(b, aboutClose);
+    await waitFor('About page closed from its own control', () => b.cdp.eval(`!document.querySelector('#about').matches(':target')`));
+    const afterClose = await b.cdp.eval(`({
+        hash: location.hash,
+        aboutVisible: document.querySelector('#about').checkVisibility({opacityProperty: true, visibilityProperty: true}),
+        leftoverInert: [...document.querySelectorAll('body > *[inert]')].length,
+        toolsVisible: document.querySelector('#site-tools').checkVisibility({opacityProperty: true, visibilityProperty: true}),
+    })`);
+    assert.equal(afterClose.aboutVisible, false, 'closing About must hide the layer');
+    assert.equal(afterClose.leftoverInert, 0, 'no background element may stay inert after the dialogs closed');
+    assert.equal(afterClose.toolsVisible, true, 'the shell must be interactive again after closing About');
+
+    await uiTheme(b, 'auto');
+    await uiViewport(b);
+    console.log('PASS: a real 64 KiB transfer accepted while About stayed open; the top modal paints above About, '
+        + `under the toast (${layering.dialogZ} > ${layering.aboutZ}, < ${layering.toastZ}); download verified by SHA-256; `
+        + 'About recovered and closed from its own control (desktop Chrome CSS viewport, no screen reader run)');
+}
+
+async function enterUiCode(context, dialog, code) {
+    await waitFor('enabled code inputs', () => context.cdp.eval(visible(`${dialog}[show] .input-key-container input:enabled`)));
+    await uiClick(context, `${dialog}[show] .input-key-container input:first-child`);
+    // Use Chromium's text input for all characters; the production UI advances focus and submits.
+    for (const text of code) await context.cdp.send('Input.insertText', { text });
+}
+
+async function uiRoomPortion(a, b) {
+    phase = 'UI actual pairing and public room join between existing profiles';
+    await uiViewport(a, 1440);
+    await uiTheme(a, 'dark');
+    const beforeMode = await uiHome(a, 'single', 1440, 'en', 'dark', false);
+    const pair = '#pair-device-dialog';
+    const room = '#public-room-dialog';
+    await uiClick(a, '#pair-device');
+    const code = await waitFor('generated six-digit pair code', () => a.cdp.eval(`document.querySelector('${pair}[show] .key')?.innerText.replaceAll(' ', '')`));
+    assert.match(code, /^\d{6}$/);
+    await uiClick(b, '#pair-device');
+    await enterUiCode(b, pair, code);
+    for (const context of [a, b]) await waitFor('actual paired-device badge', () => context.cdp.eval(`!document.querySelector('${pair}[show]') && ${visible('footer .badge-room-secret')}`));
+
+    await uiClick(a, '#join-public-room');
+    const roomCode = await waitFor('generated five-character room code', () => a.cdp.eval(`document.querySelector('${room}[show] .key')?.innerText.toLowerCase()`));
+    assert.match(roomCode, /^[a-z]{5}$/);
+    await uiClick(b, '#join-public-room');
+    await enterUiCode(b, room, roomCode);
+    for (const context of [a, b]) await waitFor('actual shared public room', () => context.cdp.eval(`!document.querySelector('${room}[show]')
+        && sessionStorage.getItem('public_room_id') === ${JSON.stringify(roomCode)} && ${visible('footer .badge-room-public-id')}`));
+
+    const wideMode = await uiHome(a, 'single', 1440, 'en', 'dark', false);
+    await uiViewport(a, 320);
+    await uiClearToastForEvidence(a);
+    const showFooter = () => a.cdp.eval(`document.querySelector('footer').scrollIntoView({ block: 'end', behavior: 'instant' })`);
+    await showFooter();
+    const narrowMode = await uiHome(a, 'single', 320, 'en', 'dark', false);
+    await uiStill(a, 'single-320-en-dark-room-badges');
+    await uiLocale(a, 'ar');
+    await showFooter();
+    const rtlMode = await uiHome(a, 'single', 320, 'ar', 'dark', false);
+    await uiStill(a, 'single-320-ar-dark-room-badges');
+    if (options.ui) {
+        const name = '#display-name';
+        const savedName = await a.cdp.eval(`document.querySelector('${name}').innerText`);
+        const setName = async value => {
+            await uiClick(a, name);
+            await a.cdp.eval(`(() => {
+                window.getSelection().selectAllChildren(document.querySelector('${name}'));
+                window.__loopbackProbe.editedName = new Promise(resolve => addEventListener('self-display-name-changed', e => resolve(e.detail), { once: true }));
+            })()`);
+            if (value) await a.cdp.send('Input.insertText', { text: value });
+            else await uiKey(a, 'Backspace', 8);
+            await uiKey(a, 'Enter', 13);
+            assert.equal(await a.cdp.eval('window.__loopbackProbe.editedName'), value, 'local identity edit committed');
+        };
+        for (const value of ['Visual Fixture', `VisualFixture-${'W'.repeat(64)}`]) {
+            await setName(value);
+            const geometry = await a.cdp.eval(`(() => {
+                const name = document.querySelector('${name}');
+                const pen = document.querySelector('.edit-pen').getBoundingClientRect();
+                const editor = name.getBoundingClientRect();
+                const style = getComputedStyle(name);
+                const firstLetter = document.createRange();
+                firstLetter.setStart(name.firstChild, 0);
+                firstLetter.setEnd(name.firstChild, 1);
+                return { penLeft: pen.left, penRight: pen.right, editorLeft: editor.left, editorRight: editor.right,
+                    textLeft: firstLetter.getBoundingClientRect().left, scrollLeft: name.scrollLeft,
+                    nameDirection: style.direction, editorOverflow: style.overflowX, width: document.documentElement.clientWidth,
+                    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+            })()`);
+            assert.equal(geometry.nameDirection, 'ltr', 'Latin identity remains LTR within the Arabic page');
+            assert.equal(geometry.overflow, 0, 'Arabic identity must not cause horizontal document overflow');
+            assert.equal(geometry.editorOverflow, 'hidden', 'long names must be clipped inside the editor');
+            assert(geometry.scrollLeft === 0 && geometry.textLeft >= geometry.editorLeft && geometry.textLeft < geometry.editorRight,
+                `the unfocused identity editor must show the beginning of the name: ${JSON.stringify(geometry)}`);
+            assert(geometry.penLeft >= 0 && geometry.penRight < geometry.editorLeft && geometry.editorRight <= geometry.width,
+                `Arabic-page edit pen and editor must fit side by side without overlap: ${JSON.stringify(geometry)}`);
+        }
+        await uiClearToastForEvidence(a);
+        await showFooter();
+        await uiStill(a, 'single-320-ar-dark-long-local-name');
+        await setName(savedName);
+        await uiClearToastForEvidence(a);
+        console.log('PASS: 320px Arabic local identity reserves a nonoverlapping edit-pen gutter for short and long Latin names');
+    }
+    await uiLocale(a, null);
+    if (options.ui) assert.deepEqual([beforeMode, wideMode, narrowMode, rtlMode], ['row', 'column', 'column', 'column'],
+        'The actual NAT panel switches row → column after real room badges appear and stays stacked in compact LTR/RTL');
+    console.log(`PASS: paired/public room badges present after real join; NAT panel contents 1440:${beforeMode}→${wideMode}, 320:${narrowMode} (LTR)/${rtlMode} (RTL)`);
+
+    const manage = '#edit-paired-devices-dialog';
+    await uiOpenToolsIfNeeded(a, '#edit-paired-devices');
+    await uiClick(a, '#edit-paired-devices');
+    await waitFor('paired device in management dialog', () => a.cdp.eval(visible(`${manage}[show] .paired-device button`)));
+    await uiModal(a, manage, 'single-320-en-dark-pair-management', ['.paired-device button', '[close]']);
+    await uiClick(a, `${manage}[show] .paired-device button`);
+    await uiClick(a, `${manage}[show] [close]`);
+    await waitFor('unpair dialog closed and badge removed', () => a.cdp.eval(`!document.querySelector('${manage}[show]') && !${visible('footer .badge-room-secret')}`));
+    await uiCloseTools(a);
+    for (const context of [a, b]) {
+        await uiClick(context, '#join-public-room');
+        await uiClick(context, `${room}[show] .leave-room`);
+        await waitFor('left joined room', () => context.cdp.eval(`!document.querySelector('${room}[show]') && !sessionStorage.getItem('public_room_id')`));
+    }
+    await waitFor('unpair propagated to other profile', () => b.cdp.eval(`!${visible('footer .badge-room-secret')}`));
+    await uiTheme(a, 'auto');
+    await uiViewport(a);
+    console.log('PASS: paired-device management and unpair in browser; both profiles left the public room');
+}
+
+async function uiMultiPortion(a, b, port, proxyPort) {
+    phase = 'UI multiple real peers and cleanup';
+    const c = await openBrowser('ui-third', port, proxyPort, 'en-US');
+    const channels = count => `document.querySelectorAll('x-peer').length === ${count} && [...document.querySelectorAll('x-peer')]
+        .every(tile => pairDrop.peers.peers[tile.id]?._channel?.readyState === 'open')`;
+    await Promise.all([a, b, c].map(context => waitFor('two actual visible peers with open channels', () => context.cdp.eval(channels(2)))));
+    // Exercise a long, unbroken display name via the actual editor and peer update path.
+    const longName = `VisualFixture-${'W'.repeat(64)}`;
+    await uiClick(c, '#display-name');
+    await c.cdp.send('Input.insertText', { text: longName });
+    await uiKey(c, 'Enter', 13);
+    await waitFor('long display name propagated over the host DataChannel', () => a.cdp.eval(`document.querySelector('x-peers').textContent.includes('${longName}')`));
+    await uiViewport(a, 320);
+    await uiTheme(a, 'light');
+    await uiClearToastForEvidence(a);
+    await uiHome(a, 'multi', 320, 'en', 'light', true);
+    if (options.ui) {
+        for (const position of [1, 2]) {
+            const selector = `x-peer:nth-of-type(${position}) label`;
+            await a.cdp.eval(`document.querySelector('${selector}').scrollIntoView({ block: 'center', behavior: 'instant' })`);
+            assert(await a.cdp.eval(`(() => {
+                const label = document.querySelector('${selector}');
+                const { x, y, width, height } = label.getBoundingClientRect();
+                return label.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+            })()`), `peer label ${position} must remain reachable after scrolling`);
+        }
+
+        phase = 'UI ten-card document scroll with two real peers and eight layout-only clones';
+        const fixture = await a.cdp.eval(`(() => {
+            const list = document.querySelector('x-peers');
+            const template = list.firstElementChild;
+            for (let index = 0; index < 8; index++) {
+                const clone = template.cloneNode(true);
+                clone.removeAttribute('id');
+                clone.setAttribute('data-layout-fixture', '');
+                clone.setAttribute('aria-hidden', 'true');
+                clone.querySelector('label')?.setAttribute('tabindex', '-1');
+                list.append(clone);
+            }
+            return { peers: document.querySelectorAll('x-peer').length, connected: Object.keys(pairDrop.peers.peers).length };
+        })()`);
+        assert.deepEqual([fixture.peers, fixture.connected], [10, 2],
+            'the layout fixture must render ten cards while keeping exactly the two real connections');
+        try {
+            for (const width of [320, 768, 1440]) {
+                await uiViewport(a, width);
+                const measured = await a.cdp.eval(`(() => {
+                    scrollTo({ top: 0, behavior: 'instant' });
+                    const list = document.querySelector('x-peers');
+                    const tiles = [...document.querySelectorAll('x-peer')];
+                    const boxes = tiles.map(tile => tile.getBoundingClientRect());
+                    return {
+                        width: document.documentElement.clientWidth,
+                        viewport: innerHeight,
+                        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                        documentHeight: document.documentElement.scrollHeight,
+                        listScroll: list.scrollHeight - list.clientHeight,
+                        fixtures: document.querySelectorAll('x-peer[data-layout-fixture]').length,
+                        real: tiles.filter(tile => tile.id).length,
+                        realChannelsOpen: tiles.filter(tile => tile.id).every(tile => pairDrop.peers.peers[tile.id]?._channel?.readyState === 'open'),
+                        connected: Object.keys(pairDrop.peers.peers).length,
+                        overlap: boxes.some((box, index) => boxes.slice(index + 1).some(other =>
+                            box.left < other.right - 1 && box.right > other.left + 1 && box.top < other.bottom - 1 && box.bottom > other.top + 1)),
+                        out: boxes.filter(box => box.width <= 0 || box.left < -1 || box.right > document.documentElement.clientWidth + 1),
+                        reach: (() => {
+                            const go = selector => {
+                                const element = document.querySelector(selector);
+                                element.scrollIntoView({ block: 'center', behavior: 'instant' });
+                                const box = element.getBoundingClientRect();
+                                const x = (box.left + box.right) / 2;
+                                const y = Math.max(1, Math.min(innerHeight - 1, (box.top + box.bottom) / 2));
+                                return { reachable: element.contains(document.elementFromPoint(x, y)), top: box.top, bottom: box.bottom };
+                            };
+                            const last = go('x-peer:last-of-type > label');
+                            const lastScroll = scrollY;
+                            const footer = go('#display-name');
+                            return { last, lastScroll, footer, top: scrollY };
+                        })(),
+                    };
+                })()`);
+                assert.equal(measured.fixtures, 8, `${width}px: eight cards must be marked as layout-only clones`);
+                assert.equal(measured.real, 2, `${width}px: exactly two cards must be real peers`);
+                assert.equal(measured.connected, 2, `${width}px: clones must not create connections`);
+                assert.equal(measured.realChannelsOpen, true, `${width}px: both real DataChannels must stay open`);
+                assert.equal(measured.overflow, 0, `${width}px: ten cards must not overflow horizontally; ${JSON.stringify(measured.out)}`);
+                assert.equal(measured.overlap, false, `${width}px: device cards must not overlap each other`);
+                assert(measured.listScroll <= 1, `${width}px: ten cards must use document scrolling, not an inner card scroller`);
+                assert.equal(measured.reach.last.reachable, true, `${width}px: the tenth card must stay reachable after scrolling`);
+                assert.equal(measured.reach.footer.reachable, true, `${width}px: the page footer must stay reachable after scrolling`);
+                if (width === 320) {
+                    assert(measured.documentHeight > measured.viewport && measured.reach.lastScroll > 0,
+                        `320px: ten cards must require real document scrolling (${JSON.stringify(measured.reach)})`);
+                    // The decorative ripples are position:fixed and re-anchored on scroll; a stale
+                    // offset would park the big circle over the device cards instead of the radar.
+                    // Scroll first, then wait two frames: the scroll handler and paint settle asynchronously.
+                    const anchor = await a.cdp.eval(`(async () => {
+                        scrollTo({ top: Math.round((document.documentElement.scrollHeight - innerHeight) * 0.6), behavior: 'instant' });
+                        await new Promise(resolve => requestAnimationFrame(resolve));
+                        await new Promise(resolve => requestAnimationFrame(resolve));
+                        const element = document.querySelector('.radar');
+                        const before = getComputedStyle(element, '::before');
+                        const box = element.getBoundingClientRect();
+                        return {
+                            scrollY,
+                            centerY: parseFloat(before.top), radarCenterY: box.top + box.height / 2,
+                            centerX: parseFloat(before.left), radarCenterX: box.left + box.width / 2,
+                            haloY: document.documentElement.style.getPropertyValue('--radar-halo-y').trim(),
+                            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                        };
+                    })()`);
+                    assert(anchor.scrollY > 0, '320px: the anchor check needs a scrolled document');
+                    assert(Math.abs(anchor.centerY - anchor.radarCenterY) <= 2 && Math.abs(anchor.centerX - anchor.radarCenterX) <= 2,
+                        `320px: after scrolling the ripple must stay centred on the radar, not keep a stale offset (${JSON.stringify(anchor)})`);
+                    assert.match(anchor.haloY, /^-?\d+px$/, '320px: the halo y anchor must stay a written pixel value while scrolling');
+                    assert.equal(anchor.overflow, 0, '320px: the scrolled ten-card page must still avoid horizontal overflow');
+                    await a.cdp.eval(`scrollTo({ top: 0, behavior: 'instant' })`);
+                }
+                console.log(`PASS: ten rendered cards (two real peers + eight layout-only clones) keep natural document scroll, `
+                    + `horizontal fit and reachable last card/footer at ${width}px`);
+            }
+        } finally {
+            await a.cdp.eval(`document.querySelectorAll('x-peer[data-layout-fixture]').forEach(tile => tile.remove());
+                scrollTo({ top: 0, behavior: 'instant' })`);
+            const restored = await a.cdp.eval(`({
+                peers: document.querySelectorAll('x-peer').length,
+                connected: Object.keys(pairDrop.peers.peers).length,
+            })`);
+            assert.deepEqual(restored, { peers: 2, connected: 2 }, 'the layout fixture must be removed without touching the two real peers');
+        }
+    }
+    await c.cdp.send('Browser.close');
+    await Promise.all([a, b].map(context => waitFor('return to a single peer after third profile closes', () => context.cdp.eval(channels(1)))));
+    await uiTheme(a, 'auto');
+    await uiViewport(a);
+    console.log('PASS: UI with two distinct real peers and open channels; closing the temporary third profile removes its tiles');
+}
+
+async function normalPortion(a, b, port, proxyPort) {
     phase = 'normal bootstrap and WebRTC discovery';
     const peers = await Promise.all([a, b].map(async context => {
         const { cdp, name, sockets } = context;
@@ -368,6 +1573,18 @@ async function normalPortion(a, b, port) {
     natBadge = await measureNatBadge();
     assertNatBadgeGeometry(natBadge, 'footer with paired and room badges');
     console.log('PASS: normal desktop UA en-GB/en-US; two distinct peers mutually discovered; same-machine host DataChannels; both service workers activated and controlling');
+    if (uiEnabled) {
+        // Undo the legacy geometry fixture. UI evidence then starts with real discovery state.
+        await a.cdp.eval(`for (const selector of ['.badge-room-secret', '.badge-room-public-id']) {
+            document.querySelector('footer ' + selector).hidden = true;
+        }`);
+        await uiSinglePortion(a);
+        if (options.ui) await uiLocaleCoveragePortion(a);
+        await uiRoomPortion(a, b);
+        if (options.ui) await uiDialogAccessibilityPortion(a);
+        if (options.ui) await uiAboutIncomingPortion(a, b);
+        await uiMultiPortion(a, b, port, proxyPort);
+    }
 
     phase = 'Unicode text transfer';
     for (const [source, destination, direction] of [[a, b, 'GB → US'], [b, a, 'US → GB']]) {
@@ -391,12 +1608,28 @@ async function normalPortion(a, b, port) {
     const outgoing = join(work, fileName);
     const bytes = Buffer.from(Array.from({ length: 65_536 }, (_, index) => (index * 73 + 29) % 256));
     await writeFile(outgoing, bytes);
-    await sendFiles(a, b, [outgoing]);
+    if (uiEnabled) {
+        await uiViewport(b, 390);
+        await uiTheme(b, 'dark');
+    }
+    await sendFiles(a, b, [outgoing], { beforeAccept: uiEnabled ? () => uiModal(b, '#receive-request-dialog',
+        'single-390-en-dark-file-request', ['#accept-request', '#decline-request']) : undefined });
     const path = await waitForDownload(b, name => name === fileName);
     const received = await readFile(path);
     assert.equal(received.length, bytes.length);
     assert.equal(sha256(received), sha256(bytes));
     console.log(`PASS: accepted file transfer downloaded ${received.length} B, SHA-256 ${sha256(received)}`);
+    if (uiEnabled) {
+        phase = 'UI actual file result and close';
+        await uiModal(b, '#receive-file-dialog', 'single-390-en-dark-file-result', ['#download-btn', '[close]']);
+        // The stream regression expects this exact result slot open at entry.
+        if (!options.stream) {
+            await closeFileDialog(b, { trusted: true });
+            await waitFor('file result hidden', () => b.cdp.eval(`!document.querySelector('#receive-file-dialog[show]')`));
+            await uiTheme(b, 'auto');
+        }
+        await uiViewport(b);
+    }
 }
 
 async function networkRecoveryPortion(a, b) {
@@ -544,11 +1777,12 @@ async function clickByMouse(context, selector) {
     await context.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...pos });
 }
 
-async function sendFiles(sender, receiver, files, { timeout = 15_000, waitForDialog = true, dialogSelector = downloadSelector } = {}) {
+async function sendFiles(sender, receiver, files, { timeout = 15_000, waitForDialog = true, dialogSelector = downloadSelector, beforeAccept } = {}) {
     const { root } = await sender.cdp.send('DOM.getDocument');
     const { nodeId } = await sender.cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: 'x-peer input[type=file]' });
     assert(nodeId, 'Peer file input not found');
     await sender.cdp.send('DOM.setFileInputFiles', { nodeId, files });
+    if (beforeAccept) await beforeAccept();
     await clickByMouse(receiver, acceptSelector);
     if (waitForDialog) await waitFor('receiver file dialog', () => receiver.cdp.eval(visible(dialogSelector)), timeout);
 }
@@ -801,7 +2035,7 @@ async function swLogPrivacyPortion(context) {
         return { names, keys };
     })()`);
     const initial = await scanCache();
-    assert.deepEqual(initial.names, ['pairdrop-cache-v1.11.5-wispdrop.23'], 'only the current app cache generation remains');
+    assert.deepEqual(initial.names, ['pairdrop-cache-v1.11.5-wispdrop.24'], 'only the current app cache generation remains');
     assert(!initial.keys.some(key => sensitiveMarkers.some(marker => key.includes(marker))), 'no synthetic sensitive query may already be cached');
 
     const sensitiveUrl = new URL('/manifest.json', workerUrl);
@@ -1825,17 +3059,27 @@ try {
     const denyProxy = createServer(socket => socket.destroy());
     const proxyPort = await listen(denyProxy);
     cleanups.push(() => new Promise(resolve => denyProxy.close(resolve)));
+    if (options.uiScreenshots) {
+        uiScreenshots = await createUiEvidenceDirectory();
+        console.log(`UI ${options.uiBaseline ? 'baseline' : 'candidate'} PNGs: ${uiScreenshots}`);
+    }
     phase = 'launch fresh browser profiles';
     const a = await openBrowser('normal-gb', port, proxyPort, 'en-GB');
+    if (uiEnabled) console.log(`UI evidence source: ${process.version}; ${a.version}; root ${root}; CSS viewport at 1× device scale`);
+    if (uiEnabled) await uiEmptyPortion(a);
+    phase = 'launch second fresh browser profile';
     const b = await openBrowser('normal-us', port, proxyPort, 'en-US');
     console.log(`Loopback browser smoke: ${process.version}; ${a.version}; app http://${loopback}:${port}/; root ${root}`);
-    await normalPortion(a, b, port);
+    await normalPortion(a, b, port, proxyPort);
     let downloadProbe;
     if (options.stream || options.resume || options.downloadLifecycle || options.downloadFallback) {
         phase = 'attach CDP to receiver app Service Worker and observe native downloads';
         downloadProbe = await observeOpfsDownloads(b);
     }
-    if (options.stream) await streamPortion(a, b, downloadProbe);
+    if (options.stream) {
+        await streamPortion(a, b, downloadProbe);
+        if (uiEnabled) await uiTheme(b, 'auto');
+    }
     if (options.integrity) await integrityPortion(a, b);
     if (options.resume) {
         await resumePortion(a, b, downloadProbe, memory, () => { memoryRunning = true; });

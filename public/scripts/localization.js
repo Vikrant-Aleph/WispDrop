@@ -107,7 +107,10 @@ class Localization {
     }
 
     static async fetchTranslationsFor(newLocale) {
-        const response = await fetch(`lang/${newLocale}.json`, {
+        // Language packs are part of the UI shell, so they share its generation token.
+        // A document from another generation therefore never reuses cached strings that
+        // are missing the keys its own markup needs.
+        const response = await fetch(`lang/${newLocale}.json${Localization.shellGenerationQuery()}`, {
             method: 'GET',
             credentials: 'include',
             mode: 'no-cors',
@@ -116,6 +119,15 @@ class Localization {
         if (response.redirected === true || response.status !== 200) return false;
 
         return await response.json();
+    }
+
+    static shellGenerationQuery() {
+        // Static so scripts deferring translations can reuse it without a second copy of
+        // the version string; the token is declared once on the document element.
+        const generation = typeof document === 'object'
+            ? document.documentElement?.dataset?.shellGeneration
+            : undefined;
+        return generation ? `?g=${encodeURIComponent(generation)}` : '';
     }
 
     static async translatePage() {

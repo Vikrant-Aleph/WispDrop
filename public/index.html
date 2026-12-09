@@ -1,14 +1,27 @@
 <!DOCTYPE html>
-<html lang="en">
+<!-- data-shell-generation must equal the service worker's cacheVersion without its leading
+     "v" (see public/service-worker.js), and every UI stylesheet/script/language URL below
+     must carry the same value as ?g=. dev/checks/pwa-shell-upgrade.mjs enforces both. -->
+<html lang="en" data-shell-generation="1.11.5-wispdrop.24">
 
 <head>
     <meta charset="utf-8">
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
     <!-- Web App Config -->
     <title>WispDrop | Transfer Files Cross-Platform. No Setup, No Signup.</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#3367d6">
-    <meta name="color-scheme" content="dark light">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#f7f8fc">
+    <meta name="color-scheme" content="light dark">
+    <script>
+        // Set the saved theme before the stylesheet can paint the application shell.
+        try {
+            const theme = localStorage.getItem('theme');
+            if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+            if (theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) {
+                document.querySelector('meta[name="theme-color"]').content = '#111522';
+            }
+        } catch (_) {}
+    </script>
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="WispDrop">
@@ -34,9 +47,8 @@
     <meta name="twitter:image" content="images/android-chrome-512x512.png">
     <meta property="og:image" content="images/android-chrome-512x512.png">
     <!-- Resources -->
-    <link rel="preload" href="lang/en.json" as="fetch">
-    <link rel="preload" href="fonts/OpenSans/static/OpenSans-Medium.ttf" as="font" type="font/ttf" crossorigin>
-    <link rel="stylesheet" type="text/css" href="styles/styles-main.css">
+    <link rel="preload" href="lang/en.json?g=1.11.5-wispdrop.24" as="fetch">
+    <link rel="stylesheet" type="text/css" href="styles/styles-main.css?g=1.11.5-wispdrop.24">
     <link rel="manifest" href="manifest.json">
 </head>
 
@@ -44,76 +56,87 @@
     <section id="embedded-browser-guard" lang="zh-CN" tabindex="-1" aria-label="浏览器打开提示" hidden>
         <p>请点击右上角选择『在默认浏览器中打开』</p>
     </section>
-    <header class="row-reverse wrap opacity-0">
-        <a href="#about" class="icon-button" data-i18n-key="header.about" data-i18n-attrs="title aria-label">
-            <svg class="icon">
-                <use xlink:href="#info-outline"></use>
-            </svg>
-        </a>
-        <div id="language-selector" class="icon-button" data-i18n-key="header.language-selector" data-i18n-attrs="title">
-            <svg class="icon">
-                <use xlink:href="#icon-language-selector"></use>
-            </svg>
+    <header class="site-header opacity-0">
+        <div class="wordmark" dir="ltr">
+            <img src="images/wispdrop.svg" width="36" height="36" alt="">
+            <span>WispDrop</span>
         </div>
-        <div id="theme-wrapper">
-            <div id="theme-auto" class="icon-button selected" data-i18n-key="header.theme-auto" data-i18n-attrs="title">
-                <svg class="icon">
-                    <use xlink:href="#icon-theme-auto"></use>
-                </svg>
+        <nav id="site-tools" aria-labelledby="site-tools-label">
+            <span id="site-tools-label" class="sr-only" data-i18n-key="interface.tools" data-i18n-attrs="text"></span>
+            <button type="button" id="pair-device" class="icon-button" aria-controls="pair-device-dialog" data-i18n-key="header.pair-device" data-i18n-attrs="title">
+                <svg class="icon" aria-hidden="true"><use href="#pair-device-icon"></use></svg>
+            </button>
+            <button type="button" id="join-public-room" class="icon-button" aria-controls="public-room-dialog" data-i18n-key="header.join-public-room" data-i18n-attrs="title">
+                <svg class="icon" aria-hidden="true"><use href="#public-room-icon"></use></svg>
+            </button>
+            <button type="button" id="expand" class="icon-button" aria-controls="site-options" aria-expanded="false" data-i18n-key="interface.more" data-i18n-attrs="title">
+                <svg class="icon" aria-hidden="true"><use href="#icon-more"></use></svg>
+            </button>
+            <div id="site-options">
+                <button type="button" id="edit-paired-devices" class="icon-button" aria-controls="edit-paired-devices-dialog" data-i18n-key="header.edit-paired-devices" data-i18n-attrs="title" hidden>
+                    <svg class="icon" aria-hidden="true"><use href="#edit-pair-devices-icon"></use></svg>
+                </button>
+                <button type="button" id="notification" class="icon-button" data-i18n-key="header.notification" data-i18n-attrs="title" hidden>
+                    <svg class="icon" aria-hidden="true"><use href="#notifications"></use></svg>
+                </button>
+                <button type="button" id="install" class="icon-button" data-i18n-key="header.install" data-i18n-attrs="title" hidden>
+                    <svg class="icon" aria-hidden="true"><use href="#homescreen"></use></svg>
+                </button>
+                <button type="button" id="language-selector" class="icon-button" aria-controls="language-select-dialog" data-i18n-key="header.language-selector" data-i18n-attrs="title">
+                    <svg class="icon" aria-hidden="true"><use href="#icon-language-selector"></use></svg>
+                </button>
+                <details id="theme-wrapper">
+                    <summary class="icon-button" data-i18n-key="interface.appearance" data-i18n-attrs="title">
+                        <svg class="icon" aria-hidden="true"><use href="#icon-theme-auto"></use></svg>
+                        <span class="sr-only" data-i18n-key="interface.appearance_title" data-i18n-attrs="text"></span>
+                    </summary>
+                    <div class="theme-options">
+                        <button type="button" id="theme-auto" class="icon-button selected" aria-pressed="true" data-i18n-key="header.theme-auto" data-i18n-attrs="title">
+                            <svg class="icon" aria-hidden="true"><use href="#icon-theme-auto"></use></svg>
+                            <span data-i18n-key="interface.theme-system" data-i18n-attrs="text"></span>
+                        </button>
+                        <button type="button" id="theme-light" class="icon-button" aria-pressed="false" data-i18n-key="header.theme-light" data-i18n-attrs="title">
+                            <svg class="icon" aria-hidden="true"><use href="#icon-theme-light"></use></svg>
+                            <span data-i18n-key="interface.theme-light" data-i18n-attrs="text"></span>
+                        </button>
+                        <button type="button" id="theme-dark" class="icon-button" aria-pressed="false" data-i18n-key="header.theme-dark" data-i18n-attrs="title">
+                            <svg class="icon" aria-hidden="true"><use href="#icon-theme-dark"></use></svg>
+                            <span data-i18n-key="interface.theme-dark" data-i18n-attrs="text"></span>
+                        </button>
+                    </div>
+                </details>
+                <a href="#about" class="icon-button" data-i18n-key="header.about" data-i18n-attrs="title aria-label">
+                    <svg class="icon" aria-hidden="true"><use href="#info-outline"></use></svg>
+                </a>
             </div>
-            <div>
-                <div id="theme-light" class="icon-button" data-i18n-key="header.theme-light" data-i18n-attrs="title">
-                    <svg class="icon">
-                        <use xlink:href="#icon-theme-light"></use>
-                    </svg>
-                </div>
-                <div id="theme-dark" class="icon-button" data-i18n-key="header.theme-dark" data-i18n-attrs="title">
-                    <svg class="icon">
-                        <use xlink:href="#icon-theme-dark"></use>
-                    </svg>
-                </div>
-            </div>
-        </div>
-        <div id="notification" class="icon-button" data-i18n-key="header.notification" data-i18n-attrs="title" hidden>
-            <svg class="icon">
-                <use xlink:href="#notifications"></use>
-            </svg>
-        </div>
-        <div id="install" class="icon-button" data-i18n-key="header.install" data-i18n-attrs="title" hidden>
-            <svg class="icon">
-                <use xlink:href="#homescreen"></use>
-            </svg>
-        </div>
-        <div id="pair-device" class="icon-button" data-i18n-key="header.pair-device" data-i18n-attrs="title">
-            <svg class="icon">
-                <use xlink:href="#pair-device-icon"></use>
-            </svg>
-        </div>
-        <div id="edit-paired-devices" class="icon-button" data-i18n-key="header.edit-paired-devices" data-i18n-attrs="title" hidden>
-            <svg class="icon">
-                <use xlink:href="#edit-pair-devices-icon"></use>
-            </svg>
-        </div>
-        <div id="join-public-room" class="icon-button" data-i18n-key="header.join-public-room" data-i18n-attrs="title">
-            <svg class="icon">
-                <use xlink:href="#public-room-icon"></use>
-            </svg>
-        </div>
-        <div id="expand" class="icon-button" data-i18n-key="header.expand" data-i18n-attrs="title" hidden>
-            <svg class="icon">
-                <use xlink:href="#caret"></use>
-            </svg>
-        </div>
+        </nav>
     </header>
-    <!-- Center -->
-    <div id="center" class="opacity-0">
-        <!-- Peers -->
-        <x-peers class="center grow-5"></x-peers>
-        <x-no-peers class="center grow fade-in no-animation-on-load" data-i18n-key="instructions.no-peers" data-i18n-attrs="data-drop-bg">
-            <h2 data-i18n-key="instructions.no-peers-title" data-i18n-attrs="text"></h2>
-            <div data-i18n-key="instructions.no-peers-subtitle" data-i18n-attrs="text"></div>
-        </x-no-peers>
-        <x-instructions class="grow fade-in" data-i18n-key="instructions.x-instructions" data-i18n-attrs="desktop mobile data-drop-peer data-drop-bg"></x-instructions>
+    <main id="center" class="opacity-0">
+        <div class="hero">
+            <h1 data-i18n-key="interface.title" data-i18n-attrs="text"></h1>
+            <p data-i18n-key="interface.subtitle" data-i18n-attrs="text"></p>
+        </div>
+        <section class="discovery-stage" aria-labelledby="discovery-label">
+            <h2 id="discovery-label" class="sr-only" data-i18n-key="interface.devices" data-i18n-attrs="text"></h2>
+            <div class="radar opacity-0" aria-hidden="true">
+                <svg class="radar-grid" viewBox="0 0 420 224" fill="none">
+                    <path class="radar-axis" d="M20 112h380M210 4v216"/>
+                    <circle cx="210" cy="112" r="43"/>
+                    <circle cx="210" cy="112" r="64"/>
+                    <circle cx="210" cy="112" r="85"/>
+                    <circle cx="210" cy="112" r="106"/>
+                </svg>
+                <div class="radar-core">
+                    <svg class="icon"><use href="#icon-radar"></use></svg>
+                </div>
+            </div>
+            <x-peers class="center grow-5"></x-peers>
+            <x-no-peers class="center grow" data-i18n-key="instructions.no-peers" data-i18n-attrs="data-drop-bg">
+                <h2 data-i18n-key="interface.searching" data-i18n-attrs="text"></h2>
+                <p data-i18n-key="instructions.no-peers-title" data-i18n-attrs="text"></p>
+            </x-no-peers>
+            <x-instructions class="grow fade-in" data-i18n-key="instructions.x-instructions" data-i18n-attrs="desktop mobile data-drop-peer data-drop-bg"></x-instructions>
+        </section>
         <div class="shr-panel panel column" hidden>
             <div class="row">
                 <div class="thumb center">
@@ -138,8 +161,8 @@
                 </div>
             </div>
             <div class="center btn-row wrap">
-                <div class="cancel-btn btn btn-small btn-rounded btn-dark text-white" data-i18n-key="header.cancel-share-mode" data-i18n-attrs="text"></div>
-                <div class="edit-btn btn btn-small btn-rounded btn-dark text-white" data-i18n-key="header.edit-share-mode" data-i18n-attrs="text" hidden></div>
+                <button type="button" class="cancel-btn btn btn-small btn-rounded btn-grey" data-i18n-key="header.cancel-share-mode" data-i18n-attrs="text"></button>
+                <button type="button" class="edit-btn btn btn-small btn-rounded btn-grey" data-i18n-key="header.edit-share-mode" data-i18n-attrs="text" hidden></button>
             </div>
         </div>
         <div id="websocket-fallback" class="text-center" hidden>
@@ -147,17 +170,29 @@
             <span data-i18n-key="footer.routed" data-i18n-attrs="text"></span>
             <span data-i18n-key="footer.webrtc" data-i18n-attrs="text"></span>
         </div>
-    </div>
+        <div class="quick-actions">
+            <button type="button" class="btn btn-primary" data-open-dialog="pair-device" aria-controls="pair-device-dialog">
+                <svg class="icon" aria-hidden="true"><use href="#pair-device-icon"></use></svg>
+                <span data-i18n-key="interface.pair" data-i18n-attrs="text"></span>
+            </button>
+            <button type="button" class="btn btn-grey" data-open-dialog="join-public-room" aria-controls="public-room-dialog">
+                <svg class="icon" aria-hidden="true"><use href="#public-room-icon"></use></svg>
+                <span data-i18n-key="interface.room" data-i18n-attrs="text"></span>
+            </button>
+        </div>
+    </main>
     <!-- Footer -->
-    <footer class="column opacity-0">
-        <img class="icon logo" src="images/wispdrop.svg" width="80" height="80" alt="WispDrop">
-        <div class="column">
+    <footer class="site-footer opacity-0">
+        <div class="identity">
             <div class="known-as-wrapper">
-                <span data-i18n-key="footer.known-as" data-i18n-attrs="text"></span>
-                <div id="display-name" class="badge" data-i18n-key="footer.display-name" data-i18n-attrs="data-placeholder title" autocorrect="off" autocomplete="off" autocapitalize="none" spellcheck="false" contenteditable></div>
-                <svg class="icon edit-pen">
-                    <use xlink:href="#edit-pen-icon"></use>
-                </svg>
+                <svg class="icon identity-icon" aria-hidden="true"><use href="#icon-identity"></use></svg>
+                <div class="identity-copy">
+                    <span id="identity-label" data-i18n-key="footer.known-as" data-i18n-attrs="text"></span>
+                    <div class="identity-editor">
+                        <div id="display-name" class="badge" role="textbox" aria-labelledby="identity-label" dir="auto" data-i18n-key="footer.display-name" data-i18n-attrs="data-placeholder title" autocorrect="off" autocomplete="off" autocapitalize="none" spellcheck="false" contenteditable></div>
+                        <svg class="icon edit-pen" aria-hidden="true"><use href="#edit-pen-icon"></use></svg>
+                    </div>
+                </div>
             </div>
             <div class="row center wrap discovery-row">
                 <span id="nat-type" class="badge badge-nat-type" data-i18n-key="footer.nat-type_unknown" data-i18n-attrs="text" title="Client-side heuristic; not an exact NAT1–NAT4 classification.">NAT: unknown</span>
@@ -167,8 +202,8 @@
                     </div>
                     <div class="row center wrap">
                         <span class="badge badge-room-ip" data-i18n-key="footer.on-this-network" data-i18n-attrs="text title"></span>
-                        <span class="badge badge-room-secret pointer" data-i18n-key="footer.paired-devices" data-i18n-attrs="text title" hidden></span>
-                        <span class="badge badge-room-public-id pointer" data-i18n-key="footer.public-room-devices" data-i18n-attrs="title" hidden>in room IAIAI</span>
+                        <button type="button" class="badge badge-room-secret pointer" data-i18n-key="footer.paired-devices" data-i18n-attrs="text title" hidden></button>
+                        <button type="button" class="badge badge-room-public-id pointer" data-i18n-key="footer.public-room-devices" data-i18n-attrs="title" hidden></button>
                     </div>
                 </div>
             </div>
@@ -177,9 +212,9 @@
     <!-- Language Select Dialog -->
     <x-dialog id="language-select-dialog">
         <x-background class="full center">
-            <x-paper shadow="2">
+            <x-paper shadow="2" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="language-select-dialog-title">
                 <div class="row center p-2">
-                    <h2 class="dialog-title" data-i18n-key="dialogs.language-selector-title" data-i18n-attrs="text"></h2>
+                    <h2 id="language-select-dialog-title" class="dialog-title" data-i18n-key="dialogs.language-selector-title" data-i18n-attrs="text"></h2>
                 </div>
                 <!-- Language buttons sorted by language code -->
                 <div class="language-buttons p2">
@@ -430,14 +465,14 @@
     <x-dialog id="pair-device-dialog">
         <form action="#">
             <x-background class="full center text-center">
-                <x-paper shadow="2">
+                <x-paper shadow="2" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="pair-device-dialog-title">
                     <div class="row center p-2">
-                        <h2 class="dialog-title" data-i18n-key="dialogs.pair-devices-title" data-i18n-attrs="text"></h2>
+                        <h2 id="pair-device-dialog-title" class="dialog-title" data-i18n-key="dialogs.pair-devices-title" data-i18n-attrs="text"></h2>
                     </div>
                     <div class="row center p-2">
                         <div class="column">
-                            <div class="center key-qr-code pointer" data-i18n-key="dialogs.pair-devices-qr-code" data-i18n-attrs="title"></div>
-                            <h1 class="center key" dir="ltr">000 000</h1>
+                            <button type="button" class="center key-qr-code pointer" data-i18n-key="dialogs.pair-devices-qr-code" data-i18n-attrs="title"></button>
+                            <div class="center key" dir="ltr">000 000</div>
                             <p class="center text-center key-instructions">
                                 <span class="font-subheading" data-i18n-key="dialogs.input-key-on-this-device" data-i18n-attrs="text"></span>
                                 <span class="font-subheading" data-i18n-key="dialogs.scan-qr-code" data-i18n-attrs="text"></span>
@@ -475,9 +510,9 @@
     <x-dialog id="edit-paired-devices-dialog">
         <form action="#">
             <x-background class="full center text-center">
-                <x-paper shadow="2">
+                <x-paper shadow="2" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="edit-paired-devices-dialog-title">
                     <div class="row center p-2">
-                        <h2 class="dialog-title" data-i18n-key="dialogs.edit-paired-devices-title" data-i18n-attrs="text"></h2>
+                        <h2 id="edit-paired-devices-dialog-title" class="dialog-title" data-i18n-key="dialogs.edit-paired-devices-title" data-i18n-attrs="text"></h2>
                     </div>
                     <div class="paired-devices-wrapper" data-i18n-key="dialogs.paired-devices-wrapper" data-i18n-attrs="data-empty"></div>
                     <div class="row center p-2">
@@ -498,14 +533,14 @@
     <x-dialog id="public-room-dialog">
         <form action="#">
             <x-background class="full center text-center">
-                <x-paper shadow="2">
+                <x-paper shadow="2" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="public-room-dialog-title">
                     <div class="row center p-2">
-                        <h2 class="dialog-title" data-i18n-key="dialogs.temporary-public-room-title" data-i18n-attrs="text"></h2>
+                        <h2 id="public-room-dialog-title" class="dialog-title" data-i18n-key="dialogs.temporary-public-room-title" data-i18n-attrs="text"></h2>
                     </div>
                     <div class="row center p-2">
                         <div class="column">
-                            <div class="center key-qr-code pointer" data-i18n-key="dialogs.public-room-qr-code" data-i18n-attrs="title"></div>
-                            <h1 class="center key" dir="ltr"></h1>
+                            <button type="button" class="center key-qr-code pointer" data-i18n-key="dialogs.public-room-qr-code" data-i18n-attrs="title"></button>
+                            <div class="center key" dir="ltr"></div>
                             <p class="center text-center key-instructions">
                                 <span class="font-subheading" data-i18n-key="dialogs.input-room-id-on-another-device" data-i18n-attrs="text"></span>
                                 <span class="font-subheading" data-i18n-key="dialogs.scan-qr-code" data-i18n-attrs="text"></span>
@@ -544,9 +579,9 @@
     <!-- Receive Request Dialog -->
     <x-dialog id="receive-request-dialog">
         <x-background class="full center">
-            <x-paper shadow="2">
+            <x-paper shadow="2" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="receive-request-dialog-title">
                 <div class="row center p-2">
-                    <h2 class="dialog-title"></h2>
+                    <h2 id="receive-request-dialog-title" class="dialog-title"></h2>
                 </div>
                 <div class="row center p-2">
                     <div class="column center file-description">
@@ -574,9 +609,9 @@
     <!-- Receive File Dialog -->
     <x-dialog id="receive-file-dialog">
         <x-background class="full center">
-            <x-paper shadow="2">
+            <x-paper shadow="2" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="receive-file-dialog-title">
                 <div class="row center p-2">
-                    <h2 class="dialog-title"></h2>
+                    <h2 id="receive-file-dialog-title" class="dialog-title"></h2>
                 </div>
                 <div class="row center p-2">
                     <div class="column center file-description">
@@ -607,9 +642,9 @@
     <x-dialog id="send-text-dialog">
         <form action="#">
             <x-background class="full center">
-                <x-paper shadow="2">
+                <x-paper shadow="2" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="send-text-dialog-title">
                     <div class="row center p-2">
-                        <h2 class="dialog-title" data-i18n-key="dialogs.send-message-title" data-i18n-attrs="text"></h2>
+                        <h2 id="send-text-dialog-title" class="dialog-title" data-i18n-key="dialogs.send-message-title" data-i18n-attrs="text"></h2>
                     </div>
                     <div class="row center p-2 display-name-wrapper">
                         <div class="column">
@@ -621,7 +656,7 @@
                     </div>
                     <div class="row p-2">
                         <div class="column fw">
-                            <div class="fw textarea" role="textbox" data-i18n-key="dialogs.message" data-i18n-attrs="title placeholder" autofocus contenteditable></div>
+                            <div class="fw textarea" role="textbox" aria-multiline="true" tabindex="0" data-i18n-key="dialogs.message" data-i18n-attrs="title placeholder" autofocus contenteditable></div>
                         </div>
                     </div>
                     <div class="btn-row row-reverse wrap">
@@ -635,9 +670,9 @@
     <!-- Receive Text Dialog -->
     <x-dialog id="receive-text-dialog">
         <x-background class="full center">
-            <x-paper shadow="2">
+            <x-paper shadow="2" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="receive-text-dialog-title">
                 <div class="row center p-2">
-                    <h2 class="dialog-title" class="text-center" data-i18n-key="dialogs.receive-text-title" data-i18n-attrs="text"></h2>
+                    <h2 id="receive-text-dialog-title" class="dialog-title text-center" data-i18n-key="dialogs.receive-text-title" data-i18n-attrs="text"></h2>
                 </div>
                 <div class="row center p-2 display-name-wrapper">
                     <div class="text-center">
@@ -660,9 +695,9 @@
     <!-- Share Text Dialog -->
     <x-dialog id="share-text-dialog">
         <x-background class="full center">
-            <x-paper shadow="2">
+            <x-paper shadow="2" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="share-text-dialog-title">
                 <div class="row center p-2">
-                    <h2 class="dialog-title" data-i18n-key="dialogs.share-text-title" data-i18n-attrs="text"></h2>
+                    <h2 id="share-text-dialog-title" class="dialog-title" data-i18n-key="dialogs.share-text-title" data-i18n-attrs="text"></h2>
                 </div>
                 <div class="row center p-2 pb-0">
                     <div class="column">
@@ -673,13 +708,13 @@
                 </div>
                 <div class="row p-2">
                     <div class="column fw">
-                        <div class="fw textarea" role="textbox" data-i18n-key="dialogs.message" data-i18n-attrs="title placeholder" contenteditable></div>
+                        <div class="fw textarea" role="textbox" aria-multiline="true" tabindex="0" data-i18n-key="dialogs.message" data-i18n-attrs="title placeholder" contenteditable></div>
                     </div>
                 </div>
                 <div class="row p-2 center">
-                    <span class="mx-1" data-i18n-key="dialogs.share-text-checkbox" data-i18n-attrs="text"></span>
+                    <span id="share-text-checkbox-label" class="mx-1" data-i18n-key="dialogs.share-text-checkbox" data-i18n-attrs="text"></span>
                     <label class="pointer switch mx-1">
-                        <input type="checkbox">
+                        <input type="checkbox" aria-labelledby="share-text-checkbox-label">
                         <div class="slider round"></div>
                     </label>
                 </div>
@@ -692,13 +727,13 @@
     <!-- base64 Paste Dialog -->
     <x-dialog id="base64-paste-dialog">
         <x-background class="full center">
-            <x-paper shadow="2">
+            <x-paper shadow="2" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="base64-paste-dialog-title">
                 <div class="row center p-2">
-                    <h2 class="dialog-title"></h2>
+                    <h2 id="base64-paste-dialog-title" class="dialog-title"></h2>
                 </div>
                 <div class="row p-2">
                     <button class="btn btn-rounded btn-grey center" id="base64-paste-btn" title="Paste"></button>
-                    <div class="textarea" title="CMD/⌘ + V" contenteditable hidden></div>
+                    <div class="textarea" tabindex="0" title="CMD/⌘ + V" contenteditable hidden></div>
                 </div>
                 <div class="row-reverse center btn-row wrap">
                     <button class="btn btn-rounded btn-grey" data-i18n-key="dialogs.close" data-i18n-attrs="text" close></button>
@@ -707,29 +742,27 @@
         </x-background>
     </x-dialog>
     <!-- Toast -->
-    <div class="toast-container full center">
+    <div class="toast-container">
+        <div id="toast-announcement" role="status" class="sr-only"></div>
         <x-toast id="toast" shadow="1">
-            <span class="center text-center"></span>
-            <div class="icon-button" data-i18n-key="dialogs.close-toast" data-i18n-attrs="title">
-                <svg class="icon">
-                    <use xlink:href="#close-icon"></use>
-                </svg>
-            </div>
+            <svg class="icon toast-icon" aria-hidden="true"><use href="#info-outline"></use></svg>
+            <span></span>
+            <button type="button" class="icon-button" data-i18n-key="dialogs.close-toast" data-i18n-attrs="title">
+                <svg class="icon" aria-hidden="true"><use href="#close-icon"></use></svg>
+            </button>
         </x-toast>
     </div>
     <!-- About Page -->
-    <x-about id="about" class="full center column">
-        <header class="row-reverse">
-            <a href="#" class="close icon-button" data-i18n-key="about.close-about" data-i18n-attrs="aria-label">
-                <svg class="icon">
-                    <use xlink:href="#close-icon"></use>
-                </svg>
-            </a>
-        </header>
+    <x-about id="about" class="full center column" role="region" aria-labelledby="about-title" tabindex="-1">
         <section class="center column">
+            <header class="row-reverse">
+                <a href="#" class="close icon-button" data-i18n-key="about.close-about" data-i18n-attrs="aria-label">
+                    <svg class="icon" aria-hidden="true"><use href="#close-icon"></use></svg>
+                </a>
+            </header>
             <img class="icon logo" src="images/wispdrop.svg" width="96" height="96" alt="">
             <div class="title-wrapper" dir="ltr">
-                <h1>WispDrop</h1>
+                <h2 id="about-title">WispDrop</h2>
                 <div class="font-subheading" dir="auto" data-i18n-key="about.baseline" data-i18n-attrs="text">Based on PairDrop 1.11.3</div>
             </div>
             <div class="font-subheading" data-i18n-key="about.claim" data-i18n-attrs="text"></div>
@@ -757,26 +790,41 @@
                     </svg>
                 </a>
             </div>
+            <div class="about-sources">
+                <p><span data-i18n-key="interface.lineage" data-i18n-attrs="text"></span>
+                    <a href="https://github.com/schlagmichdoch/PairDrop" target="_blank" rel="noreferrer">PairDrop</a> ·
+                    <a href="https://github.com/RobinLinus/snapdrop" target="_blank" rel="noreferrer">Snapdrop</a></p>
+                <p><a href="https://github.com/Vikrant-Aleph/WispDrop/blob/master/LICENSE" target="_blank" rel="noreferrer">GPL-3.0</a> ·
+                    <a href="https://github.com/Vikrant-Aleph/WispDrop/blob/master/THIRD-PARTY-NOTICES.md" target="_blank" rel="noreferrer" data-i18n-key="interface.notices" data-i18n-attrs="text"></a></p>
+            </div>
         </section>
         <x-background></x-background>
     </x-about>
-    <canvas class="circles opacity-0"></canvas>
     <!-- SVG Icon Library -->
-    <svg style="display: none;">
+    <svg style="display: none;" aria-hidden="true">
+        <symbol id="icon-more" viewBox="0 0 24 24">
+            <g fill="currentColor"><circle cx="5" cy="12" r="1.45"/><circle cx="12" cy="12" r="1.45"/><circle cx="19" cy="12" r="1.45"/></g>
+        </symbol>
+        <symbol id="icon-identity" viewBox="0 0 24 24">
+            <g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="17" rx="3"/><path d="M9 16.7h6m-3-12v1"/><circle cx="12" cy="11" r="2.2"/></g>
+        </symbol>
+        <symbol id="icon-radar" viewBox="0 0 24 24">
+            <g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8.4 15.6a5.1 5.1 0 1 1 7.2 0m-9.9 2.7a8.9 8.9 0 1 1 12.6 0M12 13v7m-2.4 0h4.8"/><circle cx="12" cy="12" r="1.15"/></g>
+        </symbol>
         <symbol id="desktop-mac" viewBox="0 0 24 24">
-            <path d="M21 2H3c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h7l-2 3v1h8v-1l-2-3h7c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 12H3V4h18v10z"></path>
+            <g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></g>
         </symbol>
         <symbol id="phone-iphone" viewBox="0 0 24 24">
-            <path d="M15.5 1h-8C6.12 1 5 2.12 5 3.5v17C5 21.88 6.12 23 7.5 23h8c1.38 0 2.5-1.12 2.5-2.5v-17C18 2.12 16.88 1 15.5 1zm-4 21c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm4.5-4H7V4h9v14z"></path>
+            <g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10 18.5h4"/></g>
         </symbol>
         <symbol id="tablet-mac" viewBox="0 0 24 24">
-            <path d="M18.5 0h-14C3.12 0 2 1.12 2 2.5v19C2 22.88 3.12 24 4.5 24h14c1.38 0 2.5-1.12 2.5-2.5v-19C21 1.12 19.88 0 18.5 0zm-7 23c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm7.5-4H4V3h15v16z"></path>
+            <g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2.5" width="16" height="19" rx="2.5"/><path d="M10 18.5h4"/></g>
         </symbol>
         <symbol id="info-outline" viewBox="0 0 24 24">
-            <path d="M11 17h2v-6h-2v6zm1-15C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zM11 9h2V7h-2v2z"></path>
+            <g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5m0-8h.01"/></g>
         </symbol>
         <symbol id="close-icon" viewBox="0 0 24 24">
-            <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path>
+            <g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M18 6 6 18"/></g>
         </symbol>
         <symbol id="help-outline" viewBox="0 0 24 24">
             <path d="M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z"></path>
@@ -784,13 +832,11 @@
         <symbol id="github">
             <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"></path>
         </symbol>
-        <symbol id="notifications">
-            <path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"></path>
+        <symbol id="notifications" viewBox="0 0 24 24">
+            <g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M18 9a6 6 0 0 0-12 0c0 5-2 6-2 7.5h16c0-1.5-2-2.5-2-7.5m-8 11a2.5 2.5 0 0 0 4 0"/></g>
         </symbol>
-        <symbol id="homescreen">
-            <path fill="none" d="M0 0h24v24H0V0z"></path>
-            <path d="M18 1.01L8 1c-1.1 0-2 .9-2 2v3h2V5h10v14H8v-1H6v3c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM10 15h2V8H5v2h3.59L3 15.59 4.41 17 10 11.41z"></path>
-            <path fill="none" d="M0 0h24v24H0V0z"></path>
+        <symbol id="homescreen" viewBox="0 0 24 24">
+            <g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v10m-4-4 4 4 4-4M4.5 15v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/></g>
         </symbol>
         <symbol id="icon-theme-auto" viewBox="0 0 24 24">
             <g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -807,7 +853,7 @@
             </g>
         </symbol>
         <symbol id="icon-theme-dark" viewBox="0 0 24 24">
-            <rect fill="none" height="24" width="24"></rect><path d="M12,3c-4.97,0-9,4.03-9,9s4.03,9,9,9s9-4.03,9-9c0-0.46-0.04-0.92-0.1-1.36c-0.98,1.37-2.58,2.26-4.4,2.26 c-2.98,0-5.4-2.42-5.4-5.4c0-1.81,0.89-3.42,2.26-4.4C12.92,3.04,12.46,3,12,3L12,3z"></path>
+            <g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14A8.8 8.8 0 0 1 10 3.5 8.8 8.8 0 1 0 20.5 14Z"/></g>
         </symbol>
         <symbol id="pair-device-icon" viewBox="0 0 24 24">
             <g fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -868,11 +914,11 @@
         </symbol>
     </svg>
     <!-- Scripts -->
-    <script src="scripts/localization.js" defer></script>
-    <script src="scripts/persistent-storage.js" defer></script>
-    <script src="scripts/ui-main.js" defer></script>
-    <script src="scripts/vendor/sha256.js" defer></script>
-    <script src="scripts/main.js" defer></script>
+    <script src="scripts/localization.js?g=1.11.5-wispdrop.24" defer></script>
+    <script src="scripts/persistent-storage.js?g=1.11.5-wispdrop.24" defer></script>
+    <script src="scripts/ui-main.js?g=1.11.5-wispdrop.24" defer></script>
+    <script src="scripts/vendor/sha256.js?g=1.11.5-wispdrop.24" defer></script>
+    <script src="scripts/main.js?g=1.11.5-wispdrop.24" defer></script>
     <!-- Sounds -->
     <audio id="blop" autobuffer="true">
         <source src="sounds/blop.mp3" type="audio/mpeg">

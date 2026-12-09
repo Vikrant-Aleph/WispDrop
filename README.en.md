@@ -26,6 +26,7 @@ The comparison uses [PairDrop 1.11.3](https://github.com/schlagmichdoch/PairDrop
 
 | Improvement | What it means in practice |
 | --- | --- |
+| Redesigned interface | The home page, device cards, and the pairing, room, and transfer dialogs use a unified new look; the light, dark, and follow-system theme switching has been refined, and layouts adapt to narrow screens. Device cards and dialogs can be used from the keyboard. The home page adds a decorative radar ripple that covers almost the whole screen. |
 | Large-file streaming | The sender limits the size of its WebRTC send queue. Supported browsers can write chunks to disk or to browser storage (OPFS), which can also stage large multi-file ZIP archives, so the full file does not stay in memory. |
 | Resume and retry saving | If both devices support resume and the receiver still has a checkpoint, select the original file again and accept the transfer on the receiving device. If saving fails after the transfer, you can retry while the staged file is still available, without sending it again. |
 | File integrity checks | When both devices support verification, the receiver checks each file with incremental SHA-256 before completing the transfer. Files from older peers can still be received but are marked as unverified. |

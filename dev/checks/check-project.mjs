@@ -158,7 +158,7 @@ function attributes(tag) {
 
 export function checkProject(root) {
     const errors = [];
-    const counts = { js: 0, json: 0, assets: 0 };
+    const counts = { js: 0, json: 0, assets: 0, i18n: 0 };
     const add = (where, message) => errors.push({ where, message });
     const read = path => readFileSync(join(root, path), 'utf8');
     const step = (where, check) => {
@@ -280,6 +280,54 @@ export function checkProject(root) {
         }
     });
 
+    // Static localization is declarative: `text` resolves the base key, every
+    // other listed attribute resolves `<key>_<attr>`, and a missing default
+    // value renders as an empty string after localization.js falls back to this
+    // bundle. Only keys referenced by the page are required here: unreferenced
+    // legacy keys and non-default locales keep their existing fallback behavior.
+    const defaultTranslations = json.get('public/lang/en.json');
+    const own = (object, name) => Object.prototype.hasOwnProperty.call(object, name);
+    const englishValue = (key, attr) => {
+        let node = defaultTranslations;
+        const parts = key.split('.');
+        for (const part of parts.slice(0, -1)) {
+            if (!isObject(node) || !own(node, part)) return undefined;
+            node = node[part];
+        }
+        const name = parts[parts.length - 1] + (attr === 'text' ? '' : `_${attr}`);
+        return isObject(node) && own(node, name) ? node[name] : undefined;
+    };
+    step(`${page} i18n`, () => {
+        for (const [name, tag] of startTags(read(page))) {
+            const attrs = attributes(tag);
+            if (!attrs.has('data-i18n-key')) continue;
+            const key = attrs.get('data-i18n-key');
+            const listed = attrs.get('data-i18n-attrs');
+            const where = `${page} <${name}>`;
+            if (!key.trim()) {
+                add(where, 'expected a non-empty data-i18n-key');
+                continue;
+            }
+            if (listed === undefined) {
+                add(where, `missing data-i18n-attrs for data-i18n-key "${key}"`);
+                continue;
+            }
+            const names = listed.split(' ');
+            if (names.some(attr => attr === '')) {
+                add(where, `expected no empty data-i18n-attrs entries for data-i18n-key "${key}"`);
+                continue;
+            }
+            for (const attr of names) {
+                counts.i18n++;
+                const lookup = attr === 'text' ? key : `${key}_${attr}`;
+                const value = englishValue(key, attr);
+                if (typeof value !== 'string' || value.trim() === '') {
+                    add(where, `missing or empty default translation "${lookup}" for data-i18n-key "${key}"`);
+                }
+            }
+        }
+    });
+
     const ui = 'public/scripts/ui.js';
     const notification = `${ui} notification icon`;
     step(notification, () => checkAsset(notification, readNotificationIcon(read(ui))));
@@ -290,6 +338,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const root = fileURLToPath(new URL('../../', import.meta.url));
     const { counts, errors } = checkProject(root);
     for (const { where, message } of errors) console.error(`${where}: ${message}`);
-    console.log(`Checked ${counts.js} JS files, ${counts.json} JSON files and ${counts.assets} asset references; ${errors.length} problem(s).`);
+    console.log(`Checked ${counts.js} JS files, ${counts.json} JSON files, ${counts.assets} asset references and ${counts.i18n} i18n bindings; ${errors.length} problem(s).`);
     if (errors.length) process.exitCode = 1;
 }

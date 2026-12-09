@@ -1,7 +1,14 @@
 importScripts('scripts/worker/opfs-download.js');
 
-const cacheVersion = 'v1.11.5-wispdrop.23';
+const cacheVersion = 'v1.11.5-wispdrop.24';
 const cacheTitle = `pairdrop-cache-${cacheVersion}`;
+// The shell generation makes each UI asset URL unique per release. A document that was
+// fetched from the network (private app queries bypass the cache) therefore cannot be
+// paired with assets cached for another generation: the older worker misses every
+// versioned key and takes the current generation from the network instead.
+// index.html declares the same token as data-shell-generation; both copies are kept in
+// step by dev/checks/pwa-shell-upgrade.mjs and the icon asset gate.
+const shellGeneration = cacheVersion.slice(1);
 const relativePathsToCache = [
     './',
     'index.html',
@@ -22,7 +29,6 @@ const relativePathsToCache = [
     'scripts/util.js',
     'scripts/vendor/sha256.js',
     'scripts/vendor/sha256.LICENSE.txt',
-    'scripts/worker/canvas-worker.js',
     'scripts/worker/opfs-download.js',
     'scripts/worker/opfs-writer.js',
     'scripts/libs/no-sleep.min.js',
@@ -38,7 +44,6 @@ const relativePathsToCache = [
     'images/android-chrome-512x512.png',
     'images/android-chrome-512x512-maskable.png',
     'images/apple-touch-icon.png',
-    'fonts/OpenSans/static/OpenSans-Medium.ttf',
     'lang/ar.json',
     'lang/az.json',
     'lang/be.json',
@@ -91,6 +96,24 @@ const relativePathsToCache = [
     'lang/zh-HK.json',
     'lang/zh-TW.json'
 ];
+// Assets whose bytes are identical across shell generations, or that are not part of the
+// UI shell at all: the offline document fallback, the manifest, binary media, and the
+// transfer workers (their script URLs are fixed by scripts/stream-writer.js and the
+// service worker's own importScripts, so they are keyed without a generation).
+const unversionedPathPrefixes = ['./', 'index.html', 'manifest.json', 'images/', 'sounds/', 'scripts/worker/'];
+const isVersionedPath = path =>
+    !unversionedPathPrefixes.some(prefix => path === prefix || path.startsWith(prefix));
+// Same paths, requested under the shell generation. The old worker keeps serving the
+// windows it opened from its own cache, where these keys are the previous tokens.
+const versionedPathsToCache = relativePathsToCache
+    .filter(isVersionedPath)
+    .map(path => `${path}?g=${shellGeneration}`);
+// What install stores: the shared (generation-independent) assets plus this generation's
+// versioned UI keys. Stores each asset once per cache; relativePathsToCache stays the
+// single declared inventory, so a new UI asset is versioned automatically.
+const precachePaths = relativePathsToCache
+    .filter(path => !isVersionedPath(path))
+    .concat(versionedPathsToCache);
 const relativePathsNotToCache = [
     'config'
 ]
@@ -104,10 +127,15 @@ self.addEventListener('install', function(event) {
         caches.open(cacheTitle)
             .then(function(cache) {
                 return cache
-                    .addAll(relativePathsToCache)
+                    .addAll(precachePaths)
                     .then(_ => {
                         console.log('All files cached for sw:', cacheVersion);
-                        self.skipWaiting();
+                        // Only a first install takes over at once. During an upgrade the
+                        // previous worker stays in charge of the windows it opened: taking
+                        // them over mid-life can mix two shell generations (an old document
+                        // with new styles or scripts). The new worker activates after the
+                        // last page of the previous generation has been released.
+                        if (!self.registration?.active) self.skipWaiting();
                     });
             })
     );

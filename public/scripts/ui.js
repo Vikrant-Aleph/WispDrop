@@ -52,6 +52,17 @@ class PeersUI {
         Events.on('peer-display-name-changed', e => this._onPeerDisplayNameChanged(e));
 
         Events.on('ws-config', e => this._evaluateRtcSupport(e.detail))
+
+        // Decoration only: anchor the full-screen radar ripples to the radar and
+        // keep them there when the first screen is resized, reflows or scrolls
+        // away, so a long device list never has the rings parked over it.
+        syncRadarHaloCenter();
+        Events.on('resize', syncRadarHaloCenter);
+        Events.on('scroll', syncRadarHaloCenter, {passive: true});
+        if ('ResizeObserver' in window) {
+            const center = $$('#center');
+            if (center) new ResizeObserver(syncRadarHaloCenter).observe(center);
+        }
     }
 
     _evaluateRtcSupport(wsConfig) {
@@ -431,14 +442,10 @@ class PeerUI {
     }
 
     html() {
-        let title= this._shareMode.active
-            ? Localization.getTranslation("peer-ui.click-to-send-share-mode", null, {descriptor: this._shareMode.descriptor})
-            : Localization.getTranslation("peer-ui.click-to-send");
-
         this.$el.innerHTML = `
-            <label class="column center pointer" title="${title}">
+            <label class="column center pointer" role="button" tabindex="0">
                 <input type="file" multiple/>
-                <x-icon>
+                <x-icon aria-hidden="true">
                     <div class="icon-wrapper" shadow="1">
                         <svg class="icon"><use xlink:href="#"/></svg>
                     </div>
@@ -453,8 +460,8 @@ class PeerUI {
                   <div class="circle right"></div>
                 </div>
                 <div class="device-descriptor">
-                    <div class="name font-subheading"></div>
-                    <div class="device-name font-body2"></div>
+                    <div class="name font-subheading" dir="auto"></div>
+                    <div class="device-name font-body2" dir="auto"></div>
                     <div class="status font-body2"></div>
                 </div>
             </label>
@@ -466,6 +473,7 @@ class PeerUI {
 
         this.$label = this.$el.querySelector('label');
         this.$input = this.$el.querySelector('input');
+        this.$label.addEventListener('keydown', event => this._onLabelKeyDown(event));
         this.$cancelReceive = this.$el.querySelector('[data-action="cancel-transfer"]');
         this.$cancelReceive.addEventListener('click', event => {
             event.stopPropagation();
@@ -581,6 +589,17 @@ class PeerUI {
         }
     }
 
+    _onLabelKeyDown(event) {
+        if (event.target !== this.$label || event.repeat || this.$el.hasAttribute('status')) return;
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            if (this._shareMode.active) this._onPointerDown(event);
+            else this.$input.click(); // Must run synchronously under the original key activation.
+        } else if (!this._shareMode.active && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
+            this._onRightClick(event);
+        }
+    }
+
     _onPointerDown(e) {
         // Prevents triggering of event twice on touch devices
         e.stopPropagation();
@@ -649,12 +668,16 @@ class PeerUI {
                 }[status];
 
                 this.$el.setAttribute('status', status);
+                this.$label.tabIndex = -1;
+                this.$label.setAttribute('aria-disabled', 'true');
                 this.$el.querySelector('.status').innerText = statusName;
                 this.currentStatus = status;
             }
         }
         else {
             this.$el.removeAttribute('status');
+            this.$label.tabIndex = 0;
+            this.$label.removeAttribute('aria-disabled');
             this.$el.querySelector('.status').innerHTML = '';
             progress = 0;
             this.currentStatus = null;
@@ -731,12 +754,18 @@ class Dialog {
         this.$el = $(id);
         this.$autoFocus = this.$el.querySelector('[autofocus]');
         this.$xBackground = this.$el.querySelector('x-background');
+        this.$panel = this.$el.querySelector('x-paper');
         this.$closeBtns = this.$el.querySelectorAll('[close]');
+        this.$returnFocus = null;
 
         this.$closeBtns.forEach(el => {
             el.addEventListener('click', _ => this.hide())
         });
 
+        if (this.$xBackground && !Dialog.tabHandlerInstalled) {
+            Dialog.tabHandlerInstalled = true;
+            Events.on('keydown', Dialog._containTab);
+        }
         Events.on('peer-disconnected', e => this._onPeerDisconnected(e.detail));
     }
 
@@ -744,15 +773,149 @@ class Dialog {
         return document.querySelectorAll('x-dialog[show]').length > 0;
     }
 
+    static _topModal() {
+        if (typeof document.querySelectorAll !== 'function') return null;
+        // Document order is not opening order; keep a monotonic token so a
+        // dialog opened over another one owns the Tab cycle and the isolation.
+        let top = null;
+        for (const background of document.querySelectorAll('x-dialog[show] x-background')) {
+            const dialog = background.closest('x-dialog');
+            if (!dialog) continue;
+            if (!top || (dialog._modalOrder || 0) >= (top._modalOrder || 0)) top = dialog;
+        }
+        return top;
+    }
+
+    static _contains(element, node) {
+        if (!node || !element) return false;
+        if (element === node) return true;
+        return typeof element.contains === 'function' && element.contains(node);
+    }
+
+    static _syncBackgroundIsolation() {
+        // Minimal test pages may not model a document tree at all.
+        if (!document.body || typeof document.querySelectorAll !== 'function') return;
+        // aria-modal alone does not stop a screen reader from browsing the page
+        // behind the overlay; make the whole background inert and hidden, and
+        // restore exactly the attribute values that existed before.
+        for (const record of Dialog._isolatedNodes || []) {
+            if (record.ariaHidden === null) record.node.removeAttribute('aria-hidden');
+            else record.node.setAttribute('aria-hidden', record.ariaHidden);
+            if (record.inert === null) record.node.removeAttribute('inert');
+            else record.node.setAttribute('inert', record.inert);
+        }
+        Dialog._isolatedNodes = [];
+
+        // Only the top overlay is lifted to the interactive layer: above the
+        // About page (34) so a real incoming request is never painted behind
+        // it, and below Toast (40). Everything else keeps the shared level 30,
+        // and the lift is removed again whenever the top dialog closes.
+        for (const background of document.querySelectorAll('x-dialog x-background')) {
+            background.style.removeProperty('z-index');
+        }
+
+        const top = Dialog._topModal();
+        if (!top) return;
+
+        const topBackground = top.querySelector('x-background');
+        if (topBackground) topBackground.style.zIndex = '36';
+
+        const chain = new Set();
+        for (let node = top; node && node !== document.body; node = node.parentElement) {
+            chain.add(node);
+        }
+
+        for (const node of document.body.children) {
+            if (chain.has(node)) continue;
+            // The toast is a live status region, not modal content: keep it
+            // announced for assistive tech, but it never takes initial focus.
+            if (node.classList.contains('toast-container')) continue;
+            if (['SCRIPT', 'STYLE', 'LINK', 'META', 'TEMPLATE'].includes(node.tagName)) continue;
+            const record = {
+                node,
+                ariaHidden: node.getAttribute('aria-hidden'),
+                inert: node.getAttribute('inert'),
+            };
+            node.setAttribute('aria-hidden', 'true');
+            node.setAttribute('inert', '');
+            Dialog._isolatedNodes.push(record);
+        }
+    }
+
+    static _isTextEntryElement(element) {
+        if (!(element instanceof HTMLElement)) return false;
+        if (element.isContentEditable) return true;
+        if (element.tagName === 'TEXTAREA') return true;
+        if (element.tagName !== 'INPUT') return false;
+        return !['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit'].includes(element.type);
+    }
+
+    static _restoreFocus(element) {
+        const dropFocus = () => {
+            const active = document.activeElement;
+            if (active && active !== document.body && typeof active.blur === 'function') active.blur();
+        };
+        const unavailable = !(element instanceof HTMLElement)
+            || element.isConnected === false
+            || (typeof element.hasAttribute === 'function' && element.hasAttribute('inert'))
+            || (typeof element.closest === 'function' && !!element.closest('[inert]'))
+            || (typeof element.getClientRects === 'function' && element.getClientRects().length === 0);
+        if (unavailable) {
+            dropFocus();
+            return;
+        }
+        if (element.disabled) {
+            dropFocus();
+            return;
+        }
+        // A restored text field would immediately open the on-screen keyboard on
+        // phones, so those keep focus at the page level instead.
+        if (window.isMobile && Dialog._isTextEntryElement(element)) {
+            dropFocus();
+            return;
+        }
+        element.focus({preventScroll: true});
+    }
+
+    static _containTab(event) {
+        if (event.key !== 'Tab' || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return;
+        const panel = Dialog._topModal()?.querySelector('x-paper');
+        if (!panel) return;
+        const controls = Array.from(panel.querySelectorAll('button, input, select, a[href], [contenteditable], [tabindex]'))
+            .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length);
+        const edge = event.shiftKey ? controls[0] : controls[controls.length - 1];
+        const active = document.activeElement;
+        if (controls.includes(active) && active !== edge) return;
+        if (panel.contains(active) && active !== panel && !controls.includes(active)) return;
+        event.preventDefault();
+        const next = event.shiftKey ? controls[controls.length - 1] : controls[0];
+        (next || panel).focus();
+    }
+
     show() {
         if (this.$xBackground) {
+            if (!this.isShown()) {
+                Dialog._modalOrderCounter = (Dialog._modalOrderCounter || 0) + 1;
+                this.$el._modalOrder = Dialog._modalOrderCounter;
+                const active = document.activeElement;
+                if (active && active !== document.body && !Dialog._contains(this.$el, active)) {
+                    this.$returnFocus = active;
+                }
+            }
             this.$xBackground.scrollTop = 0;
         }
 
         this.$el.setAttribute('show', true);
 
+        if (this.$xBackground) Dialog._syncBackgroundIsolation();
+
         if (!window.isMobile && this.$autoFocus) {
             this.$autoFocus.focus();
+        }
+        if (this.$panel && !Dialog._contains(this.$el, document.activeElement)) {
+            // Keep assistive tech and keyboard focus inside the modal even when
+            // there is no usable autofocus target yet (mobile or disabled input).
+            this.$panel.focus({preventScroll: true});
         }
     }
 
@@ -761,10 +924,16 @@ class Dialog {
     }
 
     hide() {
-        this.$el.removeAttribute('show');
-        if (!window.isMobile) {
-            document.activeElement.blur();
-            window.blur();
+        const wasShown = this.isShown();
+        const wasTop = wasShown && this.$xBackground && Dialog._topModal() === this.$el;
+        if (wasShown) this.$el.removeAttribute('show');
+        if (this.$xBackground && wasShown) {
+            Dialog._syncBackgroundIsolation();
+            const opener = this.$returnFocus;
+            this.$returnFocus = null;
+            // Hiding a dialog underneath another one must not move focus out of
+            // the dialog the user is actually working in.
+            if (wasTop) Dialog._restoreFocus(opener);
         }
         document.title = 'WispDrop | Transfer Files Cross-Platform. No Setup, No Signup.';
         changeFavicon("images/favicon-96x96.png");
@@ -818,19 +987,41 @@ class LanguageSelectDialog extends Dialog {
             : this.$el.querySelector(`.btn[value="${locale}"]`);
 
         this.currentLanguageBtn.classList.add("current");
+        this.currentLanguageBtn.setAttribute('aria-current', 'true');
 
         super.show();
+        if (!window.isMobile) this.currentLanguageBtn.focus({preventScroll: true});
+        if (!this.$returnFocus) {
+            this.$returnFocus = this.$languageSelectBtn.getClientRects().length ? this.$languageSelectBtn : $('expand');
+        }
+        this._revealCurrentLanguage();
+    }
+
+    _revealCurrentLanguage() {
+        // Scroll only the list itself. scrollIntoView() also scrolls the overlay
+        // on short screens and can push the dialog heading out of the viewport.
+        const list = this.$el.querySelector('.language-buttons');
+        if (!list) return;
+        const listBox = list.getBoundingClientRect();
+        const buttonBox = this.currentLanguageBtn.getBoundingClientRect();
+        if (buttonBox.top < listBox.top) {
+            list.scrollTop -= Math.ceil(listBox.top - buttonBox.top);
+        }
+        else if (buttonBox.bottom > listBox.bottom) {
+            list.scrollTop += Math.ceil(buttonBox.bottom - listBox.bottom);
+        }
     }
 
     hide() {
         this.currentLanguageBtn.classList.remove("current");
+        this.currentLanguageBtn.removeAttribute('aria-current');
 
         super.hide();
     }
 
     selectLanguage(e) {
-        e.preventDefault()
-        let languageCode = e.target.value;
+        e.preventDefault();
+        let languageCode = e.currentTarget.value;
 
         if (languageCode) {
             localStorage.setItem('language_code', languageCode);
@@ -1109,6 +1300,7 @@ class ReceiveFileDialog extends ReceiveDialog {
         if (batch.integrityApplicable) {
             const status = document.createElement('p');
             status.setAttribute('role', 'status');
+            status.setAttribute('data-tone', batch.integrityVerified ? 'success' : 'warning');
             status.textContent = Localization.getTranslation(batch.integrityVerified
                 ? 'notifications.file-integrity-passed' : 'notifications.file-integrity-unsupported');
             this.$previewBox.appendChild(status);
@@ -1174,6 +1366,7 @@ class ReceiveFileDialog extends ReceiveDialog {
     }
 
     _offerIndividualDownloads(batch, status) {
+        status.setAttribute('data-tone', 'danger');
         status.textContent = Localization.getTranslation('dialogs.zip-creation-failed');
         const fileList = document.createElement('select');
         fileList.setAttribute('aria-label', Localization.getTranslation('dialogs.choose-file-to-download'));
@@ -1795,8 +1988,8 @@ class EditPairedDevicesDialog extends Dialog {
 
     async _initDOM() {
         const pairedDeviceRemovedString = Localization.getTranslation("dialogs.paired-device-removed");
-        const unpairString = Localization.getTranslation("dialogs.unpair").toUpperCase();
-        const autoAcceptString = Localization.getTranslation("dialogs.auto-accept").toLowerCase();
+        const unpairString = Localization.getTranslation("dialogs.unpair");
+        const autoAcceptString = Localization.getTranslation("dialogs.auto-accept");
         const roomSecretsEntries = await PersistentStorage.getAllRoomSecretEntries();
 
         roomSecretsEntries
@@ -1805,32 +1998,50 @@ class EditPairedDevicesDialog extends Dialog {
                 $pairedDevice.classList.add("paired-device");
                 $pairedDevice.setAttribute('placeholder', pairedDeviceRemovedString);
 
-                $pairedDevice.innerHTML = `
-                    <div class="display-name">
-                        <span class="fw">
-                            ${roomSecretsEntry.display_name}
-                        </span>
-                    </div>
-                    <div class="device-name">
-                        <span class="fw">
-                            ${roomSecretsEntry.device_name}
-                        </span>
-                    </div>
-                    <div class="button-wrapper row fw center wrap">
-                        <div class="center grow">
-                            <span class="center wrap">
-                                ${autoAcceptString}
-                            </span>
-                            <label class="auto-accept switch pointer m-1">
-                                <input type="checkbox" ${roomSecretsEntry.auto_accept ? "checked" : ""}>
-                                <div class="slider round"></div>
-                            </label>
-                        </div>
-                        <button class="btn grow" type="button">${unpairString}</button>
-                    </div>`
+                // Build the row as DOM so stored names and translated labels are
+                // never parsed as markup or spliced into an HTML attribute.
+                const $displayName = document.createElement('div');
+                $displayName.classList.add('display-name');
+                const $displayNameValue = document.createElement('span');
+                $displayNameValue.classList.add('fw');
+                $displayNameValue.textContent = roomSecretsEntry.display_name;
+                $displayName.appendChild($displayNameValue);
 
-                $pairedDevice
-                    .querySelector('input[type="checkbox"]')
+                const $deviceName = document.createElement('div');
+                $deviceName.classList.add('device-name');
+                const $deviceNameValue = document.createElement('span');
+                $deviceNameValue.classList.add('fw');
+                $deviceNameValue.textContent = roomSecretsEntry.device_name;
+                $deviceName.appendChild($deviceNameValue);
+
+                const $buttonWrapper = document.createElement('div');
+                $buttonWrapper.classList.add('button-wrapper', 'row', 'fw', 'center', 'wrap');
+
+                const $autoAcceptWrapper = document.createElement('div');
+                $autoAcceptWrapper.classList.add('center', 'grow');
+                const $autoAcceptLabel = document.createElement('span');
+                $autoAcceptLabel.classList.add('center', 'wrap');
+                $autoAcceptLabel.textContent = autoAcceptString;
+                const $autoAcceptSwitch = document.createElement('label');
+                $autoAcceptSwitch.classList.add('auto-accept', 'switch', 'pointer', 'm-1');
+                const $autoAcceptInput = document.createElement('input');
+                $autoAcceptInput.type = 'checkbox';
+                $autoAcceptInput.checked = !!roomSecretsEntry.auto_accept;
+                $autoAcceptInput.setAttribute('aria-label', autoAcceptString);
+                const $autoAcceptSlider = document.createElement('div');
+                $autoAcceptSlider.classList.add('slider', 'round');
+                $autoAcceptSwitch.append($autoAcceptInput, $autoAcceptSlider);
+                $autoAcceptWrapper.append($autoAcceptLabel, $autoAcceptSwitch);
+
+                const $unpairButton = document.createElement('button');
+                $unpairButton.classList.add('btn', 'btn-danger', 'grow');
+                $unpairButton.type = 'button';
+                $unpairButton.textContent = unpairString;
+
+                $buttonWrapper.append($autoAcceptWrapper, $unpairButton);
+                $pairedDevice.append($displayName, $deviceName, $buttonWrapper);
+
+                $autoAcceptInput
                     .addEventListener('click', e => {
                         PersistentStorage
                             .updateRoomSecretAutoAccept(roomSecretsEntry.secret, e.target.checked)
@@ -1842,8 +2053,7 @@ class EditPairedDevicesDialog extends Dialog {
                             });
                     });
 
-                $pairedDevice
-                    .querySelector('button')
+                $unpairButton
                     .addEventListener('click', e => {
                         PersistentStorage
                             .deleteRoomSecret(roomSecretsEntry.secret)
@@ -2502,8 +2712,8 @@ class Base64Dialog extends Dialog {
         if (base64Text === 'paste') {
             // ?base64text=paste
             // base64 encoded string is ready to be pasted from clipboard
-            this.preparePasting('text');
             this.show();
+            this.preparePasting('text');
         }
         else if (base64Text === 'hash') {
             // ?base64text=hash#BASE64ENCODED
@@ -2524,8 +2734,8 @@ class Base64Dialog extends Dialog {
 
         if (base64Zip === 'paste') {
             // ?base64zip=paste || ?base64zip=true
-            this.preparePasting('files');
             this.show();
+            this.preparePasting('files');
         }
         else if (base64Zip === 'hash') {
             // ?base64zip=hash#BASE64ENCODED
@@ -2544,7 +2754,7 @@ class Base64Dialog extends Dialog {
             ? Localization.getTranslation("dialogs.base64-text")
             : Localization.getTranslation("dialogs.base64-files");
 
-        if (navigator.clipboard.readText) {
+        if (navigator.clipboard?.readText) {
             this.$pasteBtn.innerText = Localization.getTranslation("dialogs.base64-tap-to-paste", null, {type: translateType});
             this._clickCallback = _ => this.processClipboard(type);
             this.$pasteBtn.addEventListener('click', _ => this._clickCallback());
@@ -2676,6 +2886,7 @@ class Toast extends Dialog {
         super('toast');
         this.$closeBtn = this.$el.querySelector('.icon-button');
         this.$text = this.$el.querySelector('span');
+        this.$announcement = $('toast-announcement');
 
         this.$closeBtn.addEventListener('click', _ => this.hide());
         Events.on('notify-user', e => this._onNotify(e.detail));
@@ -2684,7 +2895,9 @@ class Toast extends Dialog {
 
     _onNotify(message) {
         if (this.hideTimeout) clearTimeout(this.hideTimeout);
-        this.$text.innerText = typeof message === "object" ? message.message : message;
+        const text = typeof message === "object" ? message.message : message;
+        this.$text.innerText = text;
+        if (this.$announcement) this.$announcement.textContent = text;
         this.show();
 
         if (typeof message === "object" && message.persistent) return;
@@ -2694,7 +2907,9 @@ class Toast extends Dialog {
 
     hide() {
         if (this.hideTimeout) clearTimeout(this.hideTimeout);
-        super.hide();
+        // A page status message must not blur a transfer dialog or reset its notification title.
+        this.$el.removeAttribute('show');
+        if (this.$announcement) this.$announcement.textContent = '';
     }
 }
 
@@ -2991,4 +3206,26 @@ class NoSleepUI {
             NoSleepUI._nosleep.disable();
         }
     }
+}
+
+// The full-screen ripple decoration is anchored to the radar, not to the
+// viewport, so it keeps its centre when the first screen changes size. Only
+// presentation is measured; discovery and networking are untouched.
+function syncRadarHaloCenter() {
+    const radar = $$('.radar');
+    if (!radar || typeof radar.getBoundingClientRect !== 'function') return;
+    const box = radar.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const root = document.documentElement;
+    if (!root?.style?.setProperty) return;
+    // The ripples are position:fixed, so these are viewport coordinates: adding
+    // window.scrollX/Y here would double the offset. Recomputing them on scroll
+    // moves the decoration out with the first screen instead of leaving it
+    // parked over the device list on a long page.
+    const x = Math.round(box.left + box.width / 2);
+    const y = Math.round(box.top + box.height / 2);
+    if (syncRadarHaloCenter._last === `${x},${y}`) return;
+    syncRadarHaloCenter._last = `${x},${y}`;
+    root.style.setProperty('--radar-halo-x', `${x}px`);
+    root.style.setProperty('--radar-halo-y', `${y}px`);
 }

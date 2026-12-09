@@ -20,7 +20,8 @@ const variants = {
     'apple-touch-icon.png': [180, 'opaque'],
     'mstile-150x150.png': [150, 'regular'],
 };
-const cacheName = 'pairdrop-cache-v1.11.5-wispdrop.23';
+const cacheName = 'pairdrop-cache-v1.11.5-wispdrop.24';
+const shellGeneration = '1.11.5-wispdrop.24';
 
 function decodePng(buffer) {
     assert.deepEqual([...buffer.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], 'PNG signature');
@@ -196,7 +197,91 @@ test('service worker precaches current icons and only deletes stale caches', asy
     assert.ok(!paths.includes('scripts/libs/heic2any.min.js'), 'removed decoder must not be precached');
     assert.ok(calls.skipped, 'installing worker activates immediately');
 
+    // The declared inventory is what a future release edits; the precached keys must be
+    // derived from it with the same generation rule, or an upgrade silently loses a URL.
+    const declared = [.../const relativePathsToCache = \[([\s\S]*?)\];/.exec(source)[1]
+        .matchAll(/'([^']+)'/g)].map(match => match[1]);
+    const shared = [.../const unversionedPathPrefixes = \[([\s\S]*?)\];/.exec(source)[1]
+        .matchAll(/'([^']+)'/g)].map(match => match[1]);
+    const isShared = path => shared.some(prefix => path === prefix || path.startsWith(prefix));
+    const expected = declared.map(path => isShared(path) ? path : `${path}?g=${shellGeneration}`).sort();
+    assert.deepEqual([...paths].sort(), expected, 'every declared asset is precached exactly once per generation');
+
     await dispatch('activate');
     assert.ok(calls.claimed, 'activate claims clients');
     assert.deepEqual(calls.deleted, staleCaches, 'only stale caches are deleted');
+});
+
+test('an update waits for the previous generation instead of taking over its windows', async () => {
+    const source = readText('public/service-worker.js');
+    const listeners = new Map();
+    const calls = {skipped: false, claimed: false};
+    const context = createContext({
+        self: {
+            addEventListener: (type, callback) => listeners.set(type, callback),
+            skipWaiting: () => { calls.skipped = true; },
+            // A previous worker is still active: this install is an upgrade.
+            registration: {scope: 'https://wispdrop.test/pairdrop/', active: {state: 'activated'}},
+        },
+        location: {href: 'https://wispdrop.test/pairdrop/service-worker.js'},
+        URL,
+        importScripts: () => {},
+        opfsDownload: {register() {}, route() { return false; }},
+        console: {log() {}, error() {}, warn() {}},
+        clients: {claim: async () => { calls.claimed = true; }},
+        caches: {
+            async open() {
+                return {async addAll() {}, async match() { return undefined; }, async put() {}};
+            },
+            async keys() { return ['pairdrop-cache-v1.11.5-wispdrop.23', cacheName]; },
+            async delete() { return true; },
+        },
+    });
+    runInContext(source, context);
+    const dispatch = type => {
+        const waits = [];
+        listeners.get(type)({waitUntil: promise => waits.push(promise)});
+        return Promise.all(waits);
+    };
+    await dispatch('install');
+    assert.equal(calls.skipped, false, 'an upgrade must not activate while old windows are open');
+    await dispatch('activate');
+    assert.ok(calls.claimed, 'the released generation still claims and cleans up on activation');
+});
+
+test('the shell generation is declared once and shared by markup, service worker and preloaded languages', () => {
+    const sw = readText('public/service-worker.js');
+    const list = /const relativePathsToCache = (\[[\s\S]*?\]);/.exec(sw)[1];
+    const paths = [...list.matchAll(/'([^']+)'/g)].map(match => match[1]);
+    const html = readText('public/index.html');
+
+    // One token per release, read by the worker from the same cache version.
+    assert.match(sw, new RegExp(`const cacheVersion = 'v${shellGeneration.replaceAll('.', '\\.')}';`));
+    assert.match(html, new RegExp(`data-shell-generation="${shellGeneration.replaceAll('.', '\\.')}"`));
+
+    // Every UI stylesheet, script and language URL in the markup is versioned, so a
+    // document cannot be served with assets cached for another generation.
+    const unversioned = new Set(['./', 'index.html', 'manifest.json']);
+    const shared = path => unversioned.has(path) || path.startsWith('images/') ||
+        path.startsWith('sounds/') || path.startsWith('scripts/worker/');
+    const referenced = [...html.matchAll(/(?:src|href)="((?:scripts|styles|lang)\/[^"]+)"/g)].map(match => match[1]);
+    assert.ok(referenced.length >= 6, 'markup still loads the shell scripts, styles and default language');
+    for (const url of referenced) {
+        const path = url.split('?')[0];
+        if (shared(path)) {
+            assert.ok(!url.includes('?g='), `${url} is shared and must stay unversioned`);
+        } else {
+            assert.ok(url.endsWith(`?g=${shellGeneration}`), `${url} must carry the shell generation`);
+        }
+    }
+
+    // The declared inventory that the worker precaches is covered by the same rule, so a
+    // future upgrade cannot version the markup while leaving a shell asset unversioned.
+    for (const path of paths) {
+        if (shared(path)) continue;
+        assert.ok(!path.includes('?'), `${path} must be declared without a query and get the generation appended`);
+    }
+    assert.ok(paths.includes('styles/styles-main.css'));
+    assert.ok(paths.includes('styles/styles-deferred.css'));
+    assert.ok(paths.includes('lang/en.json'));
 });

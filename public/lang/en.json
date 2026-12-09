@@ -1,4 +1,20 @@
 {
+    "interface": {
+        "tools": "WispDrop tools",
+        "more_title": "More tools",
+        "appearance_title": "Appearance",
+        "theme-system": "System",
+        "theme-light": "Light",
+        "theme-dark": "Dark",
+        "title": "Share across devices.",
+        "subtitle": "Send files and text right from your browser. No setup or signup.",
+        "devices": "Available devices",
+        "searching": "Looking for devices…",
+        "pair": "Pair devices",
+        "room": "Temporary room",
+        "lineage": "Built on:",
+        "notices": "Third-party notices and source"
+    },
     "header": {
         "about_title": "About WispDrop",
         "language-selector_title": "Set Language",
@@ -17,7 +33,7 @@
     },
     "instructions": {
         "no-peers_data-drop-bg": "Release to select recipient",
-        "no-peers-title": "Open WispDrop on other devices to send files",
+        "no-peers-title": "Open WispDrop on another device to get started.",
         "no-peers-subtitle": "Pair devices or enter a public room to be discoverable on other networks",
         "x-instructions_desktop": "Click to send files or right click to send a message",
         "x-instructions_mobile": "Tap to send files or long tap to send a message",
