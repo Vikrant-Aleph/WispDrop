@@ -19,6 +19,9 @@ import { createInflateRaw } from 'node:zlib';
 // Add --resume --memory <output.json> [--memory-size <MiB>] to sample the resumable OPFS transfer.
 // Add --ui for responsive UI assertions. Add --ui-screenshots to retain evidence in a new system temp directory.
 // Use --root <pre-UI checkout> --ui-baseline --ui-screenshots for comparable screenshots without candidate-only assertions.
+// --ui also samples the radar decoration per rendered frame from navigation to the first
+// interactive screen (T-0012 item 1) and measures its layout/style cost through CDP
+// (T-0012 item 2). Both are desktop headless Chromium measurements, not phone ones.
 const checkout = fileURLToPath(new URL('../..', import.meta.url));
 const options = { root: checkout, browser: process.env.BROWSER_BIN };
 for (let i = 2; i < process.argv.length; i++) {
@@ -74,6 +77,18 @@ let uiScreenshots;
 // must not change with peers (it is decoration, not discovery state).
 let radarPeerBaseline = null;
 let radarStillSignature = null;
+let radarBootFrameReport = null;
+// T-0012 item 1: the visual contract for every rendered frame, not only for the
+// settled state. The settle-based assertions below keep their own, tighter
+// final-state thresholds; this constant is added and never replaces them.
+const RADAR_FRAME_TOLERANCE = 2;
+// T-0012 item 2: how much layout/style work the decoration may still cause per
+// second of an otherwise idle page in this headless desktop Chromium. The counters
+// are CDP Performance.getMetrics (LayoutCount, RecalcStyleCount). A compositor-only
+// animation leaves these near zero; animating a layout property drives them at
+// roughly the frame rate. Neither number is a phone measurement.
+const RADAR_LAYOUT_BUDGET_PER_SECOND = 5;
+const RADAR_STYLE_BUDGET_PER_SECOND = 10;
 
 async function createUiEvidenceDirectory() {
     const temp = await realpath(tmpdir());
@@ -249,6 +264,121 @@ function observePage(hostAddresses) {
     };
 }
 
+// Injected before the document exists (alongside observePage): T-0012 item 1 records
+// the real rendered centre of .radar-core and of all eight .radar-ripple rings on
+// every animation frame, from the first document state to the first interactive
+// screen. Only getBoundingClientRect is read; nothing writes the product anchor,
+// forces a layout or sleeps, so a sample cannot "fix" what it measures.
+function observeRadarFrames() {
+    const probe = window.__radarFrames = {
+        initial: null, boot: null, finish: null, end: false, frames: [], milestones: [], errors: [],
+        console: { loaded: false, translated: false, deferred: false, hydrated: false },
+    };
+    const milestones = [
+        ['Initial translation successful.', 'translated'],
+        ['Load deferred assets...', 'deferred'],
+        ['UI hydrated.', 'hydrated'],
+    ];
+    const log = console.log;
+    console.log = function (...args) {
+        probe.console.loaded = true;
+        const text = String(args[0] ?? '');
+        for (const [needle, key] of milestones) if (text.includes(needle)) probe.console[key] = true;
+        return Reflect.apply(log, this, args);
+    };
+    const centre = element => {
+        const rect = element.getBoundingClientRect();
+        return rect.width || rect.height ? [rect.left + rect.width / 2, rect.top + rect.height / 2] : null;
+    };
+    const anchor = () => {
+        const style = document.documentElement?.style;
+        return style
+            ? [style.getPropertyValue('--radar-halo-x').trim(), style.getPropertyValue('--radar-halo-y').trim()]
+            : ['', ''];
+    };
+    const read = () => {
+        const radar = document.querySelector('.radar');
+        const core = document.querySelector('.radar-core');
+        const rings = [...document.querySelectorAll('.radar > .radar-ripple')];
+        const radarStyle = radar ? getComputedStyle(radar) : null;
+        // A frame is user-visible only when the decoration layer itself is painted
+        // and the ring is not concealed by the "anchor not measured yet" gate.
+        const layerVisible = !!radarStyle && Number(radarStyle.opacity) > 0.01 && radarStyle.visibility !== 'hidden'
+            && radarStyle.display !== 'none';
+        const ringVisible = rings.length ? getComputedStyle(rings[0]).visibility !== 'hidden' : false;
+        return {
+            t: performance.now(),
+            core: core ? centre(core) : null,
+            rings: rings.map(centre),
+            anchor: anchor(),
+            viewport: [innerWidth, innerHeight],
+            peers: document.querySelectorAll('x-peer').length,
+            visible: layerVisible && ringVisible,
+            haloReady: !!radar?.hasAttribute('data-halo-ready'),
+            hidden: document.visibilityState !== 'visible',
+        };
+    };
+    // The product's own "first screen is up" signal: load fired and the shell has
+    // already removed its opacity-0 gate from both #center and the radar.
+    const fading = () => !!document.querySelector('#center.opacity-0') || !!document.querySelector('.radar.opacity-0');
+    const complete = () => document.readyState === 'complete' && !fading();
+    const begin = () => {
+        if (probe.initial) return;
+        probe.initial = { ...read(), stage: 'initial' };
+        probe.timing = { begunAt: probe.initial.t, ticks: 0, lastTick: probe.initial.t, gaps: [] };
+        const deadline = performance.now() + 45_000;
+        let budget = 1800;
+        const tick = () => {
+            if (probe.end || budget-- < 0 || performance.now() > deadline) return;
+            try {
+                const sample = { ...read(), stage: 'frame' };
+                probe.frames.push(sample);
+                probe.timing.ticks = probe.frames.length;
+                probe.timing.gaps.push(Math.round(sample.t - probe.timing.lastTick));
+                probe.timing.lastTick = sample.t;
+                probe.timing.hidden = probe.timing.hidden || document.visibilityState !== 'visible';
+                if (!probe.boot && complete()) probe.boot = { ...sample, stage: 'boot' };
+            } catch (error) {
+                // A sample must never silently stop the chain: a dead probe would look
+                // like "no frames" instead of "the probe broke".
+                probe.errors.push(`frame ${probe.frames.length}: ${error?.message ?? error}`);
+                return;
+            }
+            requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+    };
+    // Start at document_start, not at DOMContentLoaded: the frames that matter most
+    // are the ones before the parser reaches the radar, and they only exist in the
+    // first paint. read() tolerates a missing <html>/<body>.
+    begin();
+    window.addEventListener('load', () => probe.milestones.push({ at: 'load', ...read() }), { once: true });
+    window.addEventListener('error', event => probe.errors.push(`${event.message} @${event.filename}:${event.lineno}`));
+    window.addEventListener('unhandledrejection', event => probe.errors.push(String(event.reason?.message ?? event.reason)));
+    const reach = selector => {
+        const element = document.querySelector(selector);
+        if (!element) return { missing: selector };
+        element.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+        const rect = element.getBoundingClientRect();
+        const x = rect.left + rect.width / 2;
+        const y = rect.top + rect.height / 2;
+        const hit = x >= 0 && y >= 0 && x < innerWidth && y < innerHeight ? document.elementFromPoint(x, y) : null;
+        return { reachable: !!hit && (hit === element || element.contains(hit)) };
+    };
+    window.__radarFramesFinish = () => {
+        if (!probe.end) {
+            const sample = { ...read(), stage: 'finish' };
+            sample.reach = { displayName: reach('#display-name'), pair: reach('#pair-device') };
+            sample.coreVisible = !!document.querySelector('.radar-core')?.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+            scrollTo({ top: 0, behavior: 'instant' });
+            probe.finish = sample;
+            probe.frames.push(sample);
+            probe.end = true;
+        }
+        return probe;
+    };
+}
+
 async function openBrowser(name, port, proxyPort, locale, guardToken, path = guardToken ? '/?init=pair' : '/') {
     const profile = join(work, name);
     const downloads = join(profile, 'downloads');
@@ -293,6 +423,8 @@ async function openBrowser(name, port, proxyPort, locale, guardToken, path = gua
     await cdp.send('Network.setUserAgentOverride', { userAgent, acceptLanguage: `${locale},en;q=0.9` });
     await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
     await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${observePage})(${JSON.stringify(localAddresses)})` });
+    // Installed before the navigation below, so the first document frame is sampled.
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${observeRadarFrames})()` });
     const navigation = await cdp.send('Page.navigate', { url: `http://${loopback}:${port}${path}` });
     assert.equal(navigation.errorText, undefined);
     await waitFor(`${name} document`, () => cdp.eval(`location.port === '${port}' && document.readyState === 'complete'`));
@@ -448,6 +580,365 @@ function assertRadarMoving(motion, label, { rings = 8, cycle = 16_000 } = {}) {
     assert(largest > 0, `${label}: the ring spacing must be positive`);
 }
 
+// Distance between the visible core centre and the worst ring centre of one sample.
+// Null means the sample itself is unusable (no core or no rendered ring box).
+function radarFrameDeviation(sample) {
+    if (!Array.isArray(sample?.core) || !Array.isArray(sample.rings) || sample.rings.length !== 8) return null;
+    let worst = 0;
+    for (const ring of sample.rings) {
+        if (!Array.isArray(ring)) return null;
+        worst = Math.max(worst, Math.abs(ring[0] - sample.core[0]), Math.abs(ring[1] - sample.core[1]));
+    }
+    return worst;
+}
+
+function summarizeRadarFrames(run) {
+    const samples = [];
+    if (run?.initial) samples.push(run.initial);
+    for (const frame of run?.frames ?? []) samples.push(frame);
+    // The boot sample is the first frame where the shell was complete and faded in.
+    // It is stored separately from the frame log, so it must be merged back in or
+    // the first-screen assertion would never see it.
+    if (run?.boot && !samples.includes(run.boot)) samples.push(run.boot);
+    // A frame whose core or a ring still has no rendered box cannot be judged for
+    // concentricity; it is counted and reported (unmeasurable), never treated as a pass.
+    const mapped = samples.map(sample => ({
+        stage: sample.stage,
+        t: Math.round(sample.t ?? 0),
+        core: sample.core,
+        anchor: sample.anchor,
+        viewport: sample.viewport,
+        peers: sample.peers,
+        visible: sample.visible !== false,
+        haloReady: sample.haloReady,
+        ringCount: Array.isArray(sample.rings) ? sample.rings.length : 0,
+        reach: sample.reach,
+        coreVisible: sample.coreVisible,
+        deviation: radarFrameDeviation(sample),
+    }));
+    // The visual contract (AC-001) is about frames the user can actually see. A
+    // sample taken while the layer is still concealed (shell fading in, or the
+    // "anchor not measured yet" gate) is reported as gated, not as a pass.
+    const visible = mapped.filter(sample => sample.visible);
+    const gated = mapped.filter(sample => !sample.visible);
+    const judged = visible.filter(sample => sample.deviation !== null);
+    const unmeasurable = visible.length - judged.length;
+    const deviations = judged.map(sample => sample.deviation);
+    const broken = judged.filter(sample => sample.deviation > RADAR_FRAME_TOLERANCE || sample.ringCount !== 8);
+    // A gated frame that was already positioned correctly is not a defect; a gated
+    // frame is only interesting because it must not become a visible wrong frame.
+    const firstVisible = visible[0] ?? null;
+    return {
+        samples: mapped.length,
+        visible: visible.length,
+        gated: gated.length,
+        judged: judged.length,
+        unmeasurable,
+        firstVisible,
+        frames: visible.filter(sample => sample.stage === 'frame' || sample.stage === 'finish').length,
+        spanMs: mapped.length > 1 ? Math.round(mapped.at(-1).t - mapped[0].t) : 0,
+        worst: deviations.length ? Math.max(...deviations) : null,
+        worstSample: [...judged].sort((left, right) => right.deviation - left.deviation)[0] ?? null,
+        broken,
+        boot: judged.find(sample => sample.stage === 'boot') ?? null,
+        finish: mapped.find(sample => sample.stage === 'finish') ?? null,
+        milestones: run?.milestones ?? [],
+        errors: run?.errors ?? [],
+        console: run?.console ?? {},
+    };
+}
+
+// Per-frame contract for the decoration once it is on screen. It deliberately
+// reports the first offending frame and the boot frame, because the defect it
+// guards against is "wrong first, corrected later": a final-state-only assertion
+// cannot see that.
+function assertRadarFrames(run, label, { requireBoot = true } = {}) {
+    assert(run, `${label}: the per-frame radar probe must be installed before navigation`);
+    const summary = summarizeRadarFrames(run);
+    assert.deepEqual(summary.errors, [], `${label}: the page must not throw while the decoration is anchored (${JSON.stringify(summary.errors)})`);
+    assert(summary.errors.length === 0,
+        `${label}: the probe reported errors instead of sampling (${JSON.stringify(summary.errors)})`);
+    // The number of frames is bounded by what the renderer actually produced: a boot
+    // that blocks the main thread for 300 ms genuinely paints few frames. Coverage is
+    // therefore asserted as "started before navigation, saw the interactive screen,
+    // and judged every frame it got" -- the state-change windows below prove the probe
+    // keeps sampling at full rate once the page is idle.
+    assert(summary.samples >= 3,
+        `${label}: only ${summary.samples} frame sample(s) were captured; the probe must see the boot frames `
+        + `(${JSON.stringify({ frames: run?.frames?.length ?? 0, initial: !!run?.initial, boot: !!run?.boot,
+            halted: run?.end, milestones: run?.milestones?.length ?? 0, errors: summary.errors,
+            timing: run?.timing, visibility: run?.visibility ?? null })})`);
+    assert(summary.judged >= 2,
+        `${label}: only ${summary.judged} of ${summary.visible} visible frame(s) had a rendered core and eight rings; `
+        + `the first-screen samples must be judgeable (${summary.unmeasurable} not yet laid out, ${summary.gated} gated)`);
+    assert(summary.unmeasurable <= Math.max(2, Math.round(Math.max(1, summary.visible) * 0.25)),
+        `${label}: ${summary.unmeasurable} of ${summary.visible} visible frame(s) had no rendered centre, which hides real drift`);
+    // AC-001 in its strongest form: the very first frame the user can see must
+    // already be concentric, because "wrong first, corrected later" is exactly the
+    // defect. This is the assertion a final-state-only check cannot make.
+    assert(summary.firstVisible, `${label}: no visible decoration frame was sampled`);
+    assert(summary.firstVisible.deviation !== null && summary.firstVisible.deviation <= RADAR_FRAME_TOLERANCE,
+        `${label}: the FIRST visible frame must already be concentric (${JSON.stringify(summary.firstVisible)})`);
+    assert.equal(summary.firstVisible.ringCount, 8,
+        `${label}: the first visible frame must already show all eight rings (${summary.firstVisible.ringCount})`);
+    assert(summary.spanMs >= 30, `${label}: the samples must span real wall-clock time (${summary.spanMs} ms)`);
+    assert.equal(summary.broken.length, 0,
+        `${label}: every rendered frame must keep all eight rings on the .radar-core centre within ${RADAR_FRAME_TOLERANCE}px, `
+        + `but ${summary.broken.length} of ${summary.samples} sample(s) missed it `
+        + `(worst ${summary.worst?.toFixed(2)} px at ${summary.worstSample?.t} ms, `
+        + `anchor ${JSON.stringify(summary.worstSample?.anchor)}, first offence ${JSON.stringify({
+            t: summary.broken[0]?.t, stage: summary.broken[0]?.stage, deviation: summary.broken[0]?.deviation,
+            rings: summary.broken[0]?.ringCount, anchor: summary.broken[0]?.anchor,
+        })})`);
+    if (requireBoot) {
+        assert(summary.boot, `${label}: the probe never observed the first interactive screen (readyState complete + shell faded in)`);
+        assert.equal(summary.boot.deviation !== null && summary.boot.deviation <= RADAR_FRAME_TOLERANCE, true,
+            `${label}: the first interactive frame must already be concentric (${JSON.stringify(summary.boot)})`);
+        const finish = summary.finish;
+        assert(finish, `${label}: the probe must record one final sample`);
+        assert.equal(finish.ringCount, 8, `${label}: eight rings must still exist at the first interactive screen`);
+        assert.equal(finish.reach?.pair?.reachable, true,
+            `${label}: the pairing control must be interactive at the first screen (${JSON.stringify(finish.reach)})`);
+        assert.equal(finish.reach?.displayName?.reachable, true,
+            `${label}: the display-name control must be interactive at the first screen (${JSON.stringify(finish.reach)})`);
+        assert.equal(finish.coreVisible, true, `${label}: the core must be visible at the first interactive screen`);
+    }
+    return summary;
+}
+
+async function uiRadarBootFrames(context, label) {
+    // A short tail past the interactive signal so the settled first screen is sampled
+    // too. Frames after interactive must stay concentric, and a machine with a long
+    // blocking boot task then still yields more than the bare minimum.
+    await delay(250);
+    const run = await context.cdp.eval('window.__radarFramesFinish ? window.__radarFramesFinish() : null');
+    const summary = assertRadarFrames(run, label);
+    radarBootFrameReport = summary;
+    console.log(`PASS: ${label}: ${summary.samples} frame(s) sampled over ${summary.spanMs} ms from navigation to the first `
+        + `interactive screen (${summary.visible} visible, ${summary.gated} gated, ${summary.unmeasurable} unmeasurable); `
+        + `worst ring-to-core offset among visible frames ${summary.worst?.toFixed(2)} px `
+        + `(${RADAR_FRAME_TOLERANCE} px allowed, ${summary.broken.length} offending); `
+        + `first visible frame at ${summary.firstVisible?.t} ms was ${summary.firstVisible?.deviation?.toFixed(2)} px `
+        + `(anchor ${JSON.stringify(summary.firstVisible?.anchor)}, halo-ready ${summary.firstVisible?.haloReady}); `
+        + `boot frame at ${summary.boot?.t} ms was ${summary.boot?.deviation?.toFixed(2)} px; `
+        + `console milestones ${JSON.stringify(summary.console)}`);
+    return summary;
+}
+
+// A separate per-frame window for state changes that happen after the boot, such
+// as the first real peer arriving or the last one leaving. Node-side actions (for
+// example closing another profile) can happen while this window is open.
+const radarFrameReader = `(() => {
+    const centre = element => {
+        const rect = element.getBoundingClientRect();
+        return rect.width || rect.height ? [rect.left + rect.width / 2, rect.top + rect.height / 2] : null;
+    };
+    const root = document.documentElement;
+    const core = document.querySelector('.radar-core');
+    const radar = document.querySelector('.radar');
+    const rings = [...document.querySelectorAll('.radar > .radar-ripple')];
+    const radarStyle = radar ? getComputedStyle(radar) : null;
+    const layerVisible = !!radarStyle && Number(radarStyle.opacity) > 0.01 && radarStyle.visibility !== 'hidden'
+        && radarStyle.display !== 'none';
+    return {
+        t: performance.now(),
+        core: core ? centre(core) : null,
+        rings: rings.map(centre),
+        anchor: [root.style.getPropertyValue('--radar-halo-x').trim(), root.style.getPropertyValue('--radar-halo-y').trim()],
+        peers: document.querySelectorAll('x-peer').length,
+        visible: layerVisible && (rings.length ? getComputedStyle(rings[0]).visibility !== 'hidden' : false),
+        haloReady: !!radar?.hasAttribute('data-halo-ready'),
+        empty: !!document.querySelector('x-no-peers')?.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }),
+    };
+})()`;
+
+async function uiRadarFrameWindowStart(context) {
+    await context.cdp.eval(`(() => {
+        const read = () => ${radarFrameReader};
+        window.__radarWindow = { samples: [read()], stop: false };
+        const tick = () => {
+            if (window.__radarWindow.stop) return;
+            window.__radarWindow.samples.push(read());
+            requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+    })()`);
+}
+
+async function uiRadarFrameWindowStop(context) {
+    return context.cdp.eval(`(() => {
+        window.__radarWindow.stop = true;
+        window.__radarWindow.samples.push(${radarFrameReader});
+        return window.__radarWindow.samples;
+    })()`);
+}
+
+function assertRadarFrameWindow(samples, label, { transition } = {}) {
+    assert(Array.isArray(samples) && samples.length >= 6,
+        `${label}: the state-change window must sample real frames (${samples?.length ?? 0})`);
+    const summary = summarizeRadarFrames({ frames: samples });
+    assert(summary.visible >= 4,
+        `${label}: the decoration must stay visible across the state change (${summary.visible} of ${summary.samples} frames)`);
+    assert.equal(summary.broken.length, 0,
+        `${label}: every visible frame of the state change must keep the rings on the core within ${RADAR_FRAME_TOLERANCE}px `
+        + `(${summary.broken.length}/${summary.visible} visible frame(s) missed; worst ${summary.worst?.toFixed(2)} px `
+        + `at ${summary.worstSample?.t} ms, anchor ${JSON.stringify(summary.worstSample?.anchor)})`);
+    if (transition) {
+        const before = samples.filter(sample => sample.peers === transition.before).length;
+        const after = samples.filter(sample => sample.peers === transition.after).length;
+        assert(before > 0 && after > 0,
+            `${label}: the window must contain frames on both sides of the change (${JSON.stringify({
+                before: transition.before, after: transition.after,
+                peers: samples.map(sample => sample.peers),
+            })})`);
+    }
+    return summary;
+}
+
+// CDP Performance.getMetrics is a per-target counter set; sampling it before and
+// after a wall-clock window gives the main-thread layout/style work caused while
+// the decoration animates. Every number here is measured, never assumed.
+async function uiPerformanceWindow(cdp, { samples = 6, sampleMs = 170 } = {}) {
+    const read = async () => {
+        const { metrics } = await cdp.send('Performance.getMetrics');
+        const value = name => metrics.find(metric => metric.name === name)?.value ?? null;
+        return {
+            at: value('Timestamp'), layout: value('LayoutCount'), style: value('RecalcStyleCount'),
+            task: value('TaskDuration'), script: value('ScriptDuration'),
+        };
+    };
+    const start = await read();
+    const windows = [];
+    let previous = start;
+    for (let index = 0; index < samples; index++) {
+        await delay(sampleMs);
+        const next = await read();
+        windows.push({
+            ms: Math.round((next.at - previous.at) * 1000),
+            layout: next.layout - previous.layout,
+            style: next.style - previous.style,
+            taskMs: Math.round((next.task - previous.task) * 1000),
+            scriptMs: Math.round((next.script - previous.script) * 1000),
+        });
+        previous = next;
+    }
+    const elapsedMs = Math.max(1, (previous.at - start.at) * 1000);
+    const layout = previous.layout - start.layout;
+    const style = previous.style - start.style;
+    return {
+        elapsedMs: Math.round(elapsedMs), windows, layout, style,
+        layoutPerSecond: layout / (elapsedMs / 1000),
+        stylePerSecond: style / (elapsedMs / 1000),
+    };
+}
+
+async function uiRadarLayoutCost(context) {
+    phase = 'UI radar animation main-thread layout/style cost (CDP Performance.getMetrics)';
+    const { cdp } = context;
+    await cdp.send('Performance.enable');
+    const running = await uiPerformanceWindow(cdp);
+    // Canary: prove the counters can actually see layout work before trusting a
+    // zero. A padding toggle plus a forced read lays the document out once per frame.
+    await cdp.eval(`(() => {
+        const body = document.body;
+        const previous = body.style.paddingTop;
+        window.__layoutCanary = { stop: false, previous };
+        const tick = () => {
+            if (window.__layoutCanary.stop) return;
+            body.style.paddingTop = body.style.paddingTop === '1px' ? '0px' : '1px';
+            void body.offsetHeight;
+            requestAnimationFrame(tick);
+        };
+        tick();
+    })()`);
+    const canary = await uiPerformanceWindow(cdp, { samples: 4, sampleMs: 170 });
+    await cdp.eval(`(() => {
+        window.__layoutCanary.stop = true;
+        document.body.style.paddingTop = window.__layoutCanary.previous || '';
+        delete window.__layoutCanary;
+    })()`);
+    // Pause the product animations to separate "cost of the decoration" from
+    // "cost of the rest of the idle page"; the same profile and viewport stay.
+    const pausedCount = await cdp.eval(`(() => {
+        const animations = document.getAnimations().filter(animation => animation.animationName === 'radar-ripple');
+        for (const animation of animations) animation.pause();
+        return animations.length;
+    })()`);
+    assert(pausedCount >= 8, `the layout-cost baseline must pause the eight real radar animations (${pausedCount})`);
+    const paused = await uiPerformanceWindow(cdp);
+    await uiRadarResume(context);
+    const resumed = await uiPerformanceWindow(cdp);
+    assert.equal(await cdp.eval(`document.getAnimations().filter(animation => animation.animationName === 'radar-ripple'
+        && animation.playState === 'running').length`), 8, 'the layout-cost baseline must leave the eight waves running again');
+
+    // The canary must move the counters, otherwise a zero below is not evidence.
+    assert(canary.layoutPerSecond >= 20,
+        `the layout counter must observe the forced-layout canary (${canary.layoutPerSecond.toFixed(1)} layouts/s)`);
+    // Measured, reported, then gated: animating a box size drives a layout per
+    // frame; a compositor-only animation does not. Desktop headless Chromium with
+    // a 390 px CSS viewport is not a phone measurement.
+    assert(running.layoutPerSecond <= RADAR_LAYOUT_BUDGET_PER_SECOND,
+        `the decoration must not lay the page out every frame: ${running.layout.toFixed(0)} layout(s) in ${running.elapsedMs} ms `
+        + `(${running.layoutPerSecond.toFixed(1)}/s, budget ${RADAR_LAYOUT_BUDGET_PER_SECOND}/s); windows ${JSON.stringify(running.windows)}`);
+    assert(resumed.layoutPerSecond <= RADAR_LAYOUT_BUDGET_PER_SECOND,
+        `the resumed decoration must stay inside the layout budget (${resumed.layoutPerSecond.toFixed(1)}/s, `
+        + `budget ${RADAR_LAYOUT_BUDGET_PER_SECOND}/s); windows ${JSON.stringify(resumed.windows)}`);
+    assert(running.stylePerSecond <= RADAR_STYLE_BUDGET_PER_SECOND,
+        `the decoration must not recalculate style every frame: ${running.stylePerSecond.toFixed(1)}/s, `
+        + `budget ${RADAR_STYLE_BUDGET_PER_SECOND}/s`);
+    console.log(`PASS: radar animation cost in headless desktop Chromium at a 390x800 CSS viewport (NOT a phone): `
+        + `running ${running.layout} layout(s)/${running.style} style recalc(s) in ${running.elapsedMs} ms `
+        + `(${running.layoutPerSecond.toFixed(2)} layouts/s, ${running.stylePerSecond.toFixed(2)} style recalc/s); `
+        + `frames paused baseline ${paused.layout} layout(s) in ${paused.elapsedMs} ms (${paused.layoutPerSecond.toFixed(2)}/s); `
+        + `resumed ${resumed.layout}/${resumed.elapsedMs} ms (${resumed.layoutPerSecond.toFixed(2)}/s); `
+        + `forced-layout canary ${canary.layout} layout(s) in ${canary.elapsedMs} ms (${canary.layoutPerSecond.toFixed(1)}/s); `
+        + `windows ${JSON.stringify(running.windows)}`);
+    return { running, paused, resumed, canary };
+}
+
+// Negative control for the frame window used at peer arrival/departure: prove it
+// rejects a stale anchor instead of silently accepting whatever it samples. Only
+// the product's own inline custom properties are touched and restored exactly.
+async function uiRadarFrameWindowSelfCheck(context) {
+    const health = await context.cdp.eval(`(() => {
+        const root = document.documentElement;
+        const box = document.querySelector('.radar-core').getBoundingClientRect();
+        return {
+            anchor: [root.style.getPropertyValue('--radar-halo-x'), root.style.getPropertyValue('--radar-halo-y')],
+            centre: [Math.round(box.left + box.width / 2), Math.round(box.top + box.height / 2)],
+        };
+    })()`);
+    await uiRadarFrameWindowStart(context);
+    await delay(260);
+    const healthy = await uiRadarFrameWindowStop(context);
+    const healthySummary = assertRadarFrameWindow(healthy, 'self-check: live anchor frame window');
+
+    const stale = [health.centre[0] + 140, health.centre[1] + 90];
+    await context.cdp.eval(`(() => {
+        const root = document.documentElement;
+        root.style.setProperty('--radar-halo-x', '${stale[0]}px');
+        root.style.setProperty('--radar-halo-y', '${stale[1]}px');
+    })()`);
+    await uiRadarFrameWindowStart(context);
+    await delay(260);
+    const displaced = summarizeRadarFrames({ frames: await uiRadarFrameWindowStop(context) });
+    assert(displaced.broken.length > 0,
+        `the frame window must reject a stale anchor instead of passing (${JSON.stringify({ worst: displaced.worst, samples: displaced.samples })})`);
+
+    await context.cdp.eval(`(() => {
+        const root = document.documentElement;
+        root.style.setProperty('--radar-halo-x', ${JSON.stringify(health.anchor[0])});
+        root.style.setProperty('--radar-halo-y', ${JSON.stringify(health.anchor[1])});
+    })()`);
+    await uiRadarFrameWindowStart(context);
+    await delay(260);
+    const restored = await uiRadarFrameWindowStop(context);
+    const restoredSummary = assertRadarFrameWindow(restored, 'self-check: restored anchor frame window');
+    console.log(`PASS: frame-window self-check: live anchor all ${healthySummary.samples} frames within `
+        + `${RADAR_FRAME_TOLERANCE}px; forced ${stale.join('/')} rejected in ${displaced.broken.length}/${displaced.samples} frame(s) `
+        + `(worst ${displaced.worst?.toFixed(2)} px); restore ${health.anchor.join('/')} accepted again `
+        + `(${restoredSummary.samples} frames, worst ${restoredSummary.worst?.toFixed(2)} px)`);
+}
 
 async function uiStill(context, name) {
     if (!uiScreenshots) return;
@@ -459,6 +950,55 @@ async function uiStill(context, name) {
     })()`);
     const { data } = await context.cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: false });
     await writeFile(join(uiScreenshots, `${name}.png`), Buffer.from(data, 'base64'), { flag: 'wx' });
+}
+
+// Side-by-side pre/post evidence for the T-0012 visual change. The comparison is
+// only meaningful when both runs use the same profile generation, so the caller
+// names the phase explicitly. It reports measured differences; it never decides
+// that a difference is acceptable.
+async function uiPhaseCapture(context, name, progress) {
+    // One shared wall-clock instant for every ring, at the same phase in both runs.
+    await context.cdp.eval(`(async () => {
+        const animations = document.getAnimations().filter(animation => animation.animationName === 'radar-ripple');
+        for (const animation of animations) {
+            animation.pause();
+            animation.currentTime = animation.effect.getComputedTiming().duration * ${progress};
+        }
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    })()`);
+    try {
+        const read = await context.cdp.eval(`(() => {
+            const rings = [...document.querySelectorAll('.radar > .radar-ripple')];
+            const vmax = Math.max(innerWidth, innerHeight);
+            return rings.map(ring => {
+                const style = getComputedStyle(ring);
+                const scale = Number(style.scale.split(' ')[0]) || 1;
+                const box = ring.getBoundingClientRect();
+                return {
+                    opacity: Number(style.opacity),
+                    diameter: Math.round(box.width * 100) / 100,
+                    diameterFraction: Math.round((box.width / (0.92 * vmax)) * 1000) / 1000,
+                    sourceBorder: parseFloat(style.borderTopWidth),
+                    renderedStroke: Math.round(parseFloat(style.borderTopWidth) * scale * 1000) / 1000,
+                };
+            });
+        })()`);
+        if (uiScreenshots) {
+            const { data } = await context.cdp.send('Page.captureScreenshot',
+                { format: 'png', fromSurface: true, captureBeyondViewport: false });
+            await writeFile(join(uiScreenshots, `${name}.png`), Buffer.from(data, 'base64'), { flag: 'wx' });
+        }
+        const run = options.uiBaseline ? 'baseline' : 'candidate';
+        const border = [...new Set(read.map(ring => ring.sourceBorder))];
+        const stroke = [Math.min(...read.map(ring => ring.renderedStroke)), Math.max(...read.map(ring => ring.renderedStroke))];
+        console.log(`RADAR PHASE ${run} ${name} @${progress}: source border ${JSON.stringify(border)}, `
+            + `rendered stroke ${stroke[0]}–${stroke[1]} px, `
+            + `diameter fractions ${JSON.stringify(read.map(ring => ring.diameterFraction))}, `
+            + `opacities ${JSON.stringify(read.map(ring => ring.opacity))}`);
+        return read;
+    } finally {
+        await uiRadarResume(context);
+    }
 }
 
 async function uiKey(context, key, vk, modifiers = 0) {
@@ -664,7 +1204,10 @@ async function uiRadarKeyframes(context) {
             for (const rule of rules) {
                 if (rule.type !== CSSRule.KEYFRAMES_RULE || rule.name !== 'radar-ripple') continue;
                 for (const frame of rule.cssRules) {
-                    frames.push({ key: frame.keyText, inlineSize: frame.style.inlineSize, opacity: frame.style.opacity });
+                    frames.push({ key: frame.keyText, inlineSize: frame.style.inlineSize, opacity: frame.style.opacity,
+                        scale: frame.style.scale, width: frame.style.width, height: frame.style.height,
+                        top: frame.style.top, left: frame.style.left, margin: frame.style.margin,
+                        padding: frame.style.padding });
                 }
             }
         }
@@ -673,14 +1216,18 @@ async function uiRadarKeyframes(context) {
 }
 
 async function uiRadarRead(context) {
-    // Every wave reads its own computed box; nothing here trusts a duplicated constant.
+    // Every wave reads its own RENDERED box. With the composited scale (T-0012
+    // REQ-003) the computed width stays at 92vmax for all eight rings, so only the
+    // rendered box shows the real diameter the viewer sees.
     return context.cdp.eval(`(() => {
         const rings = [...document.querySelectorAll('.radar > .radar-ripple')];
         return {
             rings: rings.map(ring => {
                 const style = getComputedStyle(ring);
                 const box = ring.getBoundingClientRect();
-                return { opacity: Number(style.opacity), size: parseFloat(style.width), rendered: box.width,
+                const scale = Number(style.scale.split(' ')[0]) || 1;
+                return { opacity: Number(style.opacity), size: box.width, layout: parseFloat(style.width),
+                    scale, stroke: parseFloat(style.borderTopWidth) * scale, rendered: box.width,
                     animation: style.animationName, delay: style.animationDelay, display: style.display };
             }),
             vmax: Math.max(innerWidth, innerHeight),
@@ -796,7 +1343,17 @@ async function uiRadarPortion(context, width, theme) {
             borderColors: [...new Set(styles.map(style => style.borderTopColor))],
             radiuses: [...new Set(styles.map(style => style.borderTopLeftRadius))],
             translates: [...new Set(styles.map(style => style.translate))],
+            // The visual diameter comes from the rendered box, because the animated
+            // scale (T-0012 REQ-003) shrinks the box without changing its layout
+            // width. The pre-T-0012 baseline grows the layout box instead, so there
+            // both numbers are equal; keeping both lets each branch assert its own
+            // contract without weakening the other.
+            renderedSizes: rings.map(ring => ring.getBoundingClientRect().width),
             sizes: styles.map(style => parseFloat(style.width)),
+            layoutSizes: styles.map(style => parseFloat(style.width)),
+            scales: styles.map(style => Number(style.scale.split(' ')[0])),
+            borderRenderedPx: rings.map(ring => parseFloat(getComputedStyle(ring).borderTopWidth)
+                * (Number(getComputedStyle(ring).scale.split(' ')[0]) || 1)),
             animations: styles.map(style => style.animationName),
             durations: [...new Set(styles.map(style => style.animationDuration))],
             iterations: [...new Set(styles.map(style => style.animationIterationCount))],
@@ -827,7 +1384,14 @@ async function uiRadarPortion(context, width, theme) {
     assert.deepEqual(radar.positions, ['fixed'], `${width}-${theme}: the waves must stay viewport-fixed, not grow the document`);
     assert.deepEqual(radar.pointerEvents, ['none'], `${width}-${theme}: the waves must never take pointer events`);
     assert.deepEqual(radar.zIndexes, ['-1'], `${width}-${theme}: the decoration paints behind all content`);
-    assert.deepEqual(radar.borderWidths, ['2px'], `${width}-${theme}: the waves must be clearly visible (2px)`);
+    if (options.ui) {
+        // T-0012 REQ-003 contract: the composited scale shrinks the stroke, so the
+        // animated train carries a 4px source. The pre-T-0012 baseline keeps 2px.
+        assert.deepEqual(radar.borderWidths, ['4px'],
+            `${width}-${theme}: the animated train carries the 4px stroke that the scale shrinks (lead ruling B)`);
+    } else {
+        assert.deepEqual(radar.borderWidths, ['2px'], `${width}-${theme}: the waves must be clearly visible (2px)`);
+    }
     assert.deepEqual(radar.borderStyles, ['solid']);
     assert.deepEqual(radar.radiuses, ['50%'], `${width}-${theme}: every wave is a true circle`);
     assert.deepEqual(radar.translates, ['-50% -50%'], `${width}-${theme}: every wave shares the radar centre`);
@@ -846,17 +1410,38 @@ async function uiRadarPortion(context, width, theme) {
         `${width}-${theme}: the waves must use --radar-wave (${radar.waveToken}), not the quiet --radar-line`);
 
     assert.equal(radar.overflow, 0, `${width}-${theme}: the full-screen waves must not create horizontal overflow`);
-    // 92vmax is the outer diameter; a ring's rendered box also carries its 2px stroke.
+    // 92vmax is the outer diameter; the rendered box is the layout box times the
+    // animated scale, which is the diameter a viewer actually sees.
     const haloSize = 0.92 * radar.vmax;
-    assert(radar.sizes.every(size => size >= haloSize * 0.03 - 2 && size <= haloSize + 4),
-        `${width}-${theme}: the rings must stay between the newborn and full diameter (${JSON.stringify(radar.sizes)} of ${haloSize})`);
+    assert(radar.renderedSizes.every(size => size >= haloSize * 0.03 * 0.9 && size <= haloSize * 1.05),
+        `${width}-${theme}: the rings must stay between the newborn and full diameter (${JSON.stringify(radar.renderedSizes)} of ${haloSize})`);
     // Equal spacing at any instant: the eight rings are one eighth of the travel apart.
-    const sortedSizes = [...radar.sizes].sort((a, b) => a - b);
+    const sortedSizes = [...radar.renderedSizes].sort((a, b) => a - b);
     const sizeGaps = sortedSizes.slice(1).map((size, index) => size - sortedSizes[index]);
     assert(Math.max(...sizeGaps) - Math.min(...sizeGaps) <= Math.max(6, haloSize * 0.02),
         `${width}-${theme}: the train must keep equal radial gaps (${JSON.stringify(sizeGaps)})`);
     assert(Math.min(...sizeGaps) > haloSize * 0.08,
         `${width}-${theme}: the gaps must be a real fraction of the travel (${JSON.stringify(sizeGaps)})`);
+    if (options.ui) {
+        // T-0012 REQ-003 only: the layout box stays at the full 92vmax diameter and
+        // only the composited scale moves. The pre-T-0012 baseline grows the box
+        // itself, so this invariant is asserted on the candidate only.
+        assert(radar.layoutSizes.every(size => Math.abs(size - haloSize) <= 5),
+            `${width}-${theme}: the ring layout box must stay at the 92vmax diameter (${JSON.stringify(radar.layoutSizes)} of ${haloSize})`);
+        // The newborn ring is 3 % of the travel and sits entirely behind the opaque
+        // core (fraction 0.039), so its sub-pixel stroke is not observable. The real
+        // contract: every ring that can be seen (outside the core) keeps >= 0.5px.
+        const strokes = radar.renderedSizes.map((size, index) => ({
+            stroke: radar.borderRenderedPx[index],
+            fraction: size / haloSize,
+        }));
+        const visible = strokes.filter(entry => entry.fraction >= 0.2);
+        assert(visible.length >= 6, `${width}-${theme}: most rings must be outside the core (${JSON.stringify(strokes)})`);
+        assert(visible.every(entry => entry.stroke >= 0.5),
+            `${width}-${theme}: every on-screen ring must render a visible stroke (${JSON.stringify(visible)})`);
+        console.log(`RADAR STROKE ${width}-${theme}: source ${JSON.stringify(radar.borderWidths)}, rendered `
+            + `${JSON.stringify(strokes.map(entry => [Math.round(entry.fraction * 1000) / 1000, Math.round(entry.stroke * 1000) / 1000]))} `
+            + `as [diameterFraction, strokePx]`);
     // The custom properties fall back to left/top:50% (viewport centre) when the inline
     // properties are missing, e.g. a stale shell or a hydrate that never ran.
     assert.match(radar.haloX, /^-?\d+px$/, `${width}-${theme}: the radar halo x anchor must be written by the UI (${JSON.stringify(radar.haloX)})`);
@@ -891,20 +1476,39 @@ async function uiRadarPortion(context, width, theme) {
     assert(delaySeconds.every((delay, index) => index === 0 || Math.abs((delaySeconds[0] - delay) - index * 2) < 1e-9),
         `${width}-${theme}: the delays must be exactly one ring gap (2s of 16s) apart (${radar.delays})`);
 
-    // The shipped keyframes animate the box size linearly with a single fade slope, so
-    // the stroke stays 2px at every radius and the train dims continuously.
+    // The shipped keyframes animate the composited scale linearly with a single fade
+    // slope (T-0012 REQ-003), so the train dims continuously and a frame costs no
+    // layout. The endpoints keep the same newborn (3 %) and rim (100 %) diameters.
     const frames = await uiRadarKeyframes(context);
     const frame = key => frames.find(entry => entry.key === key);
     assert(frame('0%'), `${width}-${theme}: @keyframes radar-ripple must define a 0% frame`);
     assert(frame('100%'), `${width}-${theme}: @keyframes radar-ripple must define a 100% frame`);
-    assert.match(frame('0%').inlineSize.replace(/\s+/g, ''), /^calc\(var\(--radar-halo-size\)\*0?\.?0?3\)$/,
-        `${width}-${theme}: a newborn ring must start inside the core (${frame('0%').inlineSize})`);
-    assert.equal(Number(frame('0%').opacity), 0.32, `${width}-${theme}: the newborn ring must be visible (${frame('0%').opacity})`);
-    assert.match(frame('100%').inlineSize.replace(/\s+/g, ''), /^var\(--radar-halo-size\)$/,
-        `${width}-${theme}: the ring must reach the full 92vmax diameter (${frame('100%').inlineSize})`);
-    assert.equal(Number(frame('100%').opacity), 0, `${width}-${theme}: the ring must fade out at the rim`);
-    assert.doesNotMatch(frames.map(entry => entry.inlineSize).join(' '), /scale/,
-        `${width}-${theme}: the size animation must keep the 2px stroke crisp`);
+    if (options.ui) {
+        // T-0012 REQ-003 contract: the endpoints move the composited scale, so the
+        // diameter a viewer sees is unchanged while no frame relayouts.
+        assert.equal(Number(frame('0%').scale), 0.03,
+            `${width}-${theme}: a newborn ring must start at 3 % and appear from behind the core (${frame('0%').scale})`);
+        assert.equal(Number(frame('0%').opacity), 0.32, `${width}-${theme}: the newborn ring must be visible (${frame('0%').opacity})`);
+        assert.equal(Number(frame('100%').scale), 1,
+            `${width}-${theme}: the ring must reach the full 92vmax diameter (${frame('100%').scale})`);
+        assert.equal(Number(frame('100%').opacity), 0, `${width}-${theme}: the ring must fade out at the rim`);
+        // A layout property in the keyframes is the exact regression T-0012 removes:
+        // eight 92vmax boxes would relayout and repaint on every frame.
+        for (const entry of frames) {
+            for (const property of ['inlineSize', 'width', 'height', 'top', 'left', 'margin', 'padding']) {
+                assert(!entry[property], `${width}-${theme}: ${entry.key} must not animate ${property} (${JSON.stringify(entry)})`);
+            }
+        }
+    } else {
+        // The pre-T-0012 baseline grows its own layout box; this is the contract the
+        // candidate is compared against, so it is asserted unchanged.
+        assert.match(frame('0%').inlineSize.replace(/\s+/g, ''), /^calc\(var\(--radar-halo-size\)\*0?\.?0?3\)$/,
+            `${width}-${theme}: a newborn ring must start inside the core (${frame('0%').inlineSize})`);
+        assert.equal(Number(frame('0%').opacity), 0.32, `${width}-${theme}: the newborn ring must be visible (${frame('0%').opacity})`);
+        assert.match(frame('100%').inlineSize.replace(/\s+/g, ''), /^var\(--radar-halo-size\)$/,
+            `${width}-${theme}: the ring must reach the full 92vmax diameter (${frame('100%').inlineSize})`);
+        assert.equal(Number(frame('100%').opacity), 0, `${width}-${theme}: the ring must fade out at the rim`);
+    }
     assert.equal(frames.length, 2, `${width}-${theme}: exactly the two endpoint frames may ship (${JSON.stringify(frames)})`);
 
     // Freeze the real CSSAnimation objects at one shared wall-clock instant. The negative
@@ -928,6 +1532,25 @@ async function uiRadarPortion(context, width, theme) {
             .map((size, index, sorted) => size - [...sizes].sort((a, b) => a - b)[index]);
         assert(Math.max(...stillGaps) - Math.min(...stillGaps) <= Math.max(6, haloSize * 0.02),
             `${width}-${theme}: the frozen train must keep equal radial gaps (${JSON.stringify(stillGaps)})`);
+        // The stroke is transformed with the ring, so the scaled stroke is what the
+        // viewer sees. Lead ruling (B) allows the 4px source only while every phase
+        // still renders a visibly stroked circle; the baseline keeps its literal 2px.
+        const strokes = frozen.rings.map((ring, index) => ({
+            stroke: ring.stroke, fraction: sizes[index] / haloSize,
+        }));
+        if (options.ui) {
+            // The newborn ring sits behind the core, so only the on-screen rings owe a
+            // real stroke; every ring must still keep a positive hairline.
+            assert(strokes.every(entry => entry.stroke > 0.25),
+                `${width}-${theme}: every frozen ring must keep a positive stroke (${JSON.stringify(strokes)} px)`);
+            const onScreen = strokes.filter(entry => entry.fraction >= 0.2);
+            assert(onScreen.length >= 6, `${width}-${theme}: most frozen rings must be outside the core (${JSON.stringify(strokes)})`);
+            assert(onScreen.every(entry => entry.stroke >= 0.5),
+                `${width}-${theme}: every on-screen frozen ring must render a visible stroke (${JSON.stringify(onScreen)} px)`);
+        } else {
+            assert(strokes.every(entry => Math.abs(entry.stroke - 2) <= 0.01),
+                `${width}-${theme}: the baseline rings must keep the literal 2px stroke (${JSON.stringify(strokes)} px)`);
+        }
         assert.equal(frozen.overflow, 0, `${width}-${theme}: the frozen frame must not add horizontal overflow`);
         await uiStill(context, `radar-${width}-${theme}`);
     } finally {
@@ -1395,6 +2018,10 @@ async function uiEmptyPortion(context) {
     phase = 'UI empty state in an isolated profile before its first peer connects';
     await waitFor('empty app shell ready', () => context.cdp.eval(`typeof pairDrop !== 'undefined' && !!navigator.serviceWorker.controller
         && pairDrop.server?._socket?.readyState === WebSocket.OPEN && ${visible('x-no-peers')}`));
+    // Item 1: the frames before this point are the ones a settled-state assertion
+    // cannot see. Sample them first, while the record is still complete.
+    if (options.ui) await uiRadarBootFrames(context, 'first profile: navigation to the first interactive screen');
+    if (options.ui) await uiRadarFrameWindowSelfCheck(context);
     if (options.ui) await uiRadarSettleSelfCheck(context);
     if (options.ui) await uiRepoLinksPortion(context);
     if (options.ui) await uiInstallPortion(context);
@@ -1404,6 +2031,9 @@ async function uiEmptyPortion(context) {
             await uiTheme(context, theme, options.ui && width === 390 && theme === 'light');
             await uiHome(context, 'empty', width, 'en', theme, true);
             if (options.ui) await uiRadarPortion(context, width, theme);
+            // Lead request: same viewport, theme and 0.2 phase in both runs, so the
+            // 4px stroke change is measured and reported, never asserted away.
+            await uiPhaseCapture(context, `radar-phase-${width}-${theme}`, 0.2);
         }
     }
     await uiTheme(context, 'auto');
@@ -1428,6 +2058,10 @@ async function uiEmptyPortion(context) {
                     displays: [...new Set(rings.map(ring => getComputedStyle(ring).display))],
                     opacities: rings.map(ring => Number(getComputedStyle(ring).opacity)),
                     widths: rings.map(ring => parseFloat(getComputedStyle(ring).width)),
+                    // Lead ruling (B): the stills are the pre-T-0012 look, so they keep
+                    // the literal 2px outline instead of the animated train's 4px.
+                    borders: rings.map(ring => getComputedStyle(ring).borderTopWidth),
+                    scales: rings.map(ring => getComputedStyle(ring).scale),
                     vmax,
                     webAnimations: document.getAnimations().filter(animation => animation.animationName === 'radar-ripple').length,
                     pointer: getComputedStyle(element).pointerEvents,
@@ -1443,6 +2077,12 @@ async function uiEmptyPortion(context) {
             const stillSizes = reduced.widths.map(width => width / (0.92 * reduced.vmax));
             assert.deepEqual(stillSizes.map(size => Math.round(size * 100) / 100),
                 [.13, .25, .38, .5, .63, .75, .88, 1], `the still set must be evenly spaced radii: ${JSON.stringify(stillSizes)}`);
+            // Lead ruling (B): the static frame must look exactly like the pre-T-0012 one,
+            // so every still ring keeps the literal 2px outline and no scale transform.
+            assert.deepEqual(reduced.borders, Array(8).fill('2px'),
+                `the reduced-motion stills must keep the literal 2px outline (${JSON.stringify(reduced.borders)})`);
+            assert.deepEqual(reduced.scales, Array(8).fill('1'),
+                `the reduced-motion stills must not be scaled (${JSON.stringify(reduced.scales)})`);
             assert.equal(reduced.webAnimations, 0, 'reduced motion must not start radar animations');
             assert.equal(reduced.pointer, 'none', 'the reduced-motion radar must stay decorative');
             assert.equal(reduced.visible, true, 'the radar itself remains the visible decoration');
@@ -1505,6 +2145,12 @@ async function uiEmptyPortion(context) {
         const early = await uiRadarSettle(context, '390 about half a second after opening');
         assertRadarConcentric(early, '390 about half a second after opening');
         radarPeerBaseline = early;
+        // Item 2: measure the decoration's main-thread cost on this quiet, still
+        // peerless page (390x800, light, scrolling stopped by the settle above).
+        if (options.ui) await uiRadarLayoutCost(context);
+        // Item 1: keep sampling frames while the second profile launches, so the
+        // first real peer must not produce a single off-centre frame either.
+        if (options.ui) await uiRadarFrameWindowStart(context);
         console.log(`PASS: offline decoration keeps moving (${Math.round(offlineMotion.elapsed)} ms of real progress); `
             + `390px anchor holds at page open and 0.5 s later`);
     } else {
@@ -2133,8 +2779,19 @@ async function uiMultiPortion(a, b, port, proxyPort) {
             assert.deepEqual(restored, { peers: 2, connected: 2 }, 'the layout fixture must be removed without touching the two real peers');
         }
     }
+    // Item 1 + 3: a device leaving is the same in-place reflow as one arriving.
+    // Sample every frame of the two-peer -> one-peer swap, not only its settled end.
+    if (options.ui) await uiRadarFrameWindowStart(a);
     await c.cdp.send('Browser.close');
     await Promise.all([a, b].map(context => waitFor('return to a single peer after third profile closes', () => context.cdp.eval(channels(1)))));
+    if (options.ui) {
+        const departure = await uiRadarFrameWindowStop(a);
+        const departureSummary = assertRadarFrameWindow(departure, 'peer departure from two peers to one',
+            { transition: { before: 2, after: 1 } });
+        console.log(`PASS: peer departure: ${departureSummary.samples} frame(s) sampled across the two -> one peer swap, `
+            + `worst ring-to-core offset ${departureSummary.worst?.toFixed(2)} px (${RADAR_FRAME_TOLERANCE} px allowed, `
+            + `${departureSummary.broken.length} offending frame(s))`);
+    }
     await uiTheme(a, 'auto');
     await uiViewport(a);
     console.log('PASS: UI with two distinct real peers and open channels; closing the temporary third profile removes its tiles');
@@ -2185,6 +2842,19 @@ async function normalPortion(a, b, port, proxyPort) {
     assert.notEqual(peers[0].id, peers[1].id, 'Profiles must have distinct peer identities');
     assert.equal(peers[0].id, peers[1].other);
     assert.equal(peers[1].id, peers[0].other);
+    if (options.ui) {
+        // The window opened at the end of the empty state: every frame of the first
+        // real peer arriving had to stay concentric too, not only the settled one.
+        phase = 'UI first real peer: every rendered frame stays on the core';
+        const arrival = await uiRadarFrameWindowStop(a);
+        const arrivalSummary = assertRadarFrameWindow(arrival, 'first real peer arrival',
+            { transition: { before: 0, after: 1 } });
+        console.log(`PASS: first real peer arrival: ${arrivalSummary.samples} frame(s) sampled across the empty -> one-peer `
+            + `swap, worst ring-to-core offset ${arrivalSummary.worst?.toFixed(2)} px `
+            + `(${RADAR_FRAME_TOLERANCE} px allowed, ${arrivalSummary.broken.length} offending frame(s))`);
+        // The second profile has its own boot; it is a real first screen too.
+        await uiRadarBootFrames(b, 'second profile: navigation to the first interactive screen');
+    }
 
     if (uiEnabled && radarPeerBaseline) {
         // R-001: the same 390px window that measured the empty state must stay
@@ -2723,7 +3393,7 @@ async function swLogPrivacyPortion(context) {
         return { names, keys };
     })()`);
     const initial = await scanCache();
-    assert.deepEqual(initial.names, ['pairdrop-cache-v1.12.2-wispdrop.1'], 'only the current app cache generation remains');
+    assert.deepEqual(initial.names, ['pairdrop-cache-v1.12.3-wispdrop.1'], 'only the current app cache generation remains');
     assert(!initial.keys.some(key => sensitiveMarkers.some(marker => key.includes(marker))), 'no synthetic sensitive query may already be cached');
 
     const sensitiveUrl = new URL('/manifest.json', workerUrl);

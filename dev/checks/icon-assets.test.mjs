@@ -20,8 +20,8 @@ const variants = {
     'apple-touch-icon.png': [180, 'opaque'],
     'mstile-150x150.png': [150, 'regular'],
 };
-const cacheName = 'pairdrop-cache-v1.12.2-wispdrop.1';
-const shellGeneration = '1.12.2-wispdrop.1';
+const cacheName = 'pairdrop-cache-v1.12.3-wispdrop.1';
+const shellGeneration = '1.12.3-wispdrop.1';
 
 function decodePng(buffer) {
     assert.deepEqual([...buffer.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], 'PNG signature');

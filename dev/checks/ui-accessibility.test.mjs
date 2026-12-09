@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readdirSync, readFileSync} from 'node:fs';
 import {createContext, runInContext} from 'node:vm';
 import test from 'node:test';
 
@@ -9,7 +9,6 @@ import test from 'node:test';
 // ripple geometry are asserted by the isolated browser check, not here.
 const root = new URL('../../', import.meta.url);
 const read = path => readFileSync(new URL(path, root), 'utf8');
-
 const page = read('public/index.html');
 const ui = read('public/scripts/ui.js');
 const mainCss = read('public/styles/styles-main.css');
@@ -268,7 +267,10 @@ test('eight equal-gap waves keep flowing and never encode discovery state', () =
     assert.match(ripple, /pointer-events: none/);
     assert.match(ripple, /left: var\(--radar-halo-x, 50%\)/);
     assert.match(ripple, /inline-size: var\(--radar-halo-size\)/);
-    assert.match(ripple, /border: 2px solid var\(--radar-wave\)/,
+    // T-0012 lead ruling (B): the animated train may carry the 4px border that
+    // compensates for the composited scale shrinking the stroke, but the stroke
+    // must still be the dedicated, clearly stronger token.
+    assert.match(ripple, /border: 4px solid var\(--radar-wave\)/,
         'the travelling waves use the dedicated, clearly stronger token');
     assert.match(ripple, /border-radius: 50%/);
     assert.match(ripple, /translate: -50% -50%/, 'every ring is concentric with the radar');
@@ -300,14 +302,19 @@ test('eight equal-gap waves keep flowing and never encode discovery state', () =
             `ring ${i + 1} must trail ring ${i} by exactly ${gap}s (${JSON.stringify(seconds)})`);
     }
 
-    // Diameter grows linearly: only the endpoints define the size and the timing is
-    // linear, so the rings advance at a constant radial speed with a crisp 2px stroke.
+    // Diameter grows linearly: only the endpoints define the scale and the timing is
+    // linear, so the rings advance at a constant radial speed. T-0012 REQ-003 moved
+    // the growth from the layout box (inline-size) to the composited scale, which is
+    // T-0012 change, not the pre-T-0012 contract; the endpoints and the linearity are
+    // what must not change.
     const rippleKeyframes = blockAfter(mainCss, '@keyframes radar-ripple');
-    assert.match(rippleKeyframes, /0% \{ inline-size: calc\(var\(--radar-halo-size\) \* \.03\); opacity: \.32; \}/);
-    assert.match(rippleKeyframes, /100% \{ inline-size: var\(--radar-halo-size\); opacity: 0; \}/);
-    assert.doesNotMatch(rippleKeyframes, /transform:/,
-        'the ring grows its own box, so the 2px outline is not scaled away at the start');
-    assert.equal((rippleKeyframes.match(/inline-size:/g) ?? []).length, 2,
+    assert.match(rippleKeyframes, /0% \{ scale: \.03; opacity: \.32; \}/);
+    assert.match(rippleKeyframes, /100% \{ scale: 1; opacity: 0; \}/);
+    // The ring must not grow its own box any more: a layout property in the
+    // keyframes would relayout eight 92vmax rings per frame.
+    assert.doesNotMatch(rippleKeyframes, /(?:^|[;{\s])(?:inline-size|width|height|top|left|transform)\s*:/,
+        'the keyframes must animate composited properties only');
+    assert.equal((rippleKeyframes.match(/scale:/g) ?? []).length, 2,
         'only the endpoints define the diameter; extra frames would break uniform speed');
     assert.equal((rippleKeyframes.match(/opacity:/g) ?? []).length, 2,
         'a single fade slope, so the train dims continuously with distance');
@@ -334,6 +341,12 @@ test('eight equal-gap waves keep flowing and never encode discovery state', () =
         'the still set reaches the same outer diameter as the animated one');
     assert.doesNotMatch(reducedRipple, /data-paused|x-peer|display: none/,
         'the still set must stay present and independent of peer state');
+    // Lead ruling (B): the reduced-motion stills are the pre-T-0012 look and must
+    // keep the literal 2px outline, not inherit the animated train's 4px.
+    assert.match(still, /border-width: 2px/,
+        'the static reduced-motion rings must keep the literal 2px outline');
+    assert.match(still, /scale: 1/,
+        'the stills cancel the animated scale so the 2px stroke is not shrunk');
 
     // The core is a real circle at every breakpoint, so it stays concentric
     // with the shared centre of the eight waves.
@@ -397,6 +410,179 @@ test('eight equal-gap waves keep flowing and never encode discovery state', () =
         'share mode still tints only the core');
     assert.doesNotMatch(read('public/scripts/ui.js'), /background-animation/,
         'no listener may start or stop the background train');
+});
+
+// T-0012 item 1 + 3: the decoration must be concentric on every rendered frame,
+// including the first one, and must stay centred through state changes. The
+// per-frame proof needs a real browser (dev/checks/browser-loopback.mjs); these
+// gates pin the source-level preconditions that make it geometrically possible,
+// so a source edit cannot quietly reintroduce "correct only after the settle".
+const shippedScripts = [
+    'public/scripts/main.js', 'public/scripts/ui-main.js', 'public/scripts/ui.js',
+    'public/scripts/localization.js', 'public/scripts/persistent-storage.js',
+];
+const shippedStyles = [
+    'public/styles/styles-main.css', 'public/styles/styles-deferred.css',
+];
+const shippedSources = Object.fromEntries([...shippedScripts, ...shippedStyles, 'public/index.html']
+    .map(path => [path, read(path)]));
+
+// Static files run before the decoration exists are not part of the "no JS driver"
+// rule; only the files that own the radar may not recompute the anchor per frame.
+function radarOwners() {
+    return Object.entries(shippedSources)
+        .filter(([path]) => path.endsWith('.js') || path.endsWith('.css'))
+        .filter(([, source]) => /radar-halo-x|radar-ripple|radar-core|syncRadarHaloCenter/.test(source))
+        .map(([path]) => path);
+}
+
+test('the radar anchor is written on layout events, never recomputed in a frame loop', () => {
+    const owners = radarOwners();
+    assert.deepEqual(owners.sort(), ['public/scripts/ui.js', 'public/styles/styles-main.css'],
+        `only the UI script and the main stylesheet may own the radar anchor (${JSON.stringify(owners)})`);
+    for (const path of owners.filter(path => path.endsWith('.js'))) {
+        const source = shippedSources[path];
+        // A rAF/interval/timeout loop that sets the anchor would run a layout every
+        // frame, reintroduce the "wrong first, corrected later" first screen and
+        // undo the compositor-only animation budget.
+        for (const driver of ['requestAnimationFrame', 'setInterval', 'setTimeout']) {
+            const loops = [...source.matchAll(new RegExp(`\\b${driver}\\s*\\(`, 'g'))];
+            for (const match of loops) {
+                const body = source.slice(match.index, match.index + 700);
+                if (/syncRadarHaloCenter\s*\(/.test(body)) {
+                    // The single supported form: a bounded, event-driven settle that
+                    // stops on its own and is driven from an already-observed layout.
+                    assert.match(source, new RegExp(`function watchRadarHaloCenter\\(\\) \\{[\\s\\S]{0,600}?requestAnimationFrame\\(step\\)`),
+                        `${path}: a frame loop may only run through watchRadarHaloCenter's bounded settle`);
+                    assert.match(source, /if \(stable < \d+ && frames < \d+\)/,
+                        `${path}: the settle must stay bounded in both frames and stability`);
+                    assert.match(source, /watchRadarHaloCenter\._running\) return/,
+                        `${path}: overlapping settles must be coalesced`);
+                }
+            }
+        }
+        // The decoration itself is CSS. Nothing may build, tick or restyle the rings
+        // from script (that is what a per-frame JS animation would look like).
+        assert.doesNotMatch(source, /\.radar-ripple[\w\s>:-]*\)\.style/,
+            `${path}: the rings must be styled by the shipped CSS, not from script`);
+        assert.doesNotMatch(source, /style\.(?:width|height|inlineSize|transform|translate)\s*=/,
+            `${path}: no script may size or move the rings directly`);
+    }
+
+    // Exactly one anchor writer, and it measures the visible core (not the wrapper).
+    const ui = shippedSources['public/scripts/ui.js'];
+    assert.equal((ui.match(/setProperty\('--radar-halo-x'/g) ?? []).length, 1,
+        'one writer owns the radar anchor x');
+    assert.equal((ui.match(/setProperty\('--radar-halo-y'/g) ?? []).length, 1,
+        'one writer owns the radar anchor y');
+    const writer = blockAfter(ui, 'function syncRadarHaloCenter()');
+    assert.match(writer, /radar\.querySelector\('\.radar-core'\)/,
+        'the anchor is measured from the visible core, so it is already correct wherever the core renders');
+    assert.doesNotMatch(writer, /requestAnimationFrame|setInterval|setTimeout/,
+        'the writer itself must not schedule a loop');
+    // The no-op guard must wrap the writes so an unchanged centre never touches the
+    // document (a write per rAF is what turns a decoration into a layout loop).
+    const guard = writer.indexOf('syncRadarHaloCenter._last !==');
+    const writeIndex = writer.indexOf("setProperty('--radar-halo-x'");
+    assert.ok(guard !== -1 && guard < writeIndex,
+        'the writer must skip an unchanged anchor before touching the document');
+});
+
+test('the first screen is not revealed before the anchor writer has run', () => {
+    const uiMain = shippedSources['public/scripts/ui-main.js'];
+    const main = shippedSources['public/scripts/main.js'];
+    // The shell is hidden behind opacity-0 until initialization fades it in; if the
+    // decoration were revealed before any anchor write, the first visible frame
+    // would fall back to the viewport centre (the "wrong first, corrected later"
+    // defect the per-frame browser check pins down).
+    for (const selector of ['.radar', '#center', 'header', 'footer']) {
+        assert.doesNotMatch(uiMain, new RegExp(`fadeIn[\\s\\S]{0,200}?\\$\\w+\\.classList\\.add\\('opacity-0'\\)`),
+            `${selector}: fading in must only remove the gate`);
+    }
+    const radarFade = blockAfter(uiMain, 'class BackgroundCanvas');
+    assert.match(radarFade, /remove\('opacity-0'\)/);
+    assert.doesNotMatch(radarFade, /radar-halo-x|setProperty/,
+        'the decoration becomes visible without writing its own anchor');
+    assert.match(main, /await this\.backgroundCanvas\.fadeIn\(\)/,
+        'the shell still reveals the decoration during initialization');
+    // The CSS fallback must keep the rings a real circle at the viewport centre for
+    // the single frame before any anchor exists; a missing fallback would paint
+    // them at the top-left corner instead of the centre.
+    const ripple = blockAfter(shippedSources['public/styles/styles-main.css'], '.radar-ripple {');
+    assert.match(ripple, /left: var\(--radar-halo-x, 50%\)/,
+        'the fallback centre must be the viewport centre, not the document origin');
+    assert.match(ripple, /top: var\(--radar-halo-y, 50%\)/);
+    assert.match(ripple, /translate: -50% -50%/,
+        'the translate must centre the box on the anchor for every frame, including the fallback');
+    assert.match(ripple, /aspect-ratio: 1/,
+        'the ring box must stay square so its centre is its anchor under any width');
+    // The core itself must be a real, centred circle: concentricity is measured
+    // against it, and a rounded-off or offset core would make the rings look wrong.
+    const core = blockAfter(shippedSources['public/styles/styles-main.css'], '\n.radar-core {');
+    assert.match(core, /aspect-ratio: 1/);
+    assert.match(core, /border-radius: 50%/);
+});
+
+test('the decoration animates compositor-friendly properties inside a fixed budget', () => {
+    const styles = shippedSources['public/styles/styles-main.css'];
+    const ripple = blockAfter(styles, '.radar-ripple {');
+    const keyframes = blockAfter(styles, '@keyframes radar-ripple');
+    // T-0012 REQ-003: the travelling train must animate compositor properties
+    // (scale/opacity) so a frame costs no main-thread layout or style work. The
+    // older inline-size variant relaid out and repainted eight 92vmax rings per
+    // frame; that is the regression this gate exists to catch.
+    const animated = [...new Set([...keyframes.matchAll(/([\w-]+)\s*:/g)].map(match => match[1]))].sort();
+    assert.deepEqual(animated, ['opacity', 'scale'],
+        `only the composited scale and the fade may animate (${JSON.stringify(animated)})`);
+    // Layout-affecting properties are exactly what must not be in the keyframes.
+    assert.doesNotMatch(keyframes, /(?:^|[;{\s])(?:inline-size|width|height|top|left|margin|padding)\s*:/,
+        'the keyframes must not animate a layout property');
+    assert.match(ripple, /scale: \.\d+;/, 'the ring starts scaled down inside the core');
+    assert.match(ripple, /aspect-ratio: 1/, 'the layout box stays a square at the full diameter');
+    // `scale` composes after `translate`, so the anchor stays the transform origin;
+    // swapping in `transform: scale()` would drop the -50% -50% centring.
+    assert.match(ripple, /translate: -50% -50%/);
+    assert.doesNotMatch(ripple, /transform:\s*scale/,
+        'centring must stay the translate property, not a composed transform');
+    // The animation must be a CSS animation on the fixed-size rings, not a script
+    // loop, and must never target the page or the core.
+    assert.match(ripple, /animation-name: radar-ripple/);
+    assert.match(styles, /@keyframes radar-ripple/);
+    assert.doesNotMatch(styles, /\.radar-core[^{]*\{[^}]*animation(-name)?:/,
+        'the core must stay still: it is the concentricity reference');
+    // Reduced motion must cancel the animated scale and give every still ring the
+    // full 2px outline, otherwise the stills would inherit the scaled stroke.
+    const reduced = blockAfter(styles, '@media (prefers-reduced-motion: reduce) {');
+    assert.match(blockAfter(reduced, '.radar-ripple {'), /scale: 1/,
+        'the still rings must cancel the scaled-down stroke');
+    // Eight rings, one class, no per-ring scripted geometry.
+    const rings = [...shippedSources['public/index.html'].matchAll(/<span class="radar-ripple"><\/span>/g)];
+    assert.equal(rings.length, 8, 'exactly the eight decorative rings are shipped');
+    assert.match(shippedSources['public/index.html'], /<div class="radar opacity-0" aria-hidden="true">/,
+        'the decoration stays decorative and hidden from assistive technology');
+});
+
+test('the decoration cannot paint before its anchor has been measured', () => {
+    const styles = shippedSources['public/styles/styles-main.css'];
+    const ui = shippedSources['public/scripts/ui.js'];
+    // W-001's contract: the rings are fixed, but their first paint must already use
+    // the measured centre. A CSS gate keyed on the anchor being ready is what keeps
+    // the 50% fallback from ever showing an off-centre frame.
+    const gate = /\.radar:not\(\[data-halo-ready\]\) \.radar-ripple \{\s*visibility: hidden;\s*\}/.exec(styles);
+    assert.ok(gate, 'the unmeasured decoration must be gated before first paint');
+    // The gate opens in the same call that writes the anchor, so there is no frame
+    // between "positioned" and "visible".
+    const writer = blockAfter(ui, 'function syncRadarHaloCenter()');
+    assert.match(writer, /setAttribute\('data-halo-ready', ''\)/,
+        'the anchor writer must open the gate itself');
+    assert.doesNotMatch(writer, /requestAnimationFrame|setTimeout|setInterval/,
+        'the gate must open in the same task, not on a later frame');
+    assert.ok(writer.indexOf("setProperty('--radar-halo-x'") < writer.indexOf("setAttribute('data-halo-ready", 1),
+        'the anchor must be written before the gate opens');
+    // The gate must key on the radar, not on a body/shell class that could be set
+    // before (or without) a measurement.
+    assert.doesNotMatch(styles, /data-halo-ready[\s\S]{0,80}?\.radar-core \{\s*visibility/,
+        'the core must never be part of the concealment gate');
 });
 
 // A tiny element stub is enough to execute Dialog's modal-layer code without a

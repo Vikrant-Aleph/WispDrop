@@ -54,6 +54,8 @@ class PeersUI {
         Events.on('ws-config', e => this._evaluateRtcSupport(e.detail))
 
         // Decoration only: the full-screen radar ripples follow the radar core.
+        // CSS keeps them unpainted until the first measurement below, so a slow
+        // start never shows the 50% fallback before the anchor exists.
         // Layout that moves the core (translation, deferred styles, the first
         // peer, footer badges, webfont metrics) does not resize #center itself,
         // so observe the boxes that actually position it instead of polling.
@@ -3211,8 +3213,9 @@ class NoSleepUI {
 }
 
 // The full-screen ripple decoration is anchored to the radar core, not to the
-// viewport, so it keeps its centre when the first screen changes. Only
-// presentation is measured; discovery and networking are untouched.
+// viewport, so it keeps its centre when the first screen changes. CSS hides the
+// waves until the first successful measurement opens the gate, which makes the
+// first painted wave frame concentric even though this script loads late.
 function syncRadarHaloCenter() {
     const radar = $$('.radar');
     if (!radar || typeof radar.getBoundingClientRect !== 'function') return;
@@ -3229,10 +3232,17 @@ function syncRadarHaloCenter() {
     // parked over the device list on a long page.
     const x = Math.round(box.left + box.width / 2);
     const y = Math.round(box.top + box.height / 2);
-    if (syncRadarHaloCenter._last === `${x},${y}`) return;
-    syncRadarHaloCenter._last = `${x},${y}`;
-    root.style.setProperty('--radar-halo-x', `${x}px`);
-    root.style.setProperty('--radar-halo-y', `${y}px`);
+    if (syncRadarHaloCenter._last !== `${x},${y}`) {
+        syncRadarHaloCenter._last = `${x},${y}`;
+        root.style.setProperty('--radar-halo-x', `${x}px`);
+        root.style.setProperty('--radar-halo-y', `${y}px`);
+    }
+    // The CSS gate stays closed until this attribute exists. Setting it in the
+    // same task as the measurement means the next paint already uses the
+    // measured centre: the 50% fallback variable value is never painted.
+    if (!radar.hasAttribute('data-halo-ready')) {
+        radar.setAttribute('data-halo-ready', '');
+    }
 }
 
 // A layout change can move the radar without resizing #center: the peer list

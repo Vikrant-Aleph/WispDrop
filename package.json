@@ -1,6 +1,6 @@
 {
   "name": "pairdrop",
-  "version": "1.12.2",
+  "version": "1.12.3",
   "type": "module",
   "description": "",
   "main": "server/index.js",

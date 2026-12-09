@@ -434,11 +434,15 @@ h3 { font-size: 1rem; font-weight: 650; }
     top: var(--radar-halo-y, 50%);
     inline-size: var(--radar-halo-size);
     aspect-ratio: 1;
-    border: 2px solid var(--radar-wave);
+    border: 4px solid var(--radar-wave);
     border-radius: 50%;
     opacity: 0;
     pointer-events: none;
     translate: -50% -50%;
+    /* The layout box stays at the full 92vmax diameter; only the composited
+       scale changes. `scale` composes after `translate`, so every ring keeps
+       the measured core centre as its transform-origin. */
+    scale: .03;
     animation-name: radar-ripple;
     animation-duration: var(--radar-cycle);
     animation-timing-function: linear;
@@ -454,22 +458,33 @@ h3 { font-size: 1rem; font-weight: 650; }
 .radar-ripple:nth-child(7) { --radar-ripple-delay: -12s; }
 .radar-ripple:nth-child(8) { --radar-ripple-delay: -14s; }
 .radar[data-sharing] .radar-core { color: var(--teal); background: var(--teal-soft); }
-/* The diameter grows linearly with progress, so every ring moves outward at
-   the same constant speed; the opacity falls on the same slope, so the train
-   fades continuously with distance instead of rushing out early and lingering
-   at the rim. Animating the size (not transform: scale) keeps the 2px stroke
-   crisp at every radius, exactly like the canvas it replaces. A newborn ring
+/* `scale` and `opacity` are compositor properties. The browser rasterises the
+   ring once at its layout size and the compositor animates the layer, so a
+   frame costs no style recalculation, layout or paint on the main thread. The
+   previous `inline-size` animation relaid out and repainted eight 92vmax rings
+   on every frame, which is what overran low-end phone frame budgets. The 4px
+   border is deliberate: the composited scale shrinks the stroke with the ring,
+   so a literal 2px border would be sub-pixel for the newborn quarter of the
+   travel. Scaling a 4px border instead makes the clearly visible mid-travel
+   rings (scale .5) read as the old 2px, keeps the newborn ring at the core
+   edge ≥0.3 CSS px (≈1 device px at 3×) and only exceeds 2px near the rim,
+   where opacity has already dropped below 10 %. The reduced-motion frame below
+   is static, so it restores the literal 2px border. The train stays equally
+   spaced and constant-speed. `will-change` is deliberately omitted: an
+   infinite transform animation is promoted anyway, and a permanent hint would
+   keep eight full-screen layers even when the animation is off. A newborn ring
    is smaller than the core and therefore appears from behind it. */
 @keyframes radar-ripple {
-    0% { inline-size: calc(var(--radar-halo-size) * .03); opacity: .32; }
-    100% { inline-size: var(--radar-halo-size); opacity: 0; }
+    0% { scale: .03; opacity: .32; }
+    100% { scale: 1; opacity: 0; }
 }
 /* Reduced motion keeps a still, low-intensity set of concentric rings: the
    decoration stays present without the travelling animation, and it is the
-   same ring set with or without peers. The rings keep their 2px outline here
-   because fixed sizes do not scale the border. */
+   same ring set with or without peers. These stills use fixed inline-size
+   values, cancel the animated scale and restore the literal 2px outline, so
+   the static frame looks exactly like the old version. */
 @media (prefers-reduced-motion: reduce) {
-    .radar-ripple { animation: none; opacity: .14; }
+    .radar-ripple { animation: none; opacity: .14; scale: 1; border-width: 2px; }
     .radar-ripple:nth-child(1) { inline-size: calc(var(--radar-halo-size) * .13); }
     .radar-ripple:nth-child(2) { inline-size: calc(var(--radar-halo-size) * .254); }
     .radar-ripple:nth-child(3) { inline-size: calc(var(--radar-halo-size) * .379); }
@@ -479,6 +494,12 @@ h3 { font-size: 1rem; font-weight: 650; }
     .radar-ripple:nth-child(7) { inline-size: calc(var(--radar-halo-size) * .876); }
     .radar-ripple:nth-child(8) { inline-size: var(--radar-halo-size); }
 }
+/* The waves are fixed to the viewport, so JS has to measure the core before
+   they can be centred. Until that first measurement is written, keep them
+   unpainted instead of letting the 50% fallback show an off-centre frame that
+   later snaps into place. syncRadarHaloCenter() opens the gate in the same task
+   that writes --radar-halo-x/y, so the first visible wave frame is aligned. */
+.radar:not([data-halo-ready]) .radar-ripple { visibility: hidden; }
 .radar-core {
     display: grid;
     place-items: center;
