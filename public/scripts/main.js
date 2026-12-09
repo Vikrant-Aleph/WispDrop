@@ -14,10 +14,18 @@ class PwaInstall {
         this.compact = typeof window.matchMedia === 'function'
             ? window.matchMedia('(max-width: 600px)')
             : null;
+        // A landscape phone is wider than the compact breakpoint, so the menu (and the
+        // help) would otherwise have no visible install entry at all. Coarse pointers mark
+        // touch devices regardless of orientation.
+        this.coarse = typeof window.matchMedia === 'function'
+            ? window.matchMedia('(pointer: coarse)')
+            : null;
         // Older iOS Safari exposes only addListener; both just re-render the fallback.
         const onCompactChange = () => this._render();
         if (this.compact?.addEventListener) this.compact.addEventListener('change', onCompactChange);
         else this.compact?.addListener?.(onCompactChange);
+        if (this.coarse?.addEventListener) this.coarse.addEventListener('change', onCompactChange);
+        else this.coarse?.addListener?.(onCompactChange);
 
         // One click listener for the page lifetime. beforeinstallprompt may fire more
         // than once, but an event can be prompted only once; listeners must not pile up.
@@ -192,7 +200,8 @@ class PwaInstall {
         // only while the page has no prompt to hand out, so the two never both appear.
         // It explains the browser's own menu and makes no claim about any progress.
         const showHelp = this.$help && this.$help.isConnected !== false &&
-            !this.installed && !this.pending && !canOffer && this._isCompact();
+            !this.installed && !this.pending && !canOffer &&
+            (this._isCompact() || this._isCoarse());
         if (showHelp) this.$help.removeAttribute('hidden');
         else {
             this.$help?.setAttribute('hidden', '');
@@ -206,6 +215,13 @@ class PwaInstall {
         // Same breakpoint as the header CSS. Without matchMedia there is no compact
         // shell to explain, so the help stays out of the way.
         return this.compact ? this.compact.matches === true : false;
+    }
+
+    _isCoarse() {
+        // A phone in landscape is wider than the compact breakpoint but still has no
+        // visible install entry when the browser offers no prompt. Coarse pointers
+        // identify that device class without guessing from the user agent.
+        return this.coarse ? this.coarse.matches === true : false;
     }
 }
 

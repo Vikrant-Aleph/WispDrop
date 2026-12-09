@@ -53,10 +53,11 @@ function createButton() {
     };
 }
 
-function createWindow({standalone = false, compact = false} = {}) {
+function createWindow({standalone = false, compact = false, coarse = false} = {}) {
     return {
         matchMedia(query) {
             if (query === '(max-width: 600px)') return {matches: compact, media: query, addEventListener() {}};
+            if (query === '(pointer: coarse)') return {matches: coarse, media: query, addEventListener() {}};
             return {matches: standalone && query === '(display-mode: standalone)', media: query, addEventListener() {}};
         },
     };
@@ -100,14 +101,14 @@ function createDocument({opener = true} = {}) {
     };
 }
 
-function createController({button, standalone = false, navigatorStandalone = false, help, compact = false, opener = null} = {}) {
+function createController({button, standalone = false, navigatorStandalone = false, help, compact = false, coarse = false, opener = null} = {}) {
     const events = createEvents();
     const fakeButton = button === undefined ? createButton() : button;
     const fakeHelp = help === undefined ? createHelp() : help;
     // PwaInstall reads the real page globals. Feed its vm realm the fakes here, after the
     // source has run, so the bottom-level PairDrop construction stays skipped.
     context.Events = events;
-    context.window = createWindow({standalone, compact});
+    context.window = createWindow({standalone, compact, coarse});
     context.navigator = {standalone: navigatorStandalone};
     context.document = createDocument({opener: opener === null ? false : opener});
     const controller = new PwaInstall(fakeButton, fakeHelp);
@@ -480,11 +481,16 @@ test('the compact shell offers the manual help only while no prompt is available
     });
 });
 
-test('the help never claims installation and never appears on a wide or installed page', () => {
-    // Wide viewport: the toolbar is always visible, so an event or nothing at all is the
-    // whole story; the narrow-only help stays hidden.
-    const wide = createController({compact: false});
-    assert.equal(wide.help.hidden, true, 'a wide shell does not need the manual path');
+test('the help never claims installation and never appears on a wide fine-pointer or installed page', () => {
+    // Wide viewport with a fine pointer: the toolbar is always visible, so an event or
+    // nothing at all is the whole story; the touch-only help stays hidden.
+    const wide = createController({compact: false, coarse: false});
+    assert.equal(wide.help.hidden, true, 'a wide fine-pointer shell does not need the manual path');
+
+    // A landscape phone is wider than the compact breakpoint but still touch-only: the
+    // coarse pointer keeps a real manual entry instead of leaving the page with none.
+    const landscape = createController({compact: false, coarse: true});
+    assert.equal(landscape.help.hidden, false, 'a coarse-pointer shell keeps the manual help');
 
     // A standalone launch is already installed, so no help and no install entry.
     const installed = createMenuController({standalone: true});
