@@ -9,7 +9,7 @@
 
 | 任务 ID | 名称 | 类型 | 生命周期 | 集成 / 发布 | 入口 | 负责角色 |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-0010 | 波纹、仓库入口与移动安装 | UI / PWA 兼容 | IN_REVIEW | NOT_MERGED / NOT_RELEASED | [任务入口](T-0010-ui-install-followup/TASK.md) | 主开发 Agent；独立审查 Agent |
+| T-0010 | 波纹、仓库入口与移动安装 | UI / PWA 兼容 | IN_REVIEW | MERGED / RELEASED（v1.12.1，平台未验收） | [任务入口](T-0010-ui-install-followup/TASK.md) | 主开发 Agent；独立审查 Agent |
 | T-0009 | WispDrop UI/UX 现代化 | UI/UX（复杂兼容） | IN_REVIEW | MERGED / RELEASED（v1.12.0：Release 与 GHCR 镜像已回读；Actions 逐项状态以仓库记录为准；平台验收未完成） | [任务入口](T-0009-modern-ui/TASK.md) | 主开发 Agent；独立审查 Agent |
 
 ## 历史任务（原地保留）
