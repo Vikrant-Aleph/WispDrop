@@ -20,8 +20,8 @@ const variants = {
     'apple-touch-icon.png': [180, 'opaque'],
     'mstile-150x150.png': [150, 'regular'],
 };
-const cacheName = 'pairdrop-cache-v1.11.5-wispdrop.24';
-const shellGeneration = '1.11.5-wispdrop.24';
+const cacheName = 'pairdrop-cache-v1.12.0-wispdrop.1';
+const shellGeneration = '1.12.0-wispdrop.1';
 
 function decodePng(buffer) {
     assert.deepEqual([...buffer.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], 'PNG signature');
@@ -151,7 +151,8 @@ test('service worker precaches current icons and only deletes stale caches', asy
     const source = readText('public/service-worker.js');
     const staleCaches = ['.13', '.14', '.15', '.16', '.17', '.18', '.19', '.20']
         .map(suffix => `pairdrop-cache-v1.11.3-wispdrop${suffix}`)
-        .concat(['pairdrop-cache-v1.11.5-wispdrop.21', 'pairdrop-cache-v1.11.5-wispdrop.22']);
+        .concat(['pairdrop-cache-v1.11.5-wispdrop.21', 'pairdrop-cache-v1.11.5-wispdrop.22',
+            'pairdrop-cache-v1.11.5-wispdrop.23', 'pairdrop-cache-v1.11.5-wispdrop.24']);
     const calls = {caches: [], deleted: [], claimed: false, skipped: false};
     const listeners = new Map();
     const context = createContext({
@@ -233,7 +234,7 @@ test('an update waits for the previous generation instead of taking over its win
             async open() {
                 return {async addAll() {}, async match() { return undefined; }, async put() {}};
             },
-            async keys() { return ['pairdrop-cache-v1.11.5-wispdrop.23', cacheName]; },
+            async keys() { return ['pairdrop-cache-v1.11.5-wispdrop.24', cacheName]; },
             async delete() { return true; },
         },
     });
