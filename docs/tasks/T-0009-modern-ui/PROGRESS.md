@@ -43,4 +43,4 @@
 - 验证：`npm run check` 0 问题；`npm run test:check` **102/102**；`node dev/checks/pwa-shell-upgrade.mjs` 以真实 `v1.11.5-wispdrop.23` → 当前 `1.12.0` 同源通过（等待升级、85 项预缓存、私有查询同代、离线、有门控回退）；`node dev/checks/browser-loopback.mjs --sw-log-privacy` 通过（当前世代、隐私链接不落缓存、离线壳）。
 - 发布结果与远端引用回读见 [RELEASE-001](RELEASE-001.md)；GHCR 镜像、Release 与托管 CI 的完成状态以仓库工作流记录为准，本地未联网核验的部分不写成通过。
 - 发布前独立检查（Command Code DeepSeek）确认版本/缓存/范围/门禁一致，并指出未提交改动与「提前写已发布」的记录风险；记录先改为准备状态，随后发布并在标签之后回写结果。
-- 实际发布：提交 `15b59b5`、annotated 标签 `v1.12.0`（对象 `c5ce6c4`）已推送；`refs/heads/master` 与 `refs/tags/v1.12.0` 回读一致。GHCR 镜像、GitHub Release 与托管 CI 本轮未联网核验，以仓库运行记录为准。未移动 `v1.11.4`/`v1.11.5`/beta 标签，未部署公网服务。
+- 实际发布：提交 `15b59b5`、annotated 标签 `v1.12.0`（对象 `c5ce6c4`）已推送；`refs/heads/master` 与 `refs/tags/v1.12.0` 回读一致。公开页面回读：GitHub Release `v1.12.0` 已创建（指向 `15b59b5`、Latest、3 个资源），GHCR `v1.12.0` 与 `latest` 已发布（linux/amd64、linux/arm64）。托管 Actions 各作业状态未逐项回读，以仓库记录为准。未移动 `v1.11.4`/`v1.11.5`/beta 标签，未部署公网服务。

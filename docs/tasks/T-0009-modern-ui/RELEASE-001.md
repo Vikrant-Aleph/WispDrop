@@ -31,4 +31,12 @@
 4. 由仓库既有标签工作流构建 `ghcr.io/vikrant-aleph/wispdrop:v1.12.0`、更新 `latest`，并创建正式 Release（含 CLI ZIP）。这些远端工作流的完成状态本轮未联网核验，以 GitHub Actions 与仓库 Release 页面记录为准；不写成已通过。
 5. 本记录的实际结果写在标签之后的 `master` 提交中；已推送的 `v1.12.0` 标签仍指向发布提交，未移动。标签树内的本文件保留了推送前的「准备」措辞。
 
+## 外部回读（2026-12-09）
+
+以下为公开页面回读结果，只作发布产物状态记录，不是平台验收：
+
+- GitHub Release `v1.12.0`：已由 `github-actions` 创建，指向提交 `15b59b5`，标记为 Latest，含 3 个资源；页面显示 `master` 在该发布后有 1 个记录提交。
+- GHCR `ghcr.io/vikrant-aleph/wispdrop`：`v1.12.0` 与 `latest` 已发布（同一清单），提供 `linux/amd64`（`sha256:994f15e4…`）与 `linux/arm64`（`sha256:14175685…`）镜像，另有 attestation 条目。
+- 托管 Actions 各作业（engineering checks、security integration、docker build）的逐项完成状态未回读；以仓库 Actions 记录为准，不写成已通过。
+
 未部署任何公网服务，未改写既有 `v1.11.4` / `v1.11.5` / beta 标签。
