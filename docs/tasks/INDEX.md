@@ -1,22 +1,23 @@
 # 任务索引
 
 - 归档策略：稳定路径、原地归档。结束后在索引标为历史，不移动目录，不改变任务 ID。
-- 当前默认活动任务：T-0012。T-0011 已发布 `v1.12.2`；T-0010 已发布 `v1.12.1`、待平台验收；T-0009 于 2026-12-09 原地归档；T-0008 于 2026-12-08 原地归档。
-- 下一个待协调编号：T-0013。由项目负责人或指定索引维护者统一分配，合并前检查重复；不是各 worktree 可自行消耗的计数器。
+- 当前默认活动任务：T-0013（手机系统安装卡在「正在安装中」，等待设备信息）。T-0012 已发布 `v1.12.3` 并归档；T-0011 已发布 `v1.12.2` 并归档；T-0010 已发布 `v1.12.1` 并归档；T-0009 于 2026-12-09 原地归档；T-0008 于 2026-12-08 原地归档。
+- 下一个待协调编号：T-0014。由项目负责人或指定索引维护者统一分配，合并前检查重复；不是各 worktree 可自行消耗的计数器。
 - 最近更新：2026-12-09（Asia/Shanghai）。生命周期、集成和发布状态以各任务入口为准。历史候选哈希仅代表任务快照时点。
 
 ## 活动任务
 
 | 任务 ID | 名称 | 类型 | 生命周期 | 集成 / 发布 | 入口 | 负责角色 |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-0012 | 首帧共心、全站性能与移动安装深挖 | UI / 性能 / PWA | ACCEPTED（本地复审通过，未平台验收） | MERGED（未打标签）/ NOT_RELEASED | [任务入口](T-0012-halo-perf-install/TASK.md) | 主开发 Agent；独立审查 Agent |
-| T-0011 | 连续背景波纹、服务提示与本地预览 | UI | ACCEPTED（本地复审通过，未平台验收） | MERGED / RELEASED（v1.12.2，提交 `055ebfa`） | [任务入口](T-0011-classic-radar-preview/TASK.md) | 主开发 Agent；独立审查 Agent |
-| T-0010 | 波纹、仓库入口与移动安装 | UI / PWA 兼容 | IN_REVIEW | MERGED / RELEASED（v1.12.1，平台未验收） | [任务入口](T-0010-ui-install-followup/TASK.md) | 主开发 Agent；独立审查 Agent |
+| T-0013 | 手机系统安装卡在「正在安装中」 | PWA 兼容 | BLOCKED（等待机型、浏览器、HTTPS 与 `chrome://webapks` 信息） | NOT_MERGED / NOT_RELEASED | [任务入口](T-0013-mobile-install-stuck/TASK.md) | 主开发 Agent |
 
 ## 历史任务（原地保留）
 
 | 任务 ID | 名称 | 类型 | 生命周期 | 集成 / 发布 | 入口 | 负责角色 |
 | --- | --- | --- | --- | --- | --- | --- |
+| T-0012 | 首帧共心、全站性能与移动安装深挖 | UI / 性能 / PWA | ARCHIVED（2026-12-09 原地归档；本地复审通过；手机系统安装转 T-0013） | MERGED / RELEASED（v1.12.3，提交 `2924827`） | [任务入口](T-0012-halo-perf-install/TASK.md) | 主开发 Agent；独立审查 Agent |
+| T-0011 | 连续背景波纹、服务提示与本地预览 | UI | ARCHIVED（2026-12-09 原地归档；本地复审通过，平台验收未完成） | MERGED / RELEASED（v1.12.2，提交 `055ebfa`） | [任务入口](T-0011-classic-radar-preview/TASK.md) | 主开发 Agent；独立审查 Agent |
+| T-0010 | 波纹、仓库入口与移动安装 | UI / PWA 兼容 | ARCHIVED（2026-12-09 原地归档；复审无阻塞，平台未验收；剩余安装问题转 T-0013） | MERGED / RELEASED（v1.12.1，提交 `fd64913`） | [任务入口](T-0010-ui-install-followup/TASK.md) | 主开发 Agent；独立审查 Agent |
 | T-0009 | WispDrop UI/UX 现代化 | UI/UX（复杂兼容） | ARCHIVED（2026-12-09 原地归档；本地独立复审通过，移动真机/跨浏览器等平台验收未完成） | MERGED / RELEASED（v1.12.0：Release 与 GHCR 镜像已回读） | [任务入口](T-0009-modern-ui/TASK.md) | 主开发 Agent；独立审查 Agent |
 | T-0008 | 信令恢复与关于页本地化 | bugfix（标准） | DONE（2026-12-08 原地归档；[REVIEW-010](T-0008-connectivity-about/REVIEW-010.md) 通过后发布 `v1.11.5`；其后的徽标中轴修复 `bf65936` 经 [REVIEW-012](T-0008-connectivity-about/REVIEW-012.md) 通过但用户决定不发布新版本；R-001～R-016 全部 `VERIFIED`，R-004 维持 `DEFERRED`；真实跨网实测、深色主题与跨浏览器未验证） | MERGED（master，含未打标签的 `bf65936`） / RELEASED（v1.11.5） | [任务入口](T-0008-connectivity-about/TASK.md) | 主开发 Agent；独立审查 Agent |
 | T-0001 | 工程基础与上下文恢复 | governance | DONE | NOT_MERGED / NOT_RELEASED | [任务入口](T-0001-engineering-foundation/TASK.md) | 主开发 Agent |
