@@ -9,7 +9,7 @@
 
 | 任务 ID | 名称 | 类型 | 生命周期 | 集成 / 发布 | 入口 | 负责角色 |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-0009 | WispDrop UI/UX 现代化 | UI/UX（复杂兼容） | IN_REVIEW | MERGED / NOT_RELEASED（1.12.0 发布准备已提交；标签与推送结果以 RELEASE-001 为准；平台验收未完成） | [任务入口](T-0009-modern-ui/TASK.md) | 主开发 Agent；独立审查 Agent |
+| T-0009 | WispDrop UI/UX 现代化 | UI/UX（复杂兼容） | IN_REVIEW | MERGED / RELEASED（v1.12.0，标签与 master 已推送并回读；GHCR/Release 以仓库运行记录为准；平台验收未完成） | [任务入口](T-0009-modern-ui/TASK.md) | 主开发 Agent；独立审查 Agent |
 
 ## 历史任务（原地保留）
 

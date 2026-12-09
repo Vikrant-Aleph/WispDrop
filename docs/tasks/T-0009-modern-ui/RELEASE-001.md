@@ -2,7 +2,7 @@
 
 日期：2026-12-09（Asia/Shanghai）｜任务：[T-0009](TASK.md)｜实施：[IMPLEMENTATION-004](IMPLEMENTATION-004.md)｜独立审查：[REVIEW-004](REVIEW-004.md)｜授权：任务发起人 2026-12-09 明确要求「推一个新版本，1.12.0」。
 
-本文件记录本轮发布的版本准备、验证和实际远端结果。**当前状态：准备已提交，标签与推送尚待执行；推送后回写实际结果。** 发布不等于平台验收：移动真机、Safari/Firefox、已安装 PWA 的 OS 级升级与原生系统窗口仍未验收。
+本文件记录本轮发布的版本准备、验证和实际远端结果。**状态：已推送 `master` 与 `v1.12.0`，远端引用已回读。** 发布不等于平台验收：移动真机、Safari/Firefox、已安装 PWA 的 OS 级升级与原生系统窗口仍未验收。
 
 ## 发布内容
 
@@ -23,12 +23,12 @@
 - `node dev/checks/pwa-shell-upgrade.mjs`：以真实 `v1.11.5-wispdrop.23` 基准树和当前 `1.12.0` 候选在同一回环源切换，验证首装、等待升级、私有查询同代、离线、受门控回退；缓存命名与代次由夹具从源码读取，不硬编码。
 - `node dev/checks/browser-loopback.mjs --sw-log-privacy`：真实同源 Service Worker 检查当前缓存世代、隐私链接不落缓存与离线壳。
 
-## 发布步骤（计划）
+## 发布步骤与实际结果
 
-1. 提交版本与缓存代次改动（含本记录）。
-2. 在发布提交上打 annotated 标签 `v1.12.0`。
-3. 先快进推送 `master`，再推送标签到 `Vikrant-Aleph/WispDrop`。
-4. 由仓库既有标签工作流构建 `ghcr.io/vikrant-aleph/wispdrop:v1.12.0`、更新 `latest`，并创建正式 Release（含 CLI ZIP）。
-5. 推送后回读远端引用并回写本节；托管 CI、GHCR 与 Release 的实际完成状态以仓库运行记录为准，未经本地核验的项不写成通过。
+1. 发布提交 `15b59b5396ef85730cb4ddc9cb8069f569989507`（`release: WispDrop 1.12.0`），父提交 `763ee8f`。
+2. annotated 标签 `v1.12.0`（标签对象 `c5ce6c4749841e5e7ad941771918a5a9a69efbbf`）指向该发布提交。
+3. 已推送 `master`（`763ee8f..15b59b5`）与标签；`git ls-remote` 回读：`refs/heads/master` = `15b59b5…`，`refs/tags/v1.12.0` = `c5ce6c4…` 且 peel 后 = `15b59b5…`。
+4. 由仓库既有标签工作流构建 `ghcr.io/vikrant-aleph/wispdrop:v1.12.0`、更新 `latest`，并创建正式 Release（含 CLI ZIP）。这些远端工作流的完成状态本轮未联网核验，以 GitHub Actions 与仓库 Release 页面记录为准；不写成已通过。
+5. 本记录的实际结果写在标签之后的 `master` 提交中；已推送的 `v1.12.0` 标签仍指向发布提交，未移动。标签树内的本文件保留了推送前的「准备」措辞。
 
 未部署任何公网服务，未改写既有 `v1.11.4` / `v1.11.5` / beta 标签。

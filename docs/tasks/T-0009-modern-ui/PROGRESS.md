@@ -42,4 +42,5 @@
 - 用户明确授权「推一个新版本，1.12.0」。发布准备：`package.json`/`package-lock.json` 升为 `1.12.0`；应用壳缓存 `v1.11.5-wispdrop.24` → `v1.12.0-wispdrop.1`；`index.html` 的 `data-shell-generation` 与 7 个 `?g=` 地址同步；图标/OPFS/浏览器缓存名断言同步，旧缓存清理列表覆盖 `.21`～`.24`。信令、传输协议、存储、分享目标、清单与许可证未变。
 - 验证：`npm run check` 0 问题；`npm run test:check` **102/102**；`node dev/checks/pwa-shell-upgrade.mjs` 以真实 `v1.11.5-wispdrop.23` → 当前 `1.12.0` 同源通过（等待升级、85 项预缓存、私有查询同代、离线、有门控回退）；`node dev/checks/browser-loopback.mjs --sw-log-privacy` 通过（当前世代、隐私链接不落缓存、离线壳）。
 - 发布结果与远端引用回读见 [RELEASE-001](RELEASE-001.md)；GHCR 镜像、Release 与托管 CI 的完成状态以仓库工作流记录为准，本地未联网核验的部分不写成通过。
-- 发布前独立检查（Command Code DeepSeek）确认版本/缓存/范围/门禁一致，并指出未提交改动与「提前写已发布」的记录风险；本记录已改为准备状态，标签与推送在提交后执行并回写。
+- 发布前独立检查（Command Code DeepSeek）确认版本/缓存/范围/门禁一致，并指出未提交改动与「提前写已发布」的记录风险；记录先改为准备状态，随后发布并在标签之后回写结果。
+- 实际发布：提交 `15b59b5`、annotated 标签 `v1.12.0`（对象 `c5ce6c4`）已推送；`refs/heads/master` 与 `refs/tags/v1.12.0` 回读一致。GHCR 镜像、GitHub Release 与托管 CI 本轮未联网核验，以仓库运行记录为准。未移动 `v1.11.4`/`v1.11.5`/beta 标签，未部署公网服务。
