@@ -204,7 +204,7 @@ test('worker is imported and precached under the registration subpath; ordinary 
     const f = fixture();
     assert.deepEqual(f.calls.imports, [`${f.scope}scripts/worker/opfs-download.js`]);
     await f.dispatch('install').outcome;
-    assert.deepEqual(f.calls.caches[0], ['open', 'pairdrop-cache-v1.12.0-wispdrop.1']);
+    assert.deepEqual(f.calls.caches[0], ['open', 'pairdrop-cache-v1.12.1-wispdrop.1']);
     const [kind, paths] = f.calls.caches[1];
     assert.equal(kind, 'addAll');
     assert.ok(paths.includes('images/wispdrop.svg'));
@@ -213,7 +213,7 @@ test('worker is imported and precached under the registration subpath; ordinary 
     assert.ok(!paths.includes('scripts/libs/heic2any.min.js'));
     // UI shell assets carry the generation token; the download worker and media do not,
     // because their URLs are fixed by the page and by importScripts.
-    assert.ok(paths.includes('scripts/opfs-download.js?g=1.12.0-wispdrop.1'));
+    assert.ok(paths.includes('scripts/opfs-download.js?g=1.12.1-wispdrop.1'));
     assert.ok(!paths.includes('scripts/opfs-download.js'));
     assert.ok(paths.includes('scripts/worker/opfs-download.js'));
     assert.ok(paths.includes('scripts/worker/opfs-writer.js'));

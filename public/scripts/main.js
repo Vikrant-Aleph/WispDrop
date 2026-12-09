@@ -1,3 +1,152 @@
+class PwaInstall {
+
+    constructor($button) {
+        this.$button = $button;
+        this.events = Events;
+        this.event = null;
+        this.pending = false;
+        this.installed = PwaInstall.isStandalone();
+
+        // One click listener for the page lifetime. beforeinstallprompt may fire more
+        // than once, but an event can be prompted only once; listeners must not pile up.
+        this.$button?.addEventListener('click', () => this.promptInstall());
+        this.events.on('beforeinstallprompt', event => this._onInstallable(event));
+        this.events.on('appinstalled', () => this._onInstalled());
+
+        // The markup hides the button; render once so a stale shell cannot show it.
+        this._render();
+    }
+
+    static isStandalone() {
+        return navigator.standalone === true ||
+            !!(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    }
+
+    _onInstallable(event) {
+        if (this.installed || PwaInstall.isStandalone() || !this._canOffer()) {
+            // The browser owns an event this page cannot offer. Drop any older slot and
+            // hide the stale entry so a later resize cannot prompt the superseded event.
+            this.event = null;
+            this._render();
+            return;
+        }
+
+        // Only suppress the browser's mini-infobar once this page can show its button.
+        event.preventDefault?.();
+
+        // Keep only the newest unused event. While a prompt is pending it is stored
+        // here too and rendered after the pending choice settles.
+        this.event = event;
+        this._render();
+    }
+
+    _canOffer() {
+        if (!this.$button || this.$button.isConnected === false) return false;
+
+        // Measure with the button's own hidden attribute removed: the markup hides it
+        // until an event arrives, but an ancestor may still be display:none (mobile).
+        const wasHidden = this.$button.hidden === true;
+        if (wasHidden) this.$button.removeAttribute('hidden');
+        const visible = typeof this.$button.getClientRects !== 'function' ||
+            this.$button.getClientRects().length > 0;
+        if (wasHidden && !visible) this.$button.setAttribute('hidden', '');
+        return visible;
+    }
+
+    async promptInstall() {
+        if (!this.event || this.pending || this.installed) return;
+
+        // Consume before any await so the one-shot event cannot be prompted twice, and
+        // hide immediately: a visible button that cannot react looks like a hang.
+        const event = this.event;
+        this.event = null;
+        this.pending = true;
+        this._render();
+
+        try {
+            // prompt() must run synchronously inside the trusted click.
+            const promptResult = event.prompt();
+            const promptPromise = promptResult && typeof promptResult.then === 'function'
+                ? promptResult
+                : null;
+            if (promptPromise) promptPromise.catch(() => {});
+
+            const choice = await this._waitForChoice(promptPromise, event.userChoice);
+            if (this.installed) return;
+            if (choice?.outcome === 'accepted') {
+                // Chrome may fire appinstalled when it accepts/starts the install, not
+                // when the WebAPK is finally launchable. Accepting only closes our entry;
+                // appinstalled or a standalone launch remains the browser-reported
+                // completion signal, not proof that the OS install is launchable.
+                this.event = null;
+            }
+        }
+        catch (_) {
+            // A rejected prompt() is not a choice. A newer event, if any, stays in the
+            // slot and is rendered below; otherwise the button stays hidden.
+        }
+        finally {
+            this.pending = false;
+            this._render();
+        }
+    }
+
+    _waitForChoice(promptPromise, userChoice) {
+        const userChoicePromise = userChoice && typeof userChoice.then === 'function'
+            ? userChoice
+            : null;
+        if (!promptPromise && !userChoicePromise) {
+            return Promise.reject(new Error('The install prompt exposed no user choice.'));
+        }
+
+        return new Promise((resolve, reject) => {
+            let pending = 0;
+            let settled = false;
+            const finish = choice => {
+                if (settled) return;
+                settled = true;
+                resolve(choice);
+            };
+            const fail = error => {
+                if (settled) return;
+                settled = true;
+                reject(error);
+            };
+            const watch = promise => {
+                pending += 1;
+                promise.then(value => {
+                    if (settled) return;
+                    if (value?.outcome === 'accepted' || value?.outcome === 'dismissed') {
+                        finish(value);
+                        return;
+                    }
+                    // prompt() can resolve undefined even when userChoice will carry the
+                    // real outcome. Do not let that win; wait for the other promise.
+                    pending -= 1;
+                    if (pending === 0) finish(null);
+                }, fail);
+            };
+            if (promptPromise) watch(promptPromise);
+            if (userChoicePromise) watch(userChoicePromise);
+        });
+    }
+
+    _onInstalled() {
+        // Used only to collapse our own install entry. Some Chrome/Android builds fire
+        // appinstalled for browser acceptance/start; do not treat it as OS acceptance.
+        this.installed = true;
+        this.event = null;
+        this._render();
+    }
+
+    _render() {
+        const canOffer = this.$button && this.$button.isConnected !== false &&
+            !this.installed && !this.pending && this.event;
+        if (canOffer) this.$button.removeAttribute('hidden');
+        else this.$button?.setAttribute('hidden', '');
+    }
+}
+
 class PairDrop {
 
     constructor() {
@@ -25,7 +174,7 @@ class PairDrop {
 
         this.registerServiceWorker();
 
-        Events.on('beforeinstallprompt', e => this.onPwaInstallable(e));
+        this.pwaInstall = new PwaInstall(this.$headerInstallBtn);
 
         this.persistentStorage = new PersistentStorage();
         this.localization = new Localization();
@@ -83,18 +232,6 @@ class PairDrop {
                     window.serviceWorker = serviceWorker
                 });
         }
-    }
-
-    onPwaInstallable(e) {
-        if (!window.matchMedia('(display-mode: standalone)').matches) {
-            // only display install btn when not installed
-            this.$headerInstallBtn.removeAttribute('hidden');
-            this.$headerInstallBtn.addEventListener('click', () => {
-                this.$headerInstallBtn.setAttribute('hidden', true);
-                e.prompt();
-            });
-        }
-        return e.preventDefault();
     }
 
     async evaluatePermissionsAndRoomSecrets() {
@@ -265,4 +402,6 @@ function blockEmbeddedBrowser() {
     return true;
 }
 
-const pairDrop = blockEmbeddedBrowser() ? null : new PairDrop();
+const pairDrop = typeof window !== 'undefined'
+    ? (blockEmbeddedBrowser() ? null : new PairDrop())
+    : null;

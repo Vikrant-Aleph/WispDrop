@@ -24,7 +24,9 @@
     --scrim: rgba(19, 22, 41, .56);
     --radar-wash: rgba(112, 88, 219, .12);
     --radar-line: #c9c1eb;
-    --radar-grid: #d7d4e8;
+    /* The travelling waves are decoration, but they carry the discovery
+       concept: keep them clearly stronger than the quiet core outline. */
+    --radar-wave: #6a4fe0;
     --shadow-card: 0 2px 4px rgba(29, 23, 65, .04), 0 8px 24px rgba(32, 26, 68, .065);
     --shadow-dialog: 0 24px 72px rgba(18, 15, 42, .22);
     --radius-control: 12px;
@@ -65,7 +67,7 @@
         --scrim: rgba(6, 8, 17, .74);
         --radar-wash: rgba(137, 117, 255, .17);
         --radar-line: #48426d;
-        --radar-grid: #35344f;
+        --radar-wave: #bda9ff;
         --shadow-card: 0 2px 4px rgba(5, 6, 13, .17), 0 8px 24px rgba(5, 6, 13, .22);
         --shadow-dialog: 0 26px 72px rgba(4, 6, 15, .5);
     }
@@ -96,7 +98,7 @@
     --scrim: rgba(6, 8, 17, .74);
     --radar-wash: rgba(137, 117, 255, .17);
     --radar-line: #48426d;
-    --radar-grid: #35344f;
+    --radar-wave: #bda9ff;
     --shadow-card: 0 2px 4px rgba(5, 6, 13, .17), 0 8px 24px rgba(5, 6, 13, .22);
     --shadow-dialog: 0 26px 72px rgba(4, 6, 15, .5);
 }
@@ -332,10 +334,12 @@ h3 { font-size: 1rem; font-weight: 650; }
 .hero p { margin-block-start: 12px; color: var(--muted); font-size: clamp(.9375rem, 2vw, 1.125rem); }
 .discovery-stage { width: 100%; display: grid; justify-items: center; row-gap: 10px; }
 .radar {
-    /* The largest ripple spans almost the whole first screen. It is circular on
-       every viewport, so the narrow axis is covered first and the wide axis is
-       clipped at the viewport edge instead of growing the document. */
+    /* Five waves share one base diameter: the widest reaches ~94% of the
+       first screen's longer axis. It is circular on every viewport and fixed,
+       so the narrow axis is covered first and the wide axis is clipped at the
+       viewport edge instead of growing the document. */
     --radar-halo-size: 92vmax;
+    --radar-cycle: 8s;
     width: min(100%, 28rem);
     aspect-ratio: 420 / 224;
     min-height: 146px;
@@ -345,9 +349,53 @@ h3 { font-size: 1rem; font-weight: 650; }
     pointer-events: none;
     background: radial-gradient(ellipse at center, var(--radar-wash), transparent 69%);
 }
-.radar-grid { position: absolute; width: 100%; height: 100%; inset: 0; stroke: var(--radar-line); }
-.radar-axis { stroke: var(--radar-grid); stroke-dasharray: 2 5; }
-.radar-grid circle:last-child { opacity: .72; }
+/* Five decorative waves are direct children of the radar so they share its
+   centre. They are fixed and anchored with the viewport coordinates written by
+   syncRadarHaloCenter(); the negative delay on each one staggers the same
+   eight-second cycle by 20%, so four or five rings are always mid-flight. */
+.radar-ripple {
+    position: fixed;
+    z-index: -1;
+    left: var(--radar-halo-x, 50%);
+    top: var(--radar-halo-y, 50%);
+    inline-size: var(--radar-halo-size);
+    aspect-ratio: 1;
+    border: 2px solid var(--radar-wave);
+    border-radius: 50%;
+    opacity: 0;
+    pointer-events: none;
+    translate: -50% -50%;
+}
+.radar:not([data-paused]) .radar-ripple {
+    animation-name: radar-ripple;
+    animation-duration: var(--radar-cycle);
+    animation-timing-function: cubic-bezier(.16, .62, .24, 1);
+    animation-iteration-count: infinite;
+    animation-delay: var(--radar-ripple-delay, 0s);
+}
+.radar-ripple:nth-child(1) { --radar-ripple-delay: -.4s; }
+.radar-ripple:nth-child(2) { --radar-ripple-delay: -2s; }
+.radar-ripple:nth-child(3) { --radar-ripple-delay: -3.6s; }
+.radar-ripple:nth-child(4) { --radar-ripple-delay: -5.2s; }
+.radar-ripple:nth-child(5) { --radar-ripple-delay: -6.8s; }
+/* Offline and existing-peer states stop the animation without leaving a
+   static ring array, so the decoration never suggests a live discovery. */
+.radar[data-paused] .radar-ripple { animation: none; opacity: 0; }
+.radar[data-sharing] .radar-core { color: var(--teal); background: var(--teal-soft); }
+@keyframes radar-ripple {
+    0% { transform: scale(.04); opacity: 0; }
+    10% { opacity: .58; }
+    /* Still clearly visible near the widest spread, so the wave reads as a
+       ring instead of a flash at the start of the cycle. */
+    55% { transform: scale(.9); opacity: .42; }
+    85% { opacity: .26; }
+    100% { transform: scale(1.02); opacity: 0; }
+}
+/* Motion is suppressed globally in this mode; this decoration has no static
+   frame, because frozen concentric circles would read as a fixed radar array. */
+@media (prefers-reduced-motion: reduce) {
+    .radar-ripple { display: none; }
+}
 .radar-core {
     display: grid;
     place-items: center;
@@ -355,53 +403,13 @@ h3 { font-size: 1rem; font-weight: 650; }
     position: relative;
     width: clamp(54px, 9vw, 66px);
     aspect-ratio: 1;
-    border-radius: 20px;
+    /* A true circle at every breakpoint keeps the core concentric with the
+       waves instead of turning the short-viewport tile into a rounded square. */
+    border-radius: 50%;
     border: 1px solid var(--radar-line);
     color: var(--primary);
     background: var(--surface-raised);
     box-shadow: var(--shadow-card);
-}
-/* Decorative only: fixed so it is clipped at the viewport instead of creating
-   document overflow, and behind all content (the page colour moved to <html>
-   so a negative z-index still paints above the canvas). */
-.radar::before,
-.radar::after {
-    content: '';
-    position: fixed;
-    z-index: -1;
-    left: var(--radar-halo-x, 50%);
-    top: var(--radar-halo-y, 50%);
-    inline-size: var(--radar-halo-size);
-    aspect-ratio: 1;
-    border: 1px solid var(--radar-line);
-    border-radius: 50%;
-    opacity: 0;
-    pointer-events: none;
-    translate: -50% -50%;
-}
-.radar::before {
-    background: radial-gradient(circle at center, var(--radar-wash), transparent 62%);
-}
-.radar::after {
-    inline-size: calc(var(--radar-halo-size) * .58);
-}
-.radar:not([data-paused])::before { animation: radar-ripple 9.6s cubic-bezier(.18, .7, .3, 1) infinite; }
-.radar:not([data-paused])::after { animation: radar-ripple 9.6s cubic-bezier(.18, .7, .3, 1) infinite -4.8s; }
-.radar[data-sharing] .radar-core { color: var(--teal); background: var(--teal-soft); }
-@keyframes radar-ripple {
-    0% { transform: scale(.03); opacity: 0; }
-    14% { opacity: .5; }
-    /* Hold the ring near its full spread while it is still readable, so the
-       default (non-reduced-motion) state also looks laid out, not collapsed. */
-    55% { transform: scale(.9); opacity: .2; }
-    90% { opacity: .08; }
-    100% { transform: scale(1); opacity: 0; }
-}
-/* Motion is suppressed globally in this mode, so hold one restrained frame of
-   the same decoration instead of hiding it completely. */
-@media (prefers-reduced-motion: reduce) {
-    .radar::before { opacity: .16; transform: scale(.9); }
-    .radar::after { opacity: .1; transform: scale(.58); }
 }
 
 x-peers {
@@ -542,7 +550,7 @@ x-instructions[drop-bg]:not([drop-peer])::before { content: attr(data-drop-bg); 
     .hero p { margin-block-start: 8px; font-size: .875rem; }
     .discovery-stage { row-gap: 8px; }
     .radar { width: min(100%, 12rem); min-height: 0; }
-    .radar-core { width: 42px; --icon-size: 22px; border-radius: 13px; }
+    .radar-core { width: 42px; --icon-size: 22px; }
 }
 
 /* Closed overlays must not catch focus before deferred styles have loaded. */
