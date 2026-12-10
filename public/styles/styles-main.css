@@ -29,6 +29,10 @@
     --radar-wave: #6a4fe0;
     --shadow-card: 0 2px 4px rgba(29, 23, 65, .04), 0 8px 24px rgba(32, 26, 68, .065);
     --shadow-dialog: 0 24px 72px rgba(18, 15, 42, .22);
+    /* Elevation steps for interactive surfaces: resting raised controls and
+       the lifted hover state. Derived from the same ink as --shadow-card. */
+    --shadow-raised: 0 1px 2px rgba(29, 23, 65, .06), 0 4px 12px rgba(32, 26, 68, .08);
+    --shadow-hover: 0 4px 8px rgba(29, 23, 65, .06), 0 14px 32px rgba(32, 26, 68, .12);
     --radius-control: 12px;
     --radius-card: 18px;
     --radius-dialog: 24px;
@@ -70,6 +74,8 @@
         --radar-wave: #bda9ff;
         --shadow-card: 0 2px 4px rgba(5, 6, 13, .17), 0 8px 24px rgba(5, 6, 13, .22);
         --shadow-dialog: 0 26px 72px rgba(4, 6, 15, .5);
+        --shadow-raised: 0 1px 2px rgba(5, 6, 13, .24), 0 4px 12px rgba(5, 6, 13, .28), inset 0 1px 0 rgba(255, 255, 255, .04);
+        --shadow-hover: 0 4px 10px rgba(5, 6, 13, .3), 0 16px 36px rgba(5, 6, 13, .36), inset 0 1px 0 rgba(255, 255, 255, .06);
     }
 }
 
@@ -101,6 +107,8 @@
     --radar-wave: #bda9ff;
     --shadow-card: 0 2px 4px rgba(5, 6, 13, .17), 0 8px 24px rgba(5, 6, 13, .22);
     --shadow-dialog: 0 26px 72px rgba(4, 6, 15, .5);
+    --shadow-raised: 0 1px 2px rgba(5, 6, 13, .24), 0 4px 12px rgba(5, 6, 13, .28), inset 0 1px 0 rgba(255, 255, 255, .04);
+    --shadow-hover: 0 4px 10px rgba(5, 6, 13, .3), 0 16px 36px rgba(5, 6, 13, .36), inset 0 1px 0 rgba(255, 255, 255, .06);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -208,14 +216,14 @@ h3 { font-size: 1rem; font-weight: 650; }
     cursor: pointer;
     user-select: none;
     -webkit-tap-highlight-color: transparent;
-    transition: background-color 150ms, border-color 150ms, color 150ms, transform 150ms var(--ease);
+    transition: background-color 160ms var(--ease), border-color 160ms var(--ease), color 160ms var(--ease), box-shadow 200ms var(--ease), transform 160ms var(--ease);
 }
 .btn { padding: 8px 16px; }
 .btn-small { font-size: .875rem; }
 /* Boundary of a real control, not decoration: --line is only ~1.2:1 on the
    page and cannot identify the button outline (WCAG 1.4.11). */
 .btn-grey { background: var(--surface); border-color: var(--edge); }
-.btn-dark, .btn-primary { background: var(--primary); color: var(--primary-ink); }
+.btn-dark, .btn-primary { background: var(--primary); color: var(--primary-ink); box-shadow: var(--shadow-raised); }
 .btn-danger { color: var(--danger); background: var(--danger-soft); }
 .btn[disabled] {
     background: var(--surface-subtle);
