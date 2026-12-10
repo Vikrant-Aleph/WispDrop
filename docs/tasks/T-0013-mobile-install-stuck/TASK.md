@@ -1,10 +1,12 @@
 # T-0013｜手机系统安装卡在「正在安装中」
 
-- 2026-12-09（Asia/Shanghai）｜类型：PWA 兼容（阻塞于设备信息）；`lead` 维护，只读排查可继续分派 DeepSeek。
-- 状态：`BLOCKED`（等待复现设备信息）。解除条件：提供手机系统与版本、浏览器名称与版本、打开实例的完整 HTTPS 地址是否受该设备信任、安装入口（网页按钮/浏览器三点菜单）、以及 `chrome://webapks`（Android）或系统安装进度截图。`NOT_MERGED` / `NOT_RELEASED`（本任务尚无代码候选）。
+- 2026-12-09（Asia/Shanghai）｜类型：PWA 兼容；`lead` 维护。
+- 状态：`CANDIDATE_PENDING_DEVICE_VERIFY`（已实施修复，等待 Android 16 + Chrome 158 真机验证）。`NOT_MERGED` / `NOT_RELEASED`。
+- 修复候选：移除 `manifest.json` 中 `launch_handler` 字段（见 [IMPLEMENTATION-001](IMPLEMENTATION-001.md)）。工作树脏。
+- 设备信息（2026-12-10）：Android 16、Chrome 158.0.8127.107、wispdrop.109601.xyz、网页安装按钮。系统通知出现但卡在「正在安装中」。
 - 基准：`D:\project\WispDrop` / `master`，1.12.3 已发布（`2924827e460e900748e33cf51a5089d29c68761a`，标签 `v1.12.3`）。
 - 已排除/已修（见 [T-0012 诊断](../T-0012-halo-perf-install/IMPLEMENTATION-001.md)）：根路径清单、图标尺寸/MIME、SW scope、安装资格检查、真实 `beforeinstallprompt`、折叠菜单事件保留、横屏安装帮助、分享目标相对 scope。1.12.3 网页侧无已知阻塞安装性的缺陷。
-- 仍可能原因（未验证）：设备侧 WebAPK mint / Play 服务、不受信任 HTTPS、已残留半装 WebAPK 导致身份漂移、企业策略。不得在没有真机证据时宣称修复。
+- 本次修复假设：`launch_handler` 在 Chrome 158 + Android 16 WebAPK mint 时产生兼容性问题（T-0012 测试仅验证桌面模拟，未在真机上测试）。
 
 ## 恢复步骤
 
