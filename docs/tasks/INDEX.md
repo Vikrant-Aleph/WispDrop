@@ -1,7 +1,7 @@
 # 任务索引
 
 - 归档策略：稳定路径、原地归档。结束后在索引标为历史，不移动目录，不改变任务 ID。
-- 当前默认活动任务：T-0013（手机系统安装卡在「正在安装中」，等待设备信息）。T-0016 正在发布 `v1.12.4`；T-0012 已发布 `v1.12.3` 并归档；T-0011 已发布 `v1.12.2` 并归档；T-0010 已发布 `v1.12.1` 并归档；T-0009 于 2026-12-09 原地归档；T-0008 于 2026-12-08 原地归档。
+- 当前默认活动任务：T-0013（手机系统安装卡在「正在安装中」，等待设备信息）。T-0016 已发布 `v1.12.4` 并归档；T-0012 已发布 `v1.12.3` 并归档；T-0011 已发布 `v1.12.2` 并归档；T-0010 已发布 `v1.12.1` 并归档；T-0009 于 2026-12-09 原地归档；T-0008 于 2026-12-08 原地归档。
 - 下一个待协调编号：T-0017。由项目负责人或指定索引维护者统一分配，合并前检查重复；不是各 worktree 可自行消耗的计数器。
 - 最近更新：2026-12-10（Asia/Shanghai）。生命周期、集成和发布状态以各任务入口为准。历史候选哈希仅代表任务快照时点。
 
@@ -9,15 +9,15 @@
 
 | 任务 ID | 名称 | 类型 | 生命周期 | 集成 / 发布 | 入口 | 负责角色 |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-0016 | WispDrop 1.12.4 发布 | 发布（补丁） | RELEASING（版本与标签操作中） | NOT_RELEASED | [任务入口](T-0016-wispdrop-1.12.4-release/TASK.md) | 主开发 Agent |
 | T-0013 | 手机系统安装卡在「正在安装中」 | PWA 兼容 | BLOCKED（等待机型、浏览器、HTTPS 与 `chrome://webapks` 信息） | NOT_MERGED / NOT_RELEASED | [任务入口](T-0013-mobile-install-stuck/TASK.md) | 主开发 Agent |
 
 ## 历史任务（原地保留）
 
 | 任务 ID | 名称 | 类型 | 生命周期 | 集成 / 发布 | 入口 | 负责角色 |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-0015 | 部署站点自动提供 sitemap.xml | HTTP/SEO（轻量） | DONE（2026-12-10 原地归档；实施、本地自检及只读独立复审结束，无 P0/P1；未走正式验收） | MERGED（本地与 `origin/master`，候选 `2071d89`） / NOT_RELEASED | [任务入口](T-0015-sitemap/TASK.md) | 主开发 Agent |
-| T-0014 | WispDrop 品牌残留及文档一致性 | 品牌 / 文档 / 分发 | DONE（已实施及本地自检，原地归档） | 本地 master 含 `d6cf0e4`，未发布 | [任务入口](T-0014-brand-guide-cleanup/TASK.md) | 主开发 Agent |
+| T-0016 | WispDrop 1.12.4 发布 | 发布（补丁） | DONE（2026-12-10 发布并原地归档；发布前门禁与 CI/Release 回读见 [RELEASE-001](T-0016-wispdrop-1.12.4-release/RELEASE-001.md)） | RELEASED（`v1.12.4`，标签对象 `586a3a0`；Release、GHCR 与 Actions 已回读） | [任务入口](T-0016-wispdrop-1.12.4-release/TASK.md) | 主开发 Agent |
+| T-0015 | 部署站点自动提供 sitemap.xml | HTTP/SEO（轻量） | DONE（2026-12-10 原地归档；实施、本地自检及只读独立复审结束，无 P0/P1；未走正式验收） | MERGED（本地与 `origin/master`，候选 `2071d89`） / RELEASED（v1.12.4） | [任务入口](T-0015-sitemap/TASK.md) | 主开发 Agent |
+| T-0014 | WispDrop 品牌残留及文档一致性 | 品牌 / 文档 / 分发 | DONE（已实施及本地自检，原地归档） | MERGED（本地与 `origin/master`，`d6cf0e4`） / RELEASED（v1.12.4） | [任务入口](T-0014-brand-guide-cleanup/TASK.md) | 主开发 Agent |
 | T-0012 | 首帧共心、全站性能与移动安装深挖 | UI / 性能 / PWA | ARCHIVED（2026-12-09 原地归档；本地复审通过；手机系统安装转 T-0013） | MERGED / RELEASED（v1.12.3，提交 `2924827`） | [任务入口](T-0012-halo-perf-install/TASK.md) | 主开发 Agent；独立审查 Agent |
 | T-0011 | 连续背景波纹、服务提示与本地预览 | UI | ARCHIVED（2026-12-09 原地归档；本地复审通过，平台验收未完成） | MERGED / RELEASED（v1.12.2，提交 `055ebfa`） | [任务入口](T-0011-classic-radar-preview/TASK.md) | 主开发 Agent；独立审查 Agent |
 | T-0010 | 波纹、仓库入口与移动安装 | UI / PWA 兼容 | ARCHIVED（2026-12-09 原地归档；复审无阻塞，平台未验收；剩余安装问题转 T-0013） | MERGED / RELEASED（v1.12.1，提交 `fd64913`） | [任务入口](T-0010-ui-install-followup/TASK.md) | 主开发 Agent；独立审查 Agent |
