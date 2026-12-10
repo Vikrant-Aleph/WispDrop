@@ -46,6 +46,8 @@ class PeersUI {
         Events.on('translation-loaded', _ => this._reloadShareMode());
         Events.on('room-type-removed', e => this._onRoomTypeRemoved(e.detail.peerId, e.detail.roomType));
 
+        this._listenForPeerEvents();
+
 
         this.$shareModeCancelBtn.addEventListener('click', _ => this._deactivateShareMode());
 
@@ -100,6 +102,39 @@ class PeersUI {
     _onPeerDisplayNameChanged(e) {
         if (!e.detail.displayName) return;
         this._changePeerDisplayName(e.detail.peerId, e.detail.displayName);
+    }
+
+    // Delegated card events. Device cards are created and removed as discovery changes,
+    // so binding one full listener set per card made the listener count follow the peer
+    // count. The container is stable, so it owns one listener per event type and routes
+    // each event to the card that owns it. The normal-mode / share-mode split of the
+    // previous per-card binding is preserved: share mode only listens for pointerdown.
+    _listenForPeerEvents() {
+        const $peers = this.$xPeers;
+        if (!$peers || $peers.dataset.peerEvents === 'delegated') return;
+        $peers.dataset.peerEvents = 'delegated';
+
+        const delegated = (handler, inShareMode) => event => {
+            const target = event.target;
+            const $peer = target && typeof target.closest === 'function'
+                ? target.closest('x-peer')
+                : null;
+            const ui = $peer && $peer.ui;
+            if (!ui || ui._shareMode.active !== inShareMode) return;
+            handler(ui, event);
+        };
+
+        $peers.addEventListener('click', delegated(ui => ui._callbackClickSleep(), false));
+        $peers.addEventListener('touchstart', delegated(ui => ui._callbackTouchStartSleep(), false), { passive: true });
+        $peers.addEventListener('touchstart', delegated((ui, event) => ui._callbackTouchStart(event), false), { passive: true });
+        // Not passive: a long tap has to cancel the browser's own text selection.
+        $peers.addEventListener('touchend', delegated((ui, event) => ui._callbackTouchEnd(event), false));
+        $peers.addEventListener('drop', delegated((ui, event) => ui._callbackDrop(event), false));
+        $peers.addEventListener('dragend', delegated((ui, event) => ui._callbackDragEnd(event), false));
+        $peers.addEventListener('dragleave', delegated((ui, event) => ui._callbackDragLeave(event), false));
+        $peers.addEventListener('dragover', delegated((ui, event) => ui._callbackDragOver(event), false));
+        $peers.addEventListener('contextmenu', delegated((ui, event) => ui._callbackContextMenu(event), false));
+        $peers.addEventListener('pointerdown', delegated((ui, event) => ui._callbackPointerDown(event), true));
     }
 
     async _onKeyDown(e) {
@@ -566,37 +601,12 @@ class PeerUI {
     }
 
     _bindListeners() {
-        if(!this._shareMode.active) {
-            // Remove Events Share mode
-            this.$el.removeEventListener('pointerdown', this._callbackPointerDown);
-
-            // Add Events Normal Mode
-            this.$el.querySelector('input').addEventListener('change', this._callbackInput);
-            this.$el.addEventListener('click', this._callbackClickSleep);
-            this.$el.addEventListener('touchstart', this._callbackTouchStartSleep, { passive: true });
-            this.$el.addEventListener('drop', this._callbackDrop);
-            this.$el.addEventListener('dragend', this._callbackDragEnd);
-            this.$el.addEventListener('dragleave', this._callbackDragLeave);
-            this.$el.addEventListener('dragover', this._callbackDragOver);
-            this.$el.addEventListener('contextmenu', this._callbackContextMenu);
-            this.$el.addEventListener('touchstart', this._callbackTouchStart, { passive: true });
-            this.$el.addEventListener('touchend', this._callbackTouchEnd);
-        }
-        else {
-            // Remove Events Normal Mode
-            this.$el.removeEventListener('click', this._callbackClickSleep);
-            this.$el.removeEventListener('touchstart', this._callbackTouchStartSleep, { passive: true });
-            this.$el.removeEventListener('drop', this._callbackDrop);
-            this.$el.removeEventListener('dragend', this._callbackDragEnd);
-            this.$el.removeEventListener('dragleave', this._callbackDragLeave);
-            this.$el.removeEventListener('dragover', this._callbackDragOver);
-            this.$el.removeEventListener('contextmenu', this._callbackContextMenu);
-            this.$el.removeEventListener('touchstart', this._callbackTouchStart, { passive: true });
-            this.$el.removeEventListener('touchend', this._callbackTouchEnd);
-
-            // Add Events Share mode
-            this.$el.addEventListener('pointerdown', this._callbackPointerDown);
-        }
+        // The bubbling card events are delegated once to the x-peers container, so a card
+        // only keeps the listener whose payload belongs to its own input element. Binding
+        // it once also removes the previous re-bind on every share-mode change.
+        if (this._inputListenerBound) return;
+        this._inputListenerBound = true;
+        this.$input.addEventListener('change', this._callbackInput);
     }
 
     _onLabelKeyDown(event) {
@@ -735,7 +745,7 @@ class PeerUI {
         e.preventDefault();
         Events.fire('text-recipient', {
             peerId: this._peer.id,
-            deviceName: e.target.closest('x-peer').querySelector('.name').innerText
+            deviceName: this.$el.querySelector('.name').innerText
         });
     }
 
@@ -752,7 +762,7 @@ class PeerUI {
             e.preventDefault();
             Events.fire('text-recipient', {
                 peerId: this._peer.id,
-                deviceName: e.target.closest('x-peer').querySelector('.name').innerText
+                deviceName: this.$el.querySelector('.name').innerText
             });
         }
         this._touchTimer = null;

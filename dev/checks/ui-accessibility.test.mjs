@@ -791,3 +791,29 @@ test('closing a dialog under another one does not move focus out of the top dial
     assert.equal(main.focusCalls, 1, 'closing the real top returns focus to its opener');
     assert.equal(document.activeElement, main);
 });
+
+test('device card events are delegated to the peer container, not bound per card', () => {
+    const source = read('public/scripts/ui.js');
+    const cardTypes = ['click', 'touchstart', 'touchend', 'drop', 'dragover', 'dragleave',
+        'dragend', 'contextmenu', 'pointerdown'];
+
+    // Device cards come and go with discovery; one listener set per card made the count
+    // follow the peer count. The container is stable and owns the bubbling events.
+    const bindListeners = /_bindListeners\(\) \{([\s\S]*?)\n    \}/.exec(source)?.[1];
+    assert.ok(bindListeners, 'PeerUI keeps _bindListeners for the per-card payload');
+    for (const type of cardTypes) {
+        assert.doesNotMatch(bindListeners, new RegExp(`addEventListener\\('${type}'`),
+            `${type} must not be bound on every card`);
+    }
+
+    const delegated = /_listenForPeerEvents\(\) \{([\s\S]*?)\n    \}/.exec(source)?.[1];
+    assert.ok(delegated, 'PeersUI installs the delegated card listeners');
+    for (const type of cardTypes) {
+        assert.match(delegated, new RegExp(`\\$peers\\.addEventListener\\('${type}'`),
+            `${type} is delegated to the container`);
+    }
+
+    // A long tap still cancels the browser's own long-press behaviour, which a passive
+    // listener cannot do.
+    assert.doesNotMatch(delegated, /'touchend'[^;]*passive/, 'touchend stays cancelable');
+});
