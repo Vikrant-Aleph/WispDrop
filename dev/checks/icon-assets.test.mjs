@@ -20,8 +20,8 @@ const variants = {
     'apple-touch-icon.png': [180, 'opaque'],
     'mstile-150x150.png': [150, 'regular'],
 };
-const cacheName = 'pairdrop-cache-v1.12.3-wispdrop.2';
-const shellGeneration = '1.12.3-wispdrop.2';
+const cacheName = 'pairdrop-cache-v1.12.4-wispdrop.1';
+const shellGeneration = '1.12.4-wispdrop.1';
 
 function decodePng(buffer) {
     assert.deepEqual([...buffer.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10], 'PNG signature');
@@ -169,7 +169,8 @@ test('service worker precaches current icons and only deletes stale caches', asy
         .concat(['pairdrop-cache-v1.11.5-wispdrop.21', 'pairdrop-cache-v1.11.5-wispdrop.22',
             'pairdrop-cache-v1.11.5-wispdrop.23', 'pairdrop-cache-v1.11.5-wispdrop.24',
             'pairdrop-cache-v1.12.0-wispdrop.1', 'pairdrop-cache-v1.12.1-wispdrop.1',
-            'pairdrop-cache-v1.12.1-wispdrop.2', 'pairdrop-cache-v1.12.3-wispdrop.1']);
+            'pairdrop-cache-v1.12.1-wispdrop.2', 'pairdrop-cache-v1.12.3-wispdrop.1',
+            'pairdrop-cache-v1.12.3-wispdrop.2']);
     const calls = {caches: [], deleted: [], claimed: false, skipped: false};
     const listeners = new Map();
     const context = createContext({
