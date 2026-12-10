@@ -1,10 +1,19 @@
 # Contributing to WispDrop
 
+## Priorities
+
+- WispDrop should be extremely simple, clean, and easy to use.
+- The main user flow should never be obstructed!
+- New features must be tested thoroughly before we are able to merge them.
+- Stability always comes first!
+
+## Agenda
+
 WispDrop 是一个坚持极简主义的项目。界面极其简洁，功能选择非常谨慎，因为复杂度会呈二次方增长——每个功能都可能干扰其他功能。我们的目标非常狭窄：即时文件传输。
 
 我们不试图为某些边缘案例优化。我们优化的是普通用户的用户流程。如果因追求极简而拒绝了你的功能请求，请不要难过。
 
-如果你想了解极简主义，可以阅读 [Insanely Simple: The Success](https://www.amazon.com/Insanely-Simple-Ken-Segall-audiobook/dp/B007Z9686O) 或 [Thinking, Fast and Slow](https://www.amazon.com/Thinking-Fast-Slow-Daniel-Kahneman/dp/0374533555)。
+如果你想了解极简主义，可以阅读 [Insanely Simple: The Obsession that Drives Apple's Success](https://www.amazon.com/Insanely-Simple-Ken-Segall-audiobook/dp/B007Z9686O) 或 [Thinking, Fast and Slow](https://www.amazon.com/Thinking-Fast-Slow-Daniel-Kahneman/dp/0374533555)。
 
 ## 你可以帮助什么
 
@@ -30,21 +39,23 @@ npm ci
 npm start -- --localhost-only
 ```
 
-打开 <http://127.0.0.1:3000> 测试你的改动。
+打开 <http://127.0.0.1:3000> 测试你的改动。静态门禁与测试命令见 [开发说明](docs/development.md)。
 
 ## Pull Request 指南
 
 - PR 应专注于单一问题或功能
-- 为新功能添加测试
+- 新增或改变行为需通过仓库既有门禁：`npm run check` 与 `npm run test:check`。仓库没有单独的 Lint、类型检查或业务 `npm test`，需要时按 [开发说明](docs/development.md) 在 `dev/checks/` 补充检查
 - 按需更新文档
-- 遵循现有的代码风格
+- 遵循现有代码约定
 
 ## 开 issue 或 PR 前请检查
 
-- 请先检查问题或 PR 是否已存在
-- 不接受依赖包更新的 PR（Dependabot 自动处理）
-- 如果不确定如何贡献或不懂 JavaScript/Node.js，仍可通过 issue 提出想法或帮忙检查拼写错误
+以下指引起点来自上游 PairDrop。提交前请先确认：
+
+- 请先检查问题或 PR 是否已存在（[issues](https://github.com/Vikrant-Aleph/WispDrop/issues/new/choose) / [pull requests](https://github.com/Vikrant-Aleph/WispDrop/pulls)）
+- 不接受依赖包更新的 PR，[Dependabot](https://github.com/Vikrant-Aleph/WispDrop/blob/master/.github/dependabot.yml) 会自动检查
+- 如果不确定如何贡献或不懂 JavaScript/Node.js，仍可通过 issue 提出想法，或帮忙检查项目中的拼写错误
 
 ## 翻译
 
-WispDrop 的翻译请提交到本仓库的 `public/lang/` 文件修正。上游 Weblate 项目仅用于 PairDrop 维护的字符串。
+WispDrop 的翻译请提交到本仓库的 `public/lang/` 文件修正。上游 [Weblate 项目](https://hosted.weblate.org/engage/pairdrop/) 仅用于 PairDrop 维护的字符串。
