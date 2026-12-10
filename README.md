@@ -11,7 +11,6 @@
 [![GitHub release](https://img.shields.io/github/v/release/Vikrant-Aleph/WispDrop)](https://github.com/Vikrant-Aleph/WispDrop/releases)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/Vikrant-Aleph/WispDrop/engineering-checks.yml?branch=master)](https://github.com/Vikrant-Aleph/WispDrop/actions)
-[![Docker](https://img.shields.io/docker/pulls/wispdrop/wispdrop)](https://hub.docker.com/r/wispdrop/wispdrop)
 
 WispDrop 是一个跨设备互传文件、链接和文字的网站。局域网和公网都能用，打开浏览器即可发送，无需注册或安装。支持大文件流式传输和断点续传。
 
@@ -21,20 +20,25 @@ WispDrop 是一个跨设备互传文件、链接和文字的网站。局域网�
 
 ### 本地运行
 
+克隆仓库，安装锁定的依赖并启动本地实例：
+
 ```sh
-git clone https://github.com/Vikrant-Aleph/WispDrop.git
-cd WispDrop
 npm ci
 npm start -- --localhost-only
 ```
 
-打开 <http://127.0.0.1:3000> 试用。
+打开 <http://127.0.0.1:3000> 试用。要让其他设备访问自己的实例，请参阅 [部署指南](docs/host-your-own.md) 和 [开发说明](docs/development.md)，其中涵盖 HTTPS、可信代理和 ICE 配置。
 
 ### Docker 运行
 
+从本仓库源码构建镜像（上游 PairDrop 镜像不包含本项目的改动）：
+
 ```sh
-docker run -p 3000:3000 wispdrop/wispdrop:latest
+docker build -t wispdrop:local .
+docker run -p 127.0.0.1:3000:3000 wispdrop:local
 ```
+
+示例仅绑定回环地址，供本机试用。生产环境部署请参考 [部署指南](docs/host-your-own.md)。
 
 ## 怎么用
 
@@ -81,16 +85,7 @@ docker run -p 3000:3000 wispdrop/wispdrop:latest
 
 文件和文字通常通过 WebRTC 传输。服务端负责设备发现、配对和信令，WebSocket 数据回退默认关闭。跨网络时，看到对方不代表一定能传文件：部分网络需要配置 TURN 中继。技术细节见 [项目架构](docs/architecture.md)。
 
-## 从源码运行
-
-安装 Node.js 和 npm 后，在项目根目录运行：
-
-```sh
-npm ci
-npm start -- --localhost-only
-```
-
-在运行服务的设备上打开 <http://127.0.0.1:3000>，即可在本机试用。要让其他设备访问自己的实例，请参阅 [部署指南](docs/host-your-own.md) 和 [开发说明](docs/development.md)，其中涵盖 Docker、HTTPS、可信代理和 ICE 配置。上游 PairDrop 镜像不包含本项目的改动。
+## 参与和反馈
 
 - [使用指南](docs/how-to.md) · [常见问题](docs/faq.md) · [项目架构](docs/architecture.md)
 - [报告问题或提出需求](https://github.com/Vikrant-Aleph/WispDrop/issues/new/choose) · [贡献指南](CONTRIBUTING.md)

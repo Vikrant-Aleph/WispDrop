@@ -11,7 +11,6 @@
 [![GitHub release](https://img.shields.io/github/v/release/Vikrant-Aleph/WispDrop)](https://github.com/Vikrant-Aleph/WispDrop/releases)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/Vikrant-Aleph/WispDrop/engineering-checks.yml?branch=master)](https://github.com/Vikrant-Aleph/WispDrop/actions)
-[![Docker](https://img.shields.io/docker/pulls/wispdrop/wispdrop)](https://hub.docker.com/r/wispdrop/wispdrop)
 
 WispDrop is a website for sharing files, links, and text between devices. It works on a local network and over the internet, right in your browser. No sign-up or installation required. It supports large-file streaming and resumable transfers.
 
@@ -21,20 +20,25 @@ WispDrop is a website for sharing files, links, and text between devices. It wor
 
 ### Run Locally
 
+Clone the repository, install the locked dependencies, and start a local instance:
+
 ```sh
-git clone https://github.com/Vikrant-Aleph/WispDrop.git
-cd WispDrop
 npm ci
 npm start -- --localhost-only
 ```
 
-Open <http://127.0.0.1:3000> to try it locally.
+Open <http://127.0.0.1:3000> on the machine running the server. To make your instance available to other devices, see the [deployment guide](docs/host-your-own.md) and [development notes](docs/development.md) for HTTPS, trusted proxies, and ICE configuration.
 
 ### Run with Docker
 
+Build the image from this checkout; upstream PairDrop images do not contain the changes described here:
+
 ```sh
-docker run -p 3000:3000 wispdrop/wispdrop:latest
+docker build -t wispdrop:local .
+docker run -p 127.0.0.1:3000:3000 wispdrop:local
 ```
+
+The example binds the host port to loopback and is meant for local testing. See the [deployment guide](docs/host-your-own.md) for a public instance.
 
 ## How to use it
 
@@ -43,6 +47,22 @@ docker run -p 3000:3000 wispdrop/wispdrop:latest
 3. Click or tap the other device to select files. The transfer starts once the recipient accepts it. To send a link or text, right-click or press and hold the device card, then paste the link or type a message.
 
 For internet transfers, the browsers try to establish a WebRTC connection. Some networks require the instance to use a TURN relay. See the [internet transfer settings](docs/host-your-own.md#specify-stunturn-servers) if you're running your own instance.
+
+## Architecture
+
+```text
+Browser A ─── HTTPS ──> Express (static files)
+                          ↓
+                     WebSocket (signaling)
+                          ↓
+Browser A <── WebRTC ──> Browser B
+    (DataChannel)
+```
+
+- **Browser**: PWA that renders the UI and carries the WebRTC data channel
+- **Express**: Node.js server that serves the static shell and runtime config
+- **WebSocket**: discovery, pairing, and signaling
+- **WebRTC**: encrypted file and text transfer directly between devices
 
 ## What changed from PairDrop?
 
@@ -65,16 +85,7 @@ See the [FAQ (Chinese)](docs/faq.md) for browser requirements and how long check
 
 Files and text normally travel over WebRTC. The server handles discovery, pairing, and signaling, and WebSocket data fallback is off by default. Seeing a peer across networks does not guarantee a usable transfer path: some networks need a configured TURN relay. See the [architecture notes](docs/architecture.md) for details.
 
-## Run it from source
-
-Install Node.js and npm, then run these commands from the project root.
-
-```sh
-npm ci
-npm start -- --localhost-only
-```
-
-Open <http://127.0.0.1:3000> on the machine running the server to try it locally. To make your instance available to other devices, see the [deployment guide](docs/host-your-own.md) and [development notes](docs/development.md) for Docker, HTTPS, trusted proxies, and ICE configuration. Upstream PairDrop images do not include the changes described here.
+## Getting involved
 
 - [How to use it](docs/how-to.en.md) · [FAQ (Chinese)](docs/faq.md) · [Architecture](docs/architecture.md)
 - [Report an issue or request a feature](https://github.com/Vikrant-Aleph/WispDrop/issues/new/choose) · [Contributing](CONTRIBUTING.md)
