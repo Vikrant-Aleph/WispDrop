@@ -963,7 +963,7 @@ class Dialog {
     _onPeerDisconnected(peerId) {
         if (this.isShown() && this.correspondingPeerId === peerId) {
             this.hide();
-            Events.fire('notify-user', Localization.getTranslation("notifications.selected-peer-left"));
+            Events.fire('notify-user', {message: Localization.getTranslation("notifications.selected-peer-left"), type: 'warning'});
         }
     }
 
@@ -1232,7 +1232,7 @@ class ReceiveFileDialog extends ReceiveDialog {
         try {
             await this._displayFiles(batch);
         } catch {
-            Events.fire('notify-user', Localization.getTranslation('notifications.file-stream-error'));
+            Events.fire('notify-user', {message: Localization.getTranslation('notifications.file-stream-error'), type: 'error'});
             if (this._activeBatch === batch) this.hide();
         } finally {
             if (batch.detached && !this._closing && this._activeBatch === batch) this._activeBatch = null;
@@ -1471,7 +1471,7 @@ class ReceiveFileDialog extends ReceiveDialog {
     }
 
     _downloadInterrupted(batch) {
-        Events.fire('notify-user', Localization.getTranslation('notifications.file-download-interrupted'));
+        Events.fire('notify-user', {message: Localization.getTranslation('notifications.file-download-interrupted'), type: 'error'});
         if (batch.detached && !batch.disposed) {
             // Closing the result does not discard an active download. If that attempt
             // fails, put the same output back in the queue without auto-starting it again.
@@ -1494,7 +1494,7 @@ class ReceiveFileDialog extends ReceiveDialog {
             link.click();
             this._notifyDownloadRequested();
         } catch (_) {
-            Events.fire('notify-user', Localization.getTranslation('notifications.file-stream-error'));
+            Events.fire('notify-user', {message: Localization.getTranslation('notifications.file-stream-error'), type: 'error'});
         }
     }
 
@@ -1842,10 +1842,10 @@ class PairDeviceDialog extends Dialog {
     _copyPairUrl() {
         navigator.clipboard.writeText(this._getPairUrl())
             .then(_ => {
-                Events.fire('notify-user', Localization.getTranslation("notifications.pair-url-copied-to-clipboard"));
+                Events.fire('notify-user', {message: Localization.getTranslation("notifications.pair-url-copied-to-clipboard"), type: 'success'});
             })
             .catch(_ => {
-                Events.fire('notify-user', Localization.getTranslation("notifications.copied-to-clipboard-error"));
+                Events.fire('notify-user', {message: Localization.getTranslation("notifications.copied-to-clipboard-error"), type: 'error'});
             })
     }
 
@@ -1874,7 +1874,7 @@ class PairDeviceDialog extends Dialog {
 
             Events.fire('room-secrets-deleted', [roomSecret]);
 
-            Events.fire('notify-user', Localization.getTranslation("notifications.pairing-tabs-error"));
+            Events.fire('notify-user', {message: Localization.getTranslation("notifications.pairing-tabs-error"), type: 'error'});
             return;
         }
 
@@ -1922,7 +1922,7 @@ class PairDeviceDialog extends Dialog {
         PersistentStorage
             .addRoomSecret(roomSecret, displayName, deviceName)
             .then(_ => {
-                Events.fire('notify-user', Localization.getTranslation("notifications.pairing-success"));
+                Events.fire('notify-user', {message: Localization.getTranslation("notifications.pairing-success"), type: 'success'});
                 this._evaluateNumberRoomSecrets();
             })
             .finally(() => {
@@ -1930,13 +1930,13 @@ class PairDeviceDialog extends Dialog {
                 this.hide();
             })
             .catch(_ => {
-                Events.fire('notify-user', Localization.getTranslation("notifications.pairing-not-persistent"));
+                Events.fire('notify-user', {message: Localization.getTranslation("notifications.pairing-not-persistent"), type: 'warning'});
                 PersistentStorage.logBrowserNotCapable();
             });
     }
 
     _onPublicRoomJoinKeyInvalid() {
-        Events.fire('notify-user', Localization.getTranslation("notifications.pairing-key-invalid"));
+        Events.fire('notify-user', {message: Localization.getTranslation("notifications.pairing-key-invalid"), type: 'error'});
     }
 
     _close() {
@@ -1950,7 +1950,7 @@ class PairDeviceDialog extends Dialog {
     }
 
     _onPairDeviceCanceled(pairKey) {
-        Events.fire('notify-user', Localization.getTranslation("notifications.pairing-key-invalidated", null, {key: pairKey}));
+        Events.fire('notify-user', {message: Localization.getTranslation("notifications.pairing-key-invalidated", null, {key: pairKey}), type: 'warning'});
     }
 
     _cleanUp() {
@@ -2112,7 +2112,7 @@ class EditPairedDevicesDialog extends Dialog {
                     .finally(() => {
                         Events.fire('room-secrets-deleted', roomSecrets);
                         Events.fire('evaluate-number-room-secrets');
-                        Events.fire('notify-user', Localization.getTranslation("notifications.pairing-cleared"));
+                        Events.fire('notify-user', {message: Localization.getTranslation("notifications.pairing-cleared"), type: 'success'});
                         this.hide();
                     })
             });
@@ -2256,10 +2256,10 @@ class PublicRoomDialog extends Dialog {
     _copyShareRoomUrl() {
         navigator.clipboard.writeText(this._getShareRoomUrl())
             .then(_ => {
-                Events.fire('notify-user', Localization.getTranslation("notifications.room-url-copied-to-clipboard"));
+                Events.fire('notify-user', {message: Localization.getTranslation("notifications.room-url-copied-to-clipboard"), type: 'success'});
             })
             .catch(_ => {
-                Events.fire('notify-user', Localization.getTranslation("notifications.copied-to-clipboard-error"));
+                Events.fire('notify-user', {message: Localization.getTranslation("notifications.copied-to-clipboard-error"), type: 'error'});
             })
     }
 
@@ -2326,7 +2326,7 @@ class PublicRoomDialog extends Dialog {
     }
 
     _onPublicRoomIdInvalid(roomId) {
-        Events.fire('notify-user', Localization.getTranslation("notifications.public-room-id-invalid"));
+        Events.fire('notify-user', {message: Localization.getTranslation("notifications.public-room-id-invalid"), type: 'error'});
         if (roomId === sessionStorage.getItem('public_room_id')) {
             sessionStorage.removeItem('public_room_id');
         }
@@ -2615,11 +2615,11 @@ class ReceiveTextDialog extends Dialog {
         navigator.clipboard
             .writeText(sanitizedText)
             .then(_ => {
-                Events.fire('notify-user', Localization.getTranslation("notifications.copied-to-clipboard"));
+                Events.fire('notify-user', {message: Localization.getTranslation("notifications.copied-to-clipboard"), type: 'success'});
                 this.hide();
             })
             .catch(_ => {
-                Events.fire('notify-user', Localization.getTranslation("notifications.copied-to-clipboard-error"));
+                Events.fire('notify-user', {message: Localization.getTranslation("notifications.copied-to-clipboard-error"), type: 'error'});
             });
     }
 
@@ -2811,7 +2811,7 @@ class Base64Dialog extends Dialog {
             }
         }
         catch(e) {
-            Events.fire('notify-user', Localization.getTranslation("notifications.clipboard-content-incorrect"));
+            Events.fire('notify-user', {message: Localization.getTranslation("notifications.clipboard-content-incorrect"), type: 'error'});
             console.log("Clipboard content is incorrect.")
         }
         this.hide();
@@ -2830,7 +2830,7 @@ class Base64Dialog extends Dialog {
             }
         }
         catch (e) {
-            Events.fire('notify-user', Localization.getTranslation("notifications.text-content-incorrect"));
+            Events.fire('notify-user', {message: Localization.getTranslation("notifications.text-content-incorrect"), type: 'error'});
             console.log("Text content incorrect.");
         }
 
@@ -2845,7 +2845,7 @@ class Base64Dialog extends Dialog {
             Events.fire('activate-share-mode', {files: decodedFiles});
         }
         catch (e) {
-            Events.fire('notify-user', Localization.getTranslation("notifications.file-content-incorrect"));
+            Events.fire('notify-user', {message: Localization.getTranslation("notifications.file-content-incorrect"), type: 'error'});
             console.log("File content incorrect.");
         }
 
@@ -2965,10 +2965,10 @@ class Notifications {
         await Notification.
             requestPermission(permission => {
                 if (permission !== 'granted') {
-                    Events.fire('notify-user', Localization.getTranslation("notifications.notifications-permissions-error"));
+                    Events.fire('notify-user', {message: Localization.getTranslation("notifications.notifications-permissions-error"), type: 'error'});
                     return;
                 }
-                Events.fire('notify-user', Localization.getTranslation("notifications.notifications-enabled"));
+                Events.fire('notify-user', {message: Localization.getTranslation("notifications.notifications-enabled"), type: 'success'});
                 this.$headerNotificationButton.setAttribute('hidden', true);
             });
     }
@@ -3119,7 +3119,7 @@ class NetworkStatusUI {
             this._connected = true;
             if (!this._reportedOffline && !detail.showReconnectNotice) return;
             this._reportedOffline = false;
-            Events.fire('notify-user', Localization.getTranslation('notifications.connected'));
+            Events.fire('notify-user', {message: Localization.getTranslation('notifications.connected'), type: 'success'});
         });
         Events.on('peer-connection-failed', e => this._showDirectFailure(e.detail));
         if (!navigator.onLine) this._showOfflineMessage();
@@ -3137,7 +3137,8 @@ class NetworkStatusUI {
                 : 'notifications.direct-connection-failed';
         Events.fire('notify-user', {
             message: Localization.getTranslation(key),
-            persistent: true
+            persistent: true,
+            type: 'error'
         });
     }
 
@@ -3145,7 +3146,8 @@ class NetworkStatusUI {
         this._reportedOffline = true;
         Events.fire('notify-user', {
             message: Localization.getTranslation('notifications.offline'),
-            persistent: true
+            persistent: true,
+            type: 'warning'
         });
     }
 }

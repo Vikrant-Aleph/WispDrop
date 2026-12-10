@@ -721,6 +721,67 @@ function modalHarness() {
     return {Dialog, document, body, header, main, toast, create};
 }
 
+test('toast accepts string, {message, persistent} and typed notifications', () => {
+    const make = () => {
+        const el = {attributes: {}, dataset: {}, innerText: '', textContent: '', events: {},
+            setAttribute(name, value) { this.attributes[name] = value; },
+            removeAttribute(name) { delete this.attributes[name]; },
+            addEventListener(type, callback) { this.events[type] = callback; }};
+        return el;
+    };
+    const toast = make(), text = make(), icon = make(), close = make(), announcement = make();
+    const parts = {'.icon-button': close, 'span': text, '.toast-icon use': icon};
+    toast.querySelector = selector => parts[selector] ?? null;
+    toast.querySelectorAll = () => [];
+    const listeners = {};
+    const timers = [];
+    const context = createContext({
+        window: {isMobile: false},
+        HTMLElement: class {},
+        document: {body: null, activeElement: null},
+        changeFavicon() {},
+        $: id => ({toast, 'toast-announcement': announcement})[id],
+        Events: {
+            on(type, handler) { (listeners[type] ??= []).push(handler); },
+            fire(type, detail) { for (const handler of listeners[type] ?? []) handler({detail}); },
+        },
+        setTimeout(run) { timers.push(run); return timers.length; },
+        clearTimeout() {},
+    });
+    runInContext(ui, context);
+    const Toast = runInContext('Toast', context);
+    new Toast();
+    const fire = detail => context.Events.fire('notify-user', detail);
+
+    fire('plain');
+    assert.equal(text.innerText, 'plain');
+    assert.equal(announcement.textContent, 'plain');
+    assert.equal(toast.dataset.type, 'info');
+    assert.equal(icon.attributes.href, '#info-outline');
+    assert.ok('show' in toast.attributes);
+    assert.equal(timers.length, 1, 'string notices auto-hide');
+
+    fire({message: 'sticky', persistent: true});
+    assert.equal(text.innerText, 'sticky');
+    assert.equal(toast.dataset.type, 'info');
+    assert.equal(timers.length, 1, 'persistent notices do not schedule a hide');
+
+    for (const [type, symbol] of [['success', 'check-circle-outline'], ['warning', 'warning-outline'], ['error', 'error-outline']]) {
+        fire({message: type, type});
+        assert.equal(toast.dataset.type, type);
+        assert.equal(icon.attributes.href, `#${symbol}`);
+        assert.equal(announcement.textContent, type);
+    }
+
+    fire({message: 'odd', type: 'bogus'});
+    assert.equal(toast.dataset.type, 'info', 'unknown types fall back to info');
+    assert.equal(icon.attributes.href, '#info-outline');
+
+    for (const symbol of ['info-outline', 'check-circle-outline', 'warning-outline', 'error-outline']) {
+        assert.match(page, new RegExp(`<symbol id="${symbol}"`), `${symbol} icon is defined`);
+    }
+});
+
 test('the last opened dialog wins even when it is earlier in the DOM', () => {
     const harness = modalHarness();
     const {Dialog, create} = harness;

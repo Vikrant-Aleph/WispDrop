@@ -115,7 +115,7 @@ class ServerConnection {
 
     _onPairDeviceInitiate() {
         if (!this._isConnected()) {
-            Events.fire('notify-user', Localization.getTranslation("notifications.online-requirement-pairing"));
+            Events.fire('notify-user', {message: Localization.getTranslation("notifications.online-requirement-pairing"), type: 'warning'});
             return;
         }
         this.send({ type: 'pair-device-initiate' });
@@ -131,7 +131,7 @@ class ServerConnection {
 
     _onCreatePublicRoom() {
         if (!this._isConnected()) {
-            Events.fire('notify-user', Localization.getTranslation("notifications.online-requirement-public-room"));
+            Events.fire('notify-user', {message: Localization.getTranslation("notifications.online-requirement-public-room"), type: 'warning'});
             return;
         }
         this.send({ type: 'create-public-room' });
@@ -193,7 +193,7 @@ class ServerConnection {
                 Events.fire('pair-device-canceled', msg.pairKey);
                 break;
             case 'join-key-rate-limit':
-                Events.fire('notify-user', Localization.getTranslation("notifications.rate-limit-join-key"));
+                Events.fire('notify-user', {message: Localization.getTranslation("notifications.rate-limit-join-key"), type: 'warning'});
                 break;
             case 'secret-room-deleted':
                 Events.fire('secret-room-deleted', msg.roomSecret);
@@ -313,7 +313,7 @@ class ServerConnection {
         this._isReconnect = true;
         if (event.code === 4008) {
             this._pairingPolicyReconnect = true;
-            Events.fire('notify-user', Localization.getTranslation('notifications.pairing-too-many-misses'));
+            Events.fire('notify-user', {message: Localization.getTranslation('notifications.pairing-too-many-misses'), type: 'warning'});
         }
         console.log('WS: server disconnected');
         // Keep the retry delay, but publish the closure before a new connection can open.
@@ -1008,7 +1008,7 @@ class Peer {
     }
 
     _onMessageTransferCompleted() {
-        Events.fire('notify-user', Localization.getTranslation("notifications.message-transfer-completed"));
+        Events.fire('notify-user', {message: Localization.getTranslation("notifications.message-transfer-completed"), type: 'success'});
     }
 
     sendText(text) {

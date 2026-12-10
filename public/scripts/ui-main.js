@@ -248,12 +248,12 @@ class FooterUI {
         if (newDisplayName) {
             PersistentStorage.set('edited_display_name', newDisplayName)
                 .then(_ => {
-                    Events.fire('notify-user', Localization.getTranslation("notifications.display-name-changed-permanently"));
+                    Events.fire('notify-user', {message: Localization.getTranslation("notifications.display-name-changed-permanently"), type: 'success'});
                 })
                 .catch(_ => {
                     console.log("This browser does not support IndexedDB. Use localStorage instead.");
                     localStorage.setItem('edited_display_name', newDisplayName);
-                    Events.fire('notify-user', Localization.getTranslation("notifications.display-name-changed-temporarily"));
+                    Events.fire('notify-user', {message: Localization.getTranslation("notifications.display-name-changed-temporarily"), type: 'success'});
                 })
                 .finally(() => {
                     Events.fire('self-display-name-changed', newDisplayName);
