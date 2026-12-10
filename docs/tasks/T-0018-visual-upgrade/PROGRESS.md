@@ -7,9 +7,9 @@
 
 | 编号 | 状态 | 提交 | 备注 |
 | --- | --- | --- | --- |
-| W-001 | IN_PROGRESS | — | 先运行基线检查 |
-| W-002 | TODO | — | |
-| W-003 | TODO | — | |
+| W-001 | DONE | `ed499f1` | check 0 问题；test:check 143/143 |
+| W-002 | DONE | （见提交） | 3 个 i18n 键入 en.json；缺键回退 en（localization.js:254）；check 0 问题，114 绑定；143/143 |
+| W-003 | IN_PROGRESS | — | |
 | W-004 | TODO | — | |
 | W-005 | TODO | — | |
 | W-006 | TODO | — | |

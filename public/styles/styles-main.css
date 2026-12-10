@@ -408,6 +408,24 @@ h3 { font-size: 1rem; font-weight: 650; }
     text-wrap: balance;
 }
 .hero p { margin-block-start: 12px; color: var(--muted); font-size: clamp(.9375rem, 2vw, 1.125rem); }
+.hero-features {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin: 16px 0 0;
+    padding: 0;
+    list-style: none;
+}
+.hero-features li {
+    padding: 4px 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: .8125rem;
+    box-shadow: var(--shadow-raised);
+}
 .discovery-stage { width: 100%; display: grid; justify-items: center; row-gap: 10px; }
 .radar {
     /* Eight waves share one base diameter: the widest reaches ~92% of the
