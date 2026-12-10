@@ -175,10 +175,16 @@ class PeersUI {
     }
 
     _onPeerDisconnected(peerId) {
-        // Remove peer from UI
+        // Remove peer from UI with fade-out transition
         const $peer = $(peerId);
         if (!$peer) return;
-        $peer.remove();
+        // Trigger CSS transition via [removing] attribute, then remove after transition ends.
+        // A 250ms timeout acts as a fallback in case transitionend does not fire
+        // (e.g. prefers-reduced-motion or the element is already invisible).
+        const remove = () => $peer.remove();
+        $peer.addEventListener('transitionend', remove, { once: true });
+        $peer.setAttribute('removing', '');
+        setTimeout(remove, 250);
         this._evaluateOverflowingPeers();
     }
 
