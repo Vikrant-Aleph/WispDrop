@@ -3,7 +3,7 @@
 - **任务 ID**: T-0017
 - **类型**: UI / 性能 / 文档（标准）
 - **角色**: 主开发 Agent；独立审查 Agent
-- **阶段**: IN_REVIEW（REVIEW-002 有条件通过；R-007/R-009/R-010/R-012 已本轮处理，待独立复审）
+- **阶段**: IN_REVIEW（REVIEW-003 阻断项 R-013 已修复并补回归测试，待独立复审；R-001～R-012 已验证）
 - **分支**: `master`
 - **创建日期**: 2026-12-10（Asia/Singapore）
 
@@ -18,13 +18,13 @@
 | 项 | 值 |
 | --- | --- |
 | 基准提交 | `16de2ec` |
-| 当前候选 | `0eb9f13`（代码，已推送 `origin/master`）；其后的记录提交见 [PROGRESS.md](PROGRESS.md) 提交链 |
+| 当前候选 | R-013 修复提交（见 [PROGRESS.md](PROGRESS.md) 提交链末项），已推送 `origin/master` |
 | 工作区 | 无未提交业务代码；仅本任务目录的记录文件可能未提交 |
 | 已知工作区无关制品 | 无。`server/https-dev.js` 与 `server/certs/*` 经负责人 2026-12-10 指示「测试用的，删掉就好」已删除（R-010） |
-| 有效 SPEC | [SPEC-001.md](SPEC-001.md)（追溯补写；本轮新增 REQ-008/REQ-009、AC-009/AC-010 的范围变更说明） |
-| 有效 PLAN | [PLAN-001.md](PLAN-001.md)（追溯补写；新增 W-012/W-013） |
-| 有效实施报告 | [IMPLEMENTATION-002.md](IMPLEMENTATION-002.md)（本轮实质重交付）；历史：[IMPLEMENTATION-001.md](IMPLEMENTATION-001.md) |
-| 最新独立审查 | [REVIEW-002.md](REVIEW-002.md)（复审 R-001～R-011，新增 R-012；结论：有条件通过）；历史：[REVIEW-001.md](REVIEW-001.md) |
+| 有效 SPEC | [SPEC-001.md](SPEC-001.md)（追溯补写；REQ-008/REQ-009/REQ-010、AC-009/AC-010/AC-011） |
+| 有效 PLAN | [PLAN-001.md](PLAN-001.md)（追溯补写；W-012/W-013，W-014 见 PROGRESS） |
+| 有效实施报告 | [IMPLEMENTATION-002.md](IMPLEMENTATION-002.md)（SW 分层与事件委托的实质重交付）；R-013 属局部修复，按 [FIXES.md](FIXES.md) 第四轮记录，未新增实施报告；历史：[IMPLEMENTATION-001.md](IMPLEMENTATION-001.md) |
+| 最新独立审查 | [REVIEW-003.md](REVIEW-003.md)（R-013 P1，未通过）；历史：[REVIEW-002.md](REVIEW-002.md)、[REVIEW-001.md](REVIEW-001.md) |
 | 问题台账 | [FIXES.md](FIXES.md)（实时状态） |
 | 进度 | [PROGRESS.md](PROGRESS.md) |
 | 集成 / 发布 | NOT_MERGED（未合并上游）/ NOT_RELEASED |
@@ -56,7 +56,7 @@
 
 ## 验收标准
 
-见 [SPEC-001.md](SPEC-001.md) 的 AC-001～AC-010。摘要：
+见 [SPEC-001.md](SPEC-001.md) 的 AC-001～AC-011。摘要：
 
 - [x] AC-001 设备卡片边框语义色
 - [x] AC-002 过渡反馈接通
@@ -68,6 +68,7 @@
 - [x] AC-008 `npm run check` 与 `npm run test:check` 通过
 - [x] AC-009 SW 分层：install 不含非默认语言包；两层并集等于声明清单；真实浏览器升级夹具通过
 - [x] AC-010 卡片事件仅在 `x-peers` 绑定一次；普通/分享模式语义不变；守卫在旧实现上失败
+- [x] AC-011 语言包不可用时初始化完成并回退默认语言；回归测试在修复前实现上失败
 
 ## 未验证范围
 
@@ -75,7 +76,8 @@
 - 触屏真机与设备模拟下的长按发送、拖放（事件委托改造的核心人工复验项）
 - Docker 本地构建
 - 跨浏览器矩阵与托管 CI 实际结果
-- "从未取用过的语言包在全新安装后立即可离线"——按分层设计此时可能尚未补入，属已记录边界
+- 真实浏览器中「非默认语言 + 离线 + 该语言包未缓存」启动的端到端夹具（本轮为单元级复现 + 负向对照）
+- 离线在语言选择器切换到未缓存语言时静默回退到默认语言、无用户可见提示（已知 UX 缺口）
 
 ## 记录访问边界
 

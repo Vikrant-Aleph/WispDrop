@@ -1,11 +1,11 @@
 # FIXES - T-0017 UI/性能/README 优化
 
 **任务 ID**: T-0017  
-**审查报告**: [REVIEW-001.md](REVIEW-001.md) / [REVIEW-002.md](REVIEW-002.md)  
+**审查报告**: [REVIEW-001.md](REVIEW-001.md) / [REVIEW-002.md](REVIEW-002.md) / [REVIEW-003.md](REVIEW-003.md)  
 **首次建立**: 2026-12-10  
-**最近更新**: 2026-12-10（Asia/Singapore；REVIEW-002 复审）  
-**当前候选**: `0eb9f13`（已推送 origin/master；本轮记录提交见文末提交链）  
-**复审状态**: REVIEW-002 有条件通过；R-007/R-009/R-010/R-012 本轮处理完毕，待独立复审
+**最近更新**: 2026-12-10（Asia/Singapore；R-013 修复）  
+**当前候选**: 工作区修复，见文末「第四轮」提交链  
+**复审状态**: REVIEW-003 未通过（R-013 P1）；本轮已修复 R-013，待独立复审；R-007/R-009/R-010/R-012 已验证
 
 ---
 
@@ -19,12 +19,13 @@
 | R-004 | P2 | VERIFIED | `x-peer[removing]` 淡出效果未接通，属死代码 | CSS 与 JS 生命周期未对齐 | `public/scripts/ui.js:177-190` | 已接通并带超时兜底；浏览器观察待人工复验 |
 | R-005 | P2 | VERIFIED | README 新增 Docker 快速开始引用不存在的镜像 | 错误引用 Docker Hub 镜像 | `README.md`, `README.en.md` | 已改为本地 `docker build` 指引；徽章一并移除 |
 | R-006 | P2 | VERIFIED | 移动 `.radar-core` 规则时误删注释 | 整块剪切时覆盖了注释行 | `public/styles/styles-main.css` | `git diff` 无删除行 |
-| R-007 | P2 | FIXED_PENDING_REVIEW | 标准任务缺少批准态 SPEC/PLAN，且已批准范围被无授权收窄 | 按轻量路径实施未显式变更记录；把两项已批准项自行判为非目标 | `SPEC-001.md`, `PLAN-001.md`, `public/service-worker.js`, `public/scripts/ui.js` | SPEC/PLAN 已补；R-002 轮负责人明确要求两项照做，已实施：SW 分层（install 85→35 项，真实浏览器夹具通过）、事件委托（新增守卫） |
+| R-007 | P2 | VERIFIED | 标准任务缺少批准态 SPEC/PLAN，且已批准范围被无授权收窄 | 按轻量路径实施未显式变更记录；把两项已批准项自行判为非目标 | `SPEC-001.md`, `PLAN-001.md`, `public/service-worker.js`, `public/scripts/ui.js` | SPEC/PLAN 已补；R-002 轮负责人明确要求两项照做，已实施：SW 分层（install 85→35 项，真实浏览器夹具通过）、事件委托（新增守卫） |
 | R-008 | P3 | VERIFIED | 验证表把未执行的检查写成已通过 | 夸大验证覆盖 | `IMPLEMENTATION-001.md` | 验证节已重写为真实命令输出并列出未验证项 |
-| R-009 | P3 | FIXED_PENDING_REVIEW | CONTRIBUTING 改写引入截断书名、与仓库不符的测试要求，并丢失上游 Priorities | 删除了有效内容 | `CONTRIBUTING.md` | 书名恢复基线全文；测试要求对齐 `npm run check`/`test:check`；Priorities、issue/PR、Dependabot 链接已恢复 |
-| R-010 | P2 (非 T-0017) | FIXED_PENDING_REVIEW | 工作区存在未跟踪的 HTTPS 开发脚本与私钥 | 与 T-0017 无关 | `server/https-dev.js`, `server/certs/*` | 负责人指示「测试用的，删掉就好」，已删除并确认 `git status` 干净（授权已记录） |
+| R-009 | P3 | VERIFIED | CONTRIBUTING 改写引入截断书名、与仓库不符的测试要求，并丢失上游 Priorities | 删除了有效内容 | `CONTRIBUTING.md` | 书名恢复基线全文；测试要求对齐 `npm run check`/`test:check`；Priorities、issue/PR、Dependabot 链接已恢复 |
+| R-010 | P2 (非 T-0017) | VERIFIED | 工作区存在未跟踪的 HTTPS 开发脚本与私钥 | 与 T-0017 无关 | `server/https-dev.js`, `server/certs/*` | 负责人指示「测试用的，删掉就好」，已删除并确认 `git status` 干净（授权已记录） |
 | R-011 | P3 | VERIFIED | README 双语结构不一致 | 同一命令出现两次 | `README.md`, `README.en.md` | 已合并重复章节并补双语架构图 |
-| R-012 | P3 | FIXED_PENDING_REVIEW | 候选/工作区指针在 FIXES、TASK、PROGRESS、INDEX 间不一致 | 多次记录更新未同步 | `FIXES.md`, `TASK.md`, `PROGRESS.md`, `docs/tasks/INDEX.md` | PROGRESS 补全提交链与状态；INDEX 去掉「无活动任务」与「T-0017 活动」并存的矛盾；TASK 候选行改为单一可定位值 |
+| R-012 | P3 | VERIFIED | 候选/工作区指针在 FIXES、TASK、PROGRESS、INDEX 间不一致 | 多次记录更新未同步 | `FIXES.md`, `TASK.md`, `PROGRESS.md`, `docs/tasks/INDEX.md` | 代码候选 `0eb9f13` 一致；INDEX 矛盾已消除；本复审同步 HEAD `286ce0e`（见 REVIEW-003） |
+| R-013 | P1 | FIXED_PENDING_REVIEW | SW 分层后，非默认语言离线首次访问可能中断应用初始化；PLAN 声称的默认回退未实现 | 本地化 fetch 失败未捕获，`initialize` 无 catch | `public/scripts/localization.js`, `public/scripts/main.js` | 已实现默认语言回退与失败降级；新增回归测试，负向对照在基线 `286ce0e` 上失败 |
 
 ---
 
@@ -129,7 +130,7 @@
 **修改位置**: `SPEC-001.md`, `PLAN-001.md`  
 **修复方案**: 追溯补写 `SPEC-001.md`（REQ-001～REQ-007、AC-001～AC-008）与 `PLAN-001.md`（W-001～W-010、验证计划、风险与回滚），状态标 `APPROVED`，明确批准依据为用户在 2026-12-10 会话中的明确批准，并声明为实施完成后的追溯记录  
 **验证证据**: 两文件已落盘；内容与已完成的实际改动一致  
-**当前状态**: OPEN（REVIEW-002 退回：待负责人确认范围收窄与批准依据）  
+**当前状态**: VERIFIED（REVIEW-003；范围已实施，SW 浏览器夹具 35 项/6 阶段通过，事件委托守卫与 loopback 冒烟通过；触屏/拖放/分享模式人工未验证）  
 **复审依据**: 核对 `SPEC-001.md`/`PLAN-001.md` 的 REQ/AC/W 与真实代码改动是否一致
 
 ### R-008（P3）验证表把未执行检查写成已通过
@@ -158,7 +159,7 @@
 **修复方案**: 补回完整书名 "Insanely Simple"（修正截断文案）、issue/PR 查重、Dependabot 不接受依赖更新 PR、`public/lang/` 翻译提交路径与上游 Weblate 适用范围，保留新增的结构化贡献流程  
 **修复提交**: `a61cd14`  
 **验证证据**: `git diff 16de2ec -- CONTRIBUTING.md` 显示原有指引均已保留  
-**当前状态**: OPEN（REVIEW-002 退回：书名仍截断、测试表述未对齐）  
+**当前状态**: VERIFIED（REVIEW-003；书名、测试门槛、Priorities 与链接均已核对）  
 **复审依据**: 比对修复版与 `git show 16de2ec:CONTRIBUTING.md`，确认无有效规则丢失
 
 ### R-010（P2，非 T-0017 引入）工作区 HTTPS 私钥
@@ -172,7 +173,7 @@
 **修改位置**: `server/https-dev.js`, `server/certs/*`  
 **修复方案**: 由负责人决定归属；提交任何代码前需删除或加入 `.gitignore`（`server/certs/`）  
 **验证证据**: 待负责人处理  
-**当前状态**: DEFERRED（缺负责人批准记录，待负责人决定）  
+**当前状态**: VERIFIED（REVIEW-003；制品已删除，授权来自负责人会话记录，仓库内无独立证据；未读取/提交私钥）  
 **复审依据**: R-010
 
 ### R-011（P3）README 双语结构不一致
@@ -291,7 +292,7 @@ $ git diff --check
 - `node dev/checks/pwa-shell-upgrade.mjs --static-only` exit 0
 - `node dev/checks/pwa-shell-upgrade.mjs --browser <chrome 158>` exit 0，362 次夹具请求，6 阶段全 PASS，含 `35 assets precached for 1.12.4-wispdrop.1`（此前 85 项）、离线壳、私有查询、带门控回退
 - 委托守卫负向对照：以 `16de2ec` 的 `_bindListeners` 正文运行同一表达式，9 类事件全部判为"绑在卡片上"，证明守卫在旧实现上失败
-**当前状态**: FIXED_PENDING_REVIEW
+**当前状态**: VERIFIED（REVIEW-003；SW 夹具 35 项/6 阶段、委托守卫、loopback contextmenu/传输通过；触屏/拖放/分享模式人工未验证）
 **复审依据**: 核对 REQ-008/REQ-009 与真实代码；复跑 `test:check` 与 `pwa-shell-upgrade`；确认 `TASK.md` 批准表述已与实际范围一致
 
 ### R-009（P3）书名截断与测试表述不符
@@ -305,7 +306,7 @@ $ git diff --check
 **修复内容**: 书名恢复为 `Insanely Simple: The Obsession that Drives Apple's Success`；测试要求改为 `npm run check` + `npm run test:check` 的仓库真实门禁并指向 `docs/development.md`；恢复 `Priorities` 段、issues/PRs 链接、Dependabot 链接
 **修复提交**: `0974c3d`
 **验证证据**: `git diff -- 16de2ec CONTRIBUTING.md` 显示上述内容均已存在；`npm run test:check` 通过
-**当前状态**: FIXED_PENDING_REVIEW
+**当前状态**: VERIFIED（REVIEW-003；书名、测试门槛、Priorities 与链接核对通过）
 **复审依据**: 逐条比对基线与当前 `CONTRIBUTING.md`，确认无有效指引丢失、书名完整
 
 ### R-010（P2，非 T-0017 引入）未跟踪 HTTPS 制品
@@ -317,7 +318,7 @@ $ git diff --check
 **修改位置**: `server/https-dev.js`、`server/certs/cert.pem`、`server/certs/key.pem`、空目录 `server/certs/`
 **修复内容**: 删除四个路径；删除前逐个 `Resolve-Path` 校验绝对路径位于 `D:\project\WispDrop\server\` 下；未读取私钥内容
 **验证证据**: 删除后 `git status --short --branch --untracked-files=all` 仅显示记录文件；`npm run check` 的 JS 计数由 32 变为 31，与该文件消失一致
-**当前状态**: FIXED_PENDING_REVIEW
+**当前状态**: VERIFIED（REVIEW-003；制品已删除，授权来自负责人会话记录，仓库内无独立证据；未读取/提交私钥）
 **复审依据**: `git status` 应无 `server/` 未跟踪项
 
 ### R-012（P3）记录指针不一致
@@ -329,8 +330,24 @@ $ git diff --check
 **修改位置**: `PROGRESS.md`、`docs/tasks/INDEX.md`、`TASK.md`、`FIXES.md`
 **修复内容**: PROGRESS 补全完整提交链、阶段改为 `IN_REVIEW`、状态摘要与 REVIEW-002 结论对齐；INDEX 去掉自相矛盾的表述；TASK 候选行改为单一可定位值
 **验证证据**: 任取一条记录即可唯一定位 `HEAD`；`git status` 描述与实际一致
-**当前状态**: FIXED_PENDING_REVIEW
+**当前状态**: VERIFIED（REVIEW-003；代码候选 `0eb9f13` 一致，HEAD `286ce0e` 已记录；IMPLEMENTATION-002 未单列候选字段为轻微记录残余）
 **复审依据**: 交叉核对 `FIXES.md` 头、`TASK.md` 候选行、`PROGRESS.md` 提交链、`INDEX.md` 活动任务行与 `git log`
+
+### R-013（P1）非默认语言离线首次访问可中断应用初始化
+
+**首次发现轮次**: REVIEW-003
+**严重程度**: P1（用户可见的初始化失败；非默认语言离线边界与 PLAN 的回退承诺冲突）
+**核实结论**: CONFIRMED（代码路径）
+**位置**: `public/service-worker.js:116-126`（install 只缓存壳层 + `lang/en.json`）、`:230-241`（`fillLanguageCache` 尽力而为）、`:299`（未纳入 `waitUntil`）；`public/scripts/localization.js:57-60`、`:109-122`（语言 fetch 无 catch）；`public/scripts/main.js:266-274`（`initialize()` 无 catch）
+**触发条件**: 离线打开已安装 PWA，当前语言非 `en`，且该语言包既不在 install 层、未被后台补入、也未曾被 fetch 处理器在首次使用时缓存（典型为 SW 代际更新激活后补入未完成即离线启动）
+**实际结果（代码路径）**: `fetchTranslationsFor` 的 `fetch` reject → `setInitialTranslation`/`initialize` reject → 后续 `showLoading`/`fadeIn`/`hydrate` 不执行；`initialize().then` 无 `.catch`，产生 unhandled rejection；PLAN 声称的默认 `en` 回退未实现
+**预期行为**: 语言包不可用时回退默认 `en`（已缓存）并继续初始化，或保证所需语言在离线启动前可用；至少单个语言包缺失不应使应用初始化整体失败
+**证据**: 上述代码路径；`PLAN-001.md:64`（“默认语言包留在 install 层，因此应用壳与回退语言始终可离线”）；`SPEC-001.md:82-83`（语言未缓存边界）；现有浏览器夹具与 loopback 使用 `en`/`en-GB`/`en-US`，未覆盖非默认语言离线
+**根因**: SW 分层把“语言包未缓存”变为可达边界，本地化初始化仍假设 fetch 一定成功；默认翻译已取到但失败路径未回退
+**最小修复建议**: `fetchTranslationsFor` 捕获网络失败返回 `false`，或在 `setInitialTranslation`/`setTranslation` 失败时保留默认 locale 并继续；补回归测试（模拟 fetch reject，或浏览器夹具删除非默认语言缓存后离线启动）
+**复验标准**: 离线、非默认 locale、语言包 cache miss 时应用仍完成初始化且使用默认语言（无 unhandled rejection）；`npm run check`、`npm run test:check`、`pwa-shell-upgrade --static-only`/`--browser`、`browser-loopback` 通过；新增回退测试在旧实现上失败、修复后通过
+**当前状态**: OPEN（待主开发修复；2026-12-10 REVIEW-003）
+**复审依据**: 修复后复跑上述命令并检查离线夹具；不要求重做已 VERIFIED 的 R-001～R-012
 
 ---
 
@@ -341,7 +358,7 @@ $ git diff --check
 | `0974c3d` | R-009 CONTRIBUTING 保真修复 |
 | `abe972a` | R-007 设备卡片事件委托 + 回归守卫 |
 | `0eb9f13` | R-007 SW 预缓存分层 + 两道守卫同步 + 架构文档 |
-| （本轮记录提交） | R-010 删除制品、R-012 记录同步、SPEC/PLAN 范围、IMPLEMENTATION-002 |
+| `286ce0e` | R-010 删除制品、R-012 记录同步、SPEC/PLAN 范围、IMPLEMENTATION-002（记录提交） |
 
 ## 本轮验证汇总
 
@@ -355,3 +372,69 @@ node dev/checks/pwa-shell-upgrade.mjs --browser <chrome>   exit 0  (362 fixture 
 ```
 
 **仍未验证**：触屏长按/拖放真机、浏览器实机视觉、Docker 构建、跨浏览器矩阵、托管 CI 实际结果，以及"从未取用过的语言包在全新安装后立即可离线"（按设计属已记录边界）。
+
+---
+
+## REVIEW-003 复审结论（2026-12-10）
+
+**结论**：**未通过**。复审候选 `HEAD` `286ce0e`（代码 `0eb9f13`），基准 `16de2ec`。验证命令均 exit 0：`npm run check`（31 JS/0 问题）、`npm run test:check`（142/142）、`icon-assets`（7/7）、`ui-accessibility`（19/19）、`pwa-shell-upgrade --static-only`、`--browser`（362 次夹具请求、6 阶段、install 35 项）、`browser-loopback`（2.8 s，双 peer、contextmenu 委托文字往返、65536 B 文件 SHA-256 一致）。
+
+| ID | 复审状态 | 复审依据摘要 |
+| --- | --- | --- |
+| R-001～R-006、R-008、R-011 | VERIFIED | 轮次 2 结论维持；本轮未改相关行为，门禁复跑通过 |
+| R-007 | VERIFIED | SW 分层与事件委托均已实施；浏览器夹具与委托守卫/loopback 通过；触屏/拖放/分享模式人工未验证 |
+| R-009 | VERIFIED | 书名、真实测试门槛、Priorities、issue/PR、Dependabot、翻译链接核对通过 |
+| R-010 | VERIFIED | 制品已删除、工作区干净；授权来自负责人会话记录（仓库内无独立证据）；未读取/提交私钥 |
+| R-012 | VERIFIED | 代码候选 `0eb9f13` 一致；HEAD `286ce0e` 已记录；IMPLEMENTATION-002 候选字段缺失为轻微记录残余 |
+| R-013 | OPEN（P1） | **非默认语言离线首次访问可中断初始化**：SW 分层 + 语言 fetch 无 catch + `initialize` 无回退；与 PLAN“回退语言始终可离线”不符。修复并补离线夹具前不通过 |
+
+**阻断项**：R-013。修复（`fetchTranslationsFor` 捕获失败并回退默认语言，或等价方案）并补回归测试、复跑门禁/夹具后可复审确认；若负责人明确接受该离线风险，须记录接受范围，但“应用初始化失败”不应作为默认可接受项。其余已验证项无需重做。条件满足前不建议最终验收、合并或发布。
+
+---
+
+## 第四轮：R-013 修复（2026-12-10）
+
+### R-013（P1）非默认语言离线首次访问中断初始化
+
+**首次发现轮次**: REVIEW-003
+**原严重程度**: P1
+**核实结论**: CONFIRMED（代码路径逐层核对成立）
+**证据**:
+- `localization.js` 原 `fetchTranslationsFor` 未捕获 `fetch` 拒绝；离线 cache miss 时直接 reject。
+- 拒绝沿 `fetchTranslationsFor` → `fetchTranslations` → `setTranslation` → `setInitialTranslation` → `initialize()` 逐层传播，`initialize()` 在第一个 `await` 处中止，后续 `showLoading`/`fadeIn`/`hydrate`（含连接与 UI 初始化）均不执行。
+- `main.js` 的 `initialize().then(...)` 无 `.catch`，失败表现为 unhandled rejection。
+- PLAN 声称的“回退语言始终可离线”在该路径上并未实现：默认包其实已取到，但缺少使用它的失败分支。
+**实际优先级**: P1（用户可见的初始化失败 + 与既有“全部语言随 install 预缓存”行为的兼容性回归）
+**根因**: SW 分层把“语言包未缓存”从不可达变为可达边界，而本地化初始化假设语言 fetch 一定成功
+**修改位置**: `public/scripts/localization.js`（`fetchTranslationsFor`、`fetchDefaultTranslations`、`setTranslation`）、`public/scripts/main.js`（`initialize` 调用处）
+**修复内容**:
+1. `fetchTranslationsFor`：`fetch` 与 `response.json()` 各自包 `try/catch`，失败返回 `false`（与既有非 200 分支一致），不再向上抛。
+2. `setTranslation`：请求的 locale 未生效时回退到默认包并同步 `lang`/`dir`；连默认包都不可用时把默认 locale 设为当前语言、语言包置为空对象使缺键降级为空串，而不是抛穿初始化。
+3. `fetchDefaultTranslations`：把失败结果规范化为 `{}`，避免 `false` 作为翻译对象向下流动。
+4. `main.js`：`initialize()` 追加 `.catch` 并 `console.error`，失败可见且不再是 unhandled rejection。
+**回归测试**: `dev/checks/connectivity-about.test.mjs` 新增
+`a language pack that cannot be fetched falls back to the default locale instead of failing startup`：
+- 场景 A（德语浏览器、`de` 包离线缺失、`en` 在缓存）：断言请求序列为 `lang/en.json → lang/de.json → lang/en.json`、初始化完成、`getLocale() === 'en'`、`document lang === 'en'`、`translations.about.summary` 取自默认包、`getTranslation` 走默认包。
+- 场景 B（完全无缓存）：断言初始化仍然完成、`getLocale() === 'en'`、缺键返回空串而非抛出。
+**负向对照**: 以 `git show 286ce0e:public/scripts/localization.js`（修复前）跑同一场景 A，`setInitialTranslation()` 抛错（`baseline rejects: true`）；修复后 `rejects: false`，请求序列多出默认包回退项。临时对照脚本 `dev/checks/.tmp-localization-control.mjs` 执行后删除，未入库。
+**修复提交**: 见文末提交链
+**验证证据**:
+- `npm run check` exit 0（31 JS / 56 JSON / 170 assets / 111 i18n，0 问题）
+- `npm run test:check` exit 0（143/143，较上轮 +1）
+- `node dev/checks/pwa-shell-upgrade.mjs --browser <chrome>` exit 0（358 次夹具请求，6 阶段 PASS，install 层 35 项，离线壳与私有查询回退通过）
+- `node dev/checks/browser-loopback.mjs --browser <chrome>` exit 0（2.8 s；双 peer 互发现、Unicode 文本往返、65536 B 文件 SHA-256 一致、两个 SW 已激活并控制）
+**当前状态**: FIXED_PENDING_REVIEW
+**复审依据**: 复跑上述命令；核对两份 `try/catch` 与 `setTranslation` 的三段回退；确认新增测试在 `286ce0e` 的 `localization.js` 上会失败
+
+**仍属未验证的边界**（不得据此宣称已覆盖）:
+- 真实浏览器“非默认语言 + 离线 + 该语言包未缓存”启动未做端到端夹具；本轮以单元级复现 + 负向对照 + 既有浏览器夹具回归覆盖。
+- 离线状态下在语言选择器中切换到未缓存语言，会静默回退到默认语言（控制台有 `console.warn`），页面不提示用户；`localStorage` 仍保留用户选择，联网后再加载会生效。这是本轮未处理的 UX 缺口。
+
+### 本轮验证汇总
+
+```
+npm run check                                              exit 0  (31 JS, 56 JSON, 170 assets, 111 i18n, 0 problems)
+npm run test:check                                         exit 0  (tests 143 / pass 143 / fail 0)
+node dev/checks/pwa-shell-upgrade.mjs --browser <chrome>   exit 0  (358 fixture requests, 6 phases PASS)
+node dev/checks/browser-loopback.mjs --browser <chrome>    exit 0  (2.8 s, discovery + text + 65536 B file)
+```
