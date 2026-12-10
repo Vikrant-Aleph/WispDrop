@@ -223,7 +223,23 @@ if (oldIsVersioned) {
 const declared = parseQuotedArray(newSw, 'relativePathsToCache');
 const sharedPrefixes = parseQuotedArray(newSw, 'unversionedPathPrefixes');
 const isShared = path => sharedPrefixes.some(prefix => path === prefix || path.startsWith(prefix));
-const expectedPrecache = new Set(declared.map(path => isShared(path) ? path : `${path}?g=${token}`));
+const keyOf = path => isShared(path) ? path : `${path}?g=${token}`;
+// Install caches the shell layer only. The default language bundle belongs to it because
+// the document preloads it and every translation falls back to it; the other languages are
+// filled after activation and on first use. Both layers together still cover the whole
+// declared inventory, which the static assertions below keep honest.
+const defaultLanguage = /const defaultLanguagePath = '([^']+)';/.exec(newSw)[1];
+const isLanguage = path => path.startsWith('lang/');
+const expectedPrecache = new Set(declared
+    .filter(path => !isLanguage(path) || path === defaultLanguage)
+    .map(keyOf));
+const deferredPrecache = declared
+    .filter(path => isLanguage(path) && path !== defaultLanguage)
+    .map(keyOf);
+assert.deepEqual(deferredPrecache.filter(path => !path.startsWith('lang/')), [],
+    'only language bundles leave the install layer');
+assert.equal(expectedPrecache.size + deferredPrecache.length, declared.length,
+    'the install and background layers cover the declared inventory exactly once');
 
 // The UI request policy must be untouched: route order, share target, private queries and
 // their network-first handling stay exactly what the reviewed candidate shipped.
@@ -237,9 +253,10 @@ for (const line of [
 
 // Only these published lines may disappear from the previous worker: the generation token,
 // the two deliberately dropped precache entries (only when this candidate still drops
-// them), the unconditional immediate takeover, and the inventory line that now feeds the
-// versioned precache list. A versioned predecessor keeps its gate, so no other line is
-// allowed to vanish there either.
+// them), the unconditional immediate takeover, the inventory line that now feeds the
+// versioned precache list, and the install log that now reports the shell layer instead of
+// the whole inventory. A versioned predecessor keeps its gate, so no other line is allowed
+// to vanish there either.
 for (const line of oldSw.split(/\r?\n/).map(value => value.trim())
     .filter(value => value && !newSw.includes(value))) {
     assert.ok([
@@ -248,6 +265,7 @@ for (const line of oldSw.split(/\r?\n/).map(value => value.trim())
         /^'fonts\/OpenSans\/static\/OpenSans-Medium\.ttf',$/,
         /^self\.skipWaiting\(\);$/,
         /^\.addAll\(relativePathsToCache\)$/,
+        /^console\.log\('All files cached for sw:', cacheVersion\);$/,
     ].some(allowed => allowed.test(line)), `unexpected removal from the service worker: ${line}`);
 }
 
@@ -594,7 +612,7 @@ const precached = await firstPage.eval(`caches.open(${JSON.stringify(cacheNameOf
     }))`);
 const precachedSet = new Set(precached);
 const missing = [...expectedPrecache].filter(path => !precachedSet.has(path));
-assert.deepEqual(missing, [], 'the waiting generation precaches its whole declared inventory');
+assert.deepEqual(missing, [], 'the waiting generation precaches its whole install layer');
 assert.ok(!precached.some(path => path.includes('?g=') && !path.endsWith(`?g=${token}`)),
     'the waiting cache holds no other generation token');
 console.log(`PASS: upgrade waits (installed), old window keeps ${oldVersion}, ` +

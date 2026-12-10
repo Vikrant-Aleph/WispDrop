@@ -105,15 +105,25 @@ const isVersionedPath = path =>
     !unversionedPathPrefixes.some(prefix => path === prefix || path.startsWith(prefix));
 // Same paths, requested under the shell generation. The old worker keeps serving the
 // windows it opened from its own cache, where these keys are the previous tokens.
-const versionedPathsToCache = relativePathsToCache
-    .filter(isVersionedPath)
-    .map(path => `${path}?g=${shellGeneration}`);
-// What install stores: the shared (generation-independent) assets plus this generation's
-// versioned UI keys. Stores each asset once per cache; relativePathsToCache stays the
-// single declared inventory, so a new UI asset is versioned automatically.
-const precachePaths = relativePathsToCache
-    .filter(path => !isVersionedPath(path))
-    .concat(versionedPathsToCache);
+const versionedKey = path => isVersionedPath(path) ? `${path}?g=${shellGeneration}` : path;
+
+// Two layers, derived from the one declared inventory above so a new asset cannot be
+// dropped silently by forgetting one of them.
+//
+// Layer 1 is what install caches: the shell the document needs to paint and run without
+// the network. The default bundle is included because index.html preloads it and every
+// translation falls back to it.
+const defaultLanguagePath = 'lang/en.json';
+const isLanguagePath = path => path.startsWith('lang/');
+const shellPathsToCache = relativePathsToCache
+    .filter(path => !isLanguagePath(path) || path === defaultLanguagePath)
+    .map(versionedKey);
+// Layer 2 is the other enabled languages (~0.6 MiB of JSON). A visitor reads one bundle,
+// so these leave the install critical path: they are filled after activation and cached
+// on first use by the fetch handler below. Nothing here is required to open the app.
+const backgroundPathsToCache = relativePathsToCache
+    .filter(path => isLanguagePath(path) && path !== defaultLanguagePath)
+    .map(versionedKey);
 const relativePathsNotToCache = [
     'config'
 ]
@@ -127,9 +137,9 @@ self.addEventListener('install', function(event) {
         caches.open(cacheTitle)
             .then(function(cache) {
                 return cache
-                    .addAll(precachePaths)
+                    .addAll(shellPathsToCache)
                     .then(_ => {
-                        console.log('All files cached for sw:', cacheVersion);
+                        console.log('Shell cached for sw:', cacheVersion);
                         // Only a first install takes over at once. During an upgrade the
                         // previous worker stays in charge of the windows it opened: taking
                         // them over mid-life can mix two shell generations (an old document
@@ -213,6 +223,23 @@ const updateCache = async request => {
     await cache.put(request, response);
 };
 
+// Fill layer 2 once this worker is in charge. Sequential on purpose: the first page is
+// usually still loading, and a burst of ~50 extra requests would compete with it. Best
+// effort by design: a bundle that fails here, or that the browser never lets us reach,
+// is still cached by the fetch handler on first use.
+const fillLanguageCache = async () => {
+    const cache = await caches.open(cacheTitle);
+    for (const path of backgroundPathsToCache) {
+        const url = new URL(path, rootUrl).href;
+        try {
+            if (await cache.match(url)) continue;
+            const response = await fetch(url);
+            if (response.redirected || !response.ok) continue;
+            await cache.put(url, response);
+        } catch (_) { /* Cached on first use instead. */ }
+    }
+};
+
 self.addEventListener('message', opfsDownload.register);
 
 // general strategy when making a request:
@@ -266,6 +293,10 @@ self.addEventListener('fetch', function(event) {
 self.addEventListener('activate', evt => {
     console.log("Activate sw:", cacheVersion);
     evt.waitUntil(clients.claim());
+    // Deliberately not part of waitUntil: awaiting the language fill would hold back
+    // takeover and the stale-cache cleanup until every bundle had arrived. A partial
+    // fill is harmless, because the fetch handler caches whatever is used first.
+    fillLanguageCache().catch(() => console.log('Service Worker: language fill stopped early'));
     return evt.waitUntil(
         caches
             .keys()

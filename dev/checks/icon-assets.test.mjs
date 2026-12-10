@@ -218,13 +218,23 @@ test('service worker precaches current icons and only deletes stale caches', asy
 
     // The declared inventory is what a future release edits; the precached keys must be
     // derived from it with the same generation rule, or an upgrade silently loses a URL.
+    // Install caches layer 1 only; the remaining languages are filled after activation and
+    // on first use, so both layers together must still cover every declared asset once.
     const declared = [.../const relativePathsToCache = \[([\s\S]*?)\];/.exec(source)[1]
         .matchAll(/'([^']+)'/g)].map(match => match[1]);
     const shared = [.../const unversionedPathPrefixes = \[([\s\S]*?)\];/.exec(source)[1]
         .matchAll(/'([^']+)'/g)].map(match => match[1]);
     const isShared = path => shared.some(prefix => path === prefix || path.startsWith(prefix));
-    const expected = declared.map(path => isShared(path) ? path : `${path}?g=${shellGeneration}`).sort();
-    assert.deepEqual([...paths].sort(), expected, 'every declared asset is precached exactly once per generation');
+    const keyOf = path => isShared(path) ? path : `${path}?g=${shellGeneration}`;
+    const defaultLanguage = /const defaultLanguagePath = '([^']+)';/.exec(source)[1];
+    const isLanguage = path => path.startsWith('lang/');
+    const expected = declared.filter(path => !isLanguage(path) || path === defaultLanguage).map(keyOf).sort();
+    const deferred = declared.filter(path => isLanguage(path) && path !== defaultLanguage).map(keyOf).sort();
+    assert.deepEqual([...paths].sort(), expected, 'install precaches the shell layer once per generation');
+    assert.deepEqual(deferred.filter(path => !path.startsWith('lang/')), [],
+        'only language bundles leave the install layer');
+    assert.equal(paths.length + deferred.length, declared.length,
+        'the install and background layers cover the declared inventory exactly once');
 
     await dispatch('activate');
     assert.ok(calls.claimed, 'activate claims clients');
