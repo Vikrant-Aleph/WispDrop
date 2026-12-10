@@ -476,6 +476,8 @@ h3 { font-size: 1rem; font-weight: 650; }
 }
 
 /* `scale` and `opacity` are compositor properties. The browser rasterises the
+   ring once at its layout size and the compositor animates the layer, so a
+   frame costs no style recalculation, layout or paint on the main thread. The
    previous `inline-size` animation relaid out and repainted eight 92vmax rings
    on every frame, which is what overran low-end phone frame budgets. The 4px
    border is deliberate: the composited scale shrinks the stroke with the ring,
