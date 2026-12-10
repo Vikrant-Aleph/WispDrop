@@ -4,7 +4,7 @@
 **审查报告**: [REVIEW-001.md](REVIEW-001.md)  
 **首次建立**: 2026-12-10  
 **最近更新**: 2026-12-10（Asia/Singapore）  
-**当前候选**: `c9c5004`（已推送至 origin/master）  
+**当前候选**: `60e60e0`（已推送至 origin/master）  
 **复审状态**: 待独立审查 Agent 复审
 
 ---
@@ -213,6 +213,7 @@
 | `a61cd14` | R-009 修复：CONTRIBUTING 补全书名、issue 查重与翻译指引 |
 | `200bea3` | R-005/R-011 修复：README 移除无效 Docker 徽章、合并重复源码节、补齐双语架构图 |
 | `c9c5004` | R-007 修复：追溯补写 SPEC-001/PLAN-001，同步 TASK/PROGRESS/FIXES/IMPLEMENTATION |
+| `60e60e0` | `.radar-core` 差异最小化（恢复原位置，仅保留 transition）；同步 FIXES 证据 |
 
 ## 全量验证
 
