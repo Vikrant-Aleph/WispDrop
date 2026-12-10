@@ -4,6 +4,11 @@
 // Only the app root is indexable; the diagnostic page is not part of the site.
 const sitemapPaths = ["/"];
 
+// The Host header is client-controlled. Accept only characters that can appear
+// in a host[:port] or [IPv6]:port so URL parsing cannot fold a slash, comma or
+// whitespace into a different authority.
+const hostCharacters = /^[A-Za-z0-9._~:[\]-]+$/;
+
 function escapeXml(value) {
     return value
         .replace(/&/g, "&amp;")
@@ -13,16 +18,20 @@ function escapeXml(value) {
         .replace(/'/g, "&apos;");
 }
 
-// The Host header is client-controlled. Accept it only when it parses as an
-// origin of its own, then emit the normalized URL host.
-export function parseRequestHost(host) {
-    if (typeof host !== "string" || host.length === 0 || host.length > 255) {
+// Accept a request host only when it parses as an origin of its own, then emit
+// the normalized URL host. The protocol decides which port is the default.
+export function parseRequestHost(host, protocol = "http") {
+    if (typeof host !== "string" || host.length === 0 || host.length > 259) {
+        return null;
+    }
+
+    if (!hostCharacters.test(host) || /^\.+$/.test(host)) {
         return null;
     }
 
     let url;
     try {
-        url = new URL(`http://${host}/`);
+        url = new URL(`${protocol}://${host}/`);
     } catch {
         return null;
     }
@@ -35,14 +44,19 @@ export function parseRequestHost(host) {
 }
 
 // Match getClientIp: forwarded headers are only read when the deployment
-// declares trusted proxies. The first X-Forwarded-Proto value is the scheme the
-// client used before the proxy terminated TLS.
+// declares trusted proxies, and the value is taken from the hop the last
+// trusted proxy wrote (right to left), not from client-supplied left values.
 function requestProtocol(req, trustProxy) {
-    if (trustProxy > 0) {
-        const forwardedProto = req.get("x-forwarded-proto");
-        const proto = forwardedProto && forwardedProto.split(",")[0].trim().toLowerCase();
-        if (proto === "https") {
-            return "https";
+    if (Number.isInteger(trustProxy) && trustProxy > 0) {
+        const header = req.get("x-forwarded-proto");
+        if (typeof header === "string" && header.trim()) {
+            const protocols = header.split(",").map(proto => proto.trim().toLowerCase());
+            if (protocols.length >= trustProxy) {
+                const candidate = protocols[protocols.length - trustProxy];
+                if (candidate === "https" || candidate === "http") {
+                    return candidate;
+                }
+            }
         }
     }
 
@@ -50,12 +64,13 @@ function requestProtocol(req, trustProxy) {
 }
 
 export function resolveSitemapOrigin(req, trustProxy = 0) {
-    const host = parseRequestHost(req.get("host"));
+    const protocol = requestProtocol(req, trustProxy);
+    const host = parseRequestHost(req.get("host"), protocol);
     if (!host) {
         return null;
     }
 
-    return `${requestProtocol(req, trustProxy)}://${host}`;
+    return `${protocol}://${host}`;
 }
 
 export function buildSitemap(origin, lastmod = null) {

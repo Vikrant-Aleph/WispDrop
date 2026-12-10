@@ -13,12 +13,20 @@ test('request hosts are normalized to a bare URL host', () => {
     assert.equal(parseRequestHost('Example.COM:8443'), 'example.com:8443');
     assert.equal(parseRequestHost('127.0.0.1:3000'), '127.0.0.1:3000');
     assert.equal(parseRequestHost('[::1]:3000'), '[::1]:3000');
+    assert.equal(parseRequestHost('internal_host:3000'), 'internal_host:3000');
+    // The default port to drop depends on the scheme the request used.
     assert.equal(parseRequestHost('example.com:80'), 'example.com');
+    assert.equal(parseRequestHost('example.com:443', 'https'), 'example.com');
+    assert.equal(parseRequestHost('example.com:80', 'https'), 'example.com:80');
+    // 253-character hostname plus the longest port still fits a valid origin.
+    const longest = `${'a'.repeat(253)}:65535`;
+    assert.equal(parseRequestHost(longest), longest);
 });
 
 test('hosts that are not a bare host and port are rejected', () => {
-    for (const host of ['', 'bad host', 'example.com/path', 'user@example.com',
-        'example.com?x', 'example.com#x', 'x'.repeat(256), undefined, null, 42]) {
+    for (const host of ['', 'bad host', '//evil.example', 'example.com/path', 'user@example.com',
+        'evil.example,good.example', 'example.com?x', 'example.com#x', 'example.com:99999',
+        '[::1', 'münchen.de', '.', '..', 'x'.repeat(260), undefined, null, 42]) {
         assert.equal(parseRequestHost(host), null, String(host));
     }
 });
@@ -32,10 +40,20 @@ test('the origin follows the connection scheme by default', () => {
 test('only a declared trusted proxy may report the public https scheme', () => {
     const forwarded = headers => request({host: 'wispdrop.example.com', ...headers});
     assert.equal(resolveSitemapOrigin(forwarded({'x-forwarded-proto': 'https'}), 1), 'https://wispdrop.example.com');
-    assert.equal(resolveSitemapOrigin(forwarded({'x-forwarded-proto': 'HTTPS, http'}), 1), 'https://wispdrop.example.com');
+    assert.equal(resolveSitemapOrigin(forwarded({'x-forwarded-proto': 'HTTPS'}), 1), 'https://wispdrop.example.com');
     assert.equal(resolveSitemapOrigin(forwarded({'x-forwarded-proto': 'http'}), 1), 'http://wispdrop.example.com');
+    assert.equal(resolveSitemapOrigin(forwarded({'x-forwarded-proto': 'javascript'}), 1), 'http://wispdrop.example.com');
+
+    // Like X-Forwarded-For, the value the last trusted hop wrote wins; a
+    // client-supplied left value is not taken as the public scheme.
+    assert.equal(resolveSitemapOrigin(forwarded({'x-forwarded-proto': 'https, http'}), 1), 'http://wispdrop.example.com');
+    assert.equal(resolveSitemapOrigin(forwarded({'x-forwarded-proto': 'https, http'}), 2), 'https://wispdrop.example.com');
+    assert.equal(resolveSitemapOrigin(forwarded({'x-forwarded-proto': 'https'}), 2), 'http://wispdrop.example.com');
+
+    // Without a trusted proxy count, forwarded headers are ignored entirely.
     assert.equal(resolveSitemapOrigin(forwarded({'x-forwarded-proto': 'https'}), 0), 'http://wispdrop.example.com');
     assert.equal(resolveSitemapOrigin(forwarded({'x-forwarded-proto': 'https'}), undefined), 'http://wispdrop.example.com');
+    assert.equal(resolveSitemapOrigin(forwarded({'x-forwarded-proto': 'https'}), true), 'http://wispdrop.example.com');
 });
 
 test('an unusable Host yields no origin', () => {
