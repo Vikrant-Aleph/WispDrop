@@ -1,0 +1,5 @@
+# Shell scripts must keep LF endings so bash (including WSL) can run them on Windows checkouts.
+*.sh text eol=lf
+pairdrop-cli/pairdrop text eol=lf
+pairdrop-cli/wispdrop text eol=lf
+pairdrop-cli/send-with-pairdrop text eol=lf
