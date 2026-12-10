@@ -15,7 +15,7 @@
 
 | 任务 ID | 名称 | 类型 | 生命周期 | 集成 / 发布 | 入口 | 负责角色 |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-0015 | 部署站点自动提供 sitemap.xml | HTTP/SEO（轻量） | DONE（2026-12-10 原地归档；实施及本地自检结束，未安排独立审查或正式验收） | MERGED（本地与 `origin/master`，功能候选 `9d7d867`） / NOT_RELEASED | [任务入口](T-0015-sitemap/TASK.md) | 主开发 Agent |
+| T-0015 | 部署站点自动提供 sitemap.xml | HTTP/SEO（轻量） | DONE（2026-12-10 原地归档；实施、本地自检及只读独立复审结束，无 P0/P1；未走正式验收） | MERGED（本地与 `origin/master`，候选 `2071d89`） / NOT_RELEASED | [任务入口](T-0015-sitemap/TASK.md) | 主开发 Agent |
 | T-0014 | WispDrop 品牌残留及文档一致性 | 品牌 / 文档 / 分发 | DONE（已实施及本地自检，原地归档） | 本地 master 含 `d6cf0e4`，未发布 | [任务入口](T-0014-brand-guide-cleanup/TASK.md) | 主开发 Agent |
 | T-0012 | 首帧共心、全站性能与移动安装深挖 | UI / 性能 / PWA | ARCHIVED（2026-12-09 原地归档；本地复审通过；手机系统安装转 T-0013） | MERGED / RELEASED（v1.12.3，提交 `2924827`） | [任务入口](T-0012-halo-perf-install/TASK.md) | 主开发 Agent；独立审查 Agent |
 | T-0011 | 连续背景波纹、服务提示与本地预览 | UI | ARCHIVED（2026-12-09 原地归档；本地复审通过，平台验收未完成） | MERGED / RELEASED（v1.12.2，提交 `055ebfa`） | [任务入口](T-0011-classic-radar-preview/TASK.md) | 主开发 Agent；独立审查 Agent |

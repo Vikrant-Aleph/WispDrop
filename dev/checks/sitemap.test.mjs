@@ -14,6 +14,8 @@ test('request hosts are normalized to a bare URL host', () => {
     assert.equal(parseRequestHost('127.0.0.1:3000'), '127.0.0.1:3000');
     assert.equal(parseRequestHost('[::1]:3000'), '[::1]:3000');
     assert.equal(parseRequestHost('internal_host:3000'), 'internal_host:3000');
+    assert.equal(parseRequestHost('my-site.example.com:8443'), 'my-site.example.com:8443');
+    assert.equal(parseRequestHost('xn--mnchen-3ya.de'), 'xn--mnchen-3ya.de');
     // The default port to drop depends on the scheme the request used.
     assert.equal(parseRequestHost('example.com:80'), 'example.com');
     assert.equal(parseRequestHost('example.com:443', 'https'), 'example.com');
