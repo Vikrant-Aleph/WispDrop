@@ -356,6 +356,53 @@ test('about-page prose follows the selected language and uses the default for un
     assert.match(packs['zh-CN'].about.attribution, /PairDrop.*GPL-3\.0/);
 });
 
+test('a language pack that cannot be fetched falls back to the default locale instead of failing startup', async () => {
+    const pack = JSON.parse(publicFile('lang/en.json'));
+    const root = new Map();
+    const requested = [];
+    const localizationContext = fetchImpl => createContext({
+        Events: eventBus(), console: quietConsole,
+        // A German browser whose pack is missing offline: the default bundle is the fallback.
+        navigator: {languages: ['de-DE']}, localStorage: {getItem: () => null},
+        document: {
+            querySelector: () => ({
+                setAttribute: (key, value) => root.set(key, value),
+                removeAttribute: key => root.delete(key),
+            }),
+            querySelectorAll: () => [],
+            createElement: () => ({get innerHTML() { return this.innerText; }}),
+        },
+        fetch: async path => {
+            requested.push(path);
+            return fetchImpl(path.slice(5, path.indexOf('.json')), path);
+        },
+    });
+
+    const offline = localizationContext((locale, path) => {
+        if (locale !== 'en') throw new TypeError('Failed to fetch');
+        return {status: 200, json: async () => pack};
+    });
+    await runInContext(publicFile('scripts/localization.js') + '\nnew Localization().setInitialTranslation();', offline);
+
+    assert.deepEqual([...requested], ['lang/en.json', 'lang/de.json', 'lang/en.json'],
+        'the missing pack is followed by a retry of the cached default bundle');
+    assert.equal(await runInContext('Localization.getLocale()', offline), 'en',
+        'startup completes on the default locale');
+    assert.equal(root.get('lang'), 'en', 'the document language follows the fallback');
+    assert.equal(await runInContext('Localization.translations.about.summary', offline), pack.about.summary,
+        'the default strings are the active bundle');
+    assert.equal(await runInContext('Localization.getTranslation("about.summary")', offline),
+        await runInContext(`Localization.escapeHTML(${JSON.stringify(pack.about.summary)})`, offline),
+        'lookups resolve through the default bundle');
+
+    // Nothing is cached at all: initialization must still settle, and a missing key must
+    // degrade to an empty string rather than throwing through the caller's awaits.
+    const empty = localizationContext(() => { throw new TypeError('Failed to fetch'); });
+    await runInContext(publicFile('scripts/localization.js') + '\nnew Localization().setInitialTranslation();', empty);
+    assert.equal(await runInContext('Localization.getLocale()', empty), 'en');
+    assert.equal(await runInContext('Localization.getTranslation("about.summary")', empty), '');
+});
+
 test('the footer NAT badge follows nat-type events and replays on translation-loaded', () => {
     const pack = JSON.parse(publicFile('lang/en.json'));
     const translate = key => key.split('.').reduce((value, part) => value?.[part], pack) ?? key;

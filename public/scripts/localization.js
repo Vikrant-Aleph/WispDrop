@@ -63,6 +63,25 @@ class Localization {
         if (!locale) locale = Localization.systemLocale;
 
         await Localization.fetchTranslations(locale)
+
+        // A language pack can be unavailable offline: the service worker keeps the shell and
+        // the default bundle on its install path and fills the other bundles afterwards. One
+        // missing bundle must not fail startup, so fall back to the default locale instead.
+        if (Localization.locale !== locale && locale !== Localization.defaultLocale) {
+            console.warn(`Language ${locale} unavailable, using ${Localization.defaultLocale}.`);
+            await Localization.fetchTranslations(Localization.defaultLocale);
+            locale = Localization.defaultLocale;
+        }
+
+        // Even the default bundle can be missing (a first, still uncached offline start).
+        // Keep the default locale active with an empty bundle so that a missing key degrades
+        // to an empty string in getTranslation instead of throwing through initialization.
+        if (Localization.locale !== locale) {
+            locale = Localization.defaultLocale;
+            Localization.locale = locale;
+            Localization.translations = Localization.translationsDefaultLocale || {};
+        }
+
         await Localization.translatePage();
 
         if (Localization.localeIsRtl(locale)) {
@@ -84,7 +103,10 @@ class Localization {
     }
 
     static async fetchDefaultTranslations() {
-        Localization.translationsDefaultLocale = await Localization.fetchTranslationsFor(Localization.defaultLocale);
+        // Normalise a miss to an empty bundle: callers treat it as "no strings available",
+        // and `false` would surface as a bogus translation object further down.
+        Localization.translationsDefaultLocale =
+            await Localization.fetchTranslationsFor(Localization.defaultLocale) || {};
     }
 
     static async fetchTranslations(newLocale) {
@@ -110,15 +132,30 @@ class Localization {
         // Language packs are part of the UI shell, so they share its generation token.
         // A document from another generation therefore never reuses cached strings that
         // are missing the keys its own markup needs.
-        const response = await fetch(`lang/${newLocale}.json${Localization.shellGenerationQuery()}`, {
-            method: 'GET',
-            credentials: 'include',
-            mode: 'no-cors',
-        });
+        let response;
+        try {
+            response = await fetch(`lang/${newLocale}.json${Localization.shellGenerationQuery()}`, {
+                method: 'GET',
+                credentials: 'include',
+                mode: 'no-cors',
+            });
+        }
+        catch (e) {
+            // Offline with the bundle outside the install cache: report the miss so the
+            // caller can fall back, instead of rejecting the whole startup.
+            console.warn(`Language pack unreachable: ${newLocale}`);
+            return false;
+        }
 
         if (response.redirected === true || response.status !== 200) return false;
 
-        return await response.json();
+        try {
+            return await response.json();
+        }
+        catch (e) {
+            console.warn(`Language pack unreadable: ${newLocale}`);
+            return false;
+        }
     }
 
     static shellGenerationQuery() {

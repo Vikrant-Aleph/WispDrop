@@ -266,6 +266,11 @@ class PairDrop {
         this.initialize()
             .then(_ => {
                 console.log("Initialization completed.");
+            })
+            .catch(error => {
+                // Keep a failed startup observable instead of leaving it as an unhandled
+                // rejection that also hides which step broke.
+                console.error("Initialization failed.", error);
             });
     }
 
