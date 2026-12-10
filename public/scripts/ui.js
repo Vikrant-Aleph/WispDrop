@@ -2902,10 +2902,18 @@ class AboutUI {
 }
 
 class Toast extends Dialog {
+    static icons = {
+        info: 'info-outline',
+        success: 'check-circle-outline',
+        warning: 'warning-outline',
+        error: 'error-outline'
+    };
+
     constructor() {
         super('toast');
         this.$closeBtn = this.$el.querySelector('.icon-button');
         this.$text = this.$el.querySelector('span');
+        this.$icon = this.$el.querySelector('.toast-icon use');
         this.$announcement = $('toast-announcement');
 
         this.$closeBtn.addEventListener('click', _ => this.hide());
@@ -2916,6 +2924,9 @@ class Toast extends Dialog {
     _onNotify(message) {
         if (this.hideTimeout) clearTimeout(this.hideTimeout);
         const text = typeof message === "object" ? message.message : message;
+        const type = Toast.icons[message?.type] ? message.type : 'info';
+        this.$el.dataset.type = type;
+        this.$icon?.setAttribute('href', `#${Toast.icons[type]}`);
         this.$text.innerText = text;
         if (this.$announcement) this.$announcement.textContent = text;
         this.show();

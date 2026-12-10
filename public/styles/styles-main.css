@@ -720,6 +720,12 @@ x-toast[show] { pointer-events: auto; }
 x-toast:not([show]) { opacity: 0; visibility: hidden; transform: translateY(6px); }
 x-toast span { flex: 1; min-width: 0; }
 .toast-icon { --icon-size: 20px; color: var(--primary); }
+x-toast[data-type="success"] { border-color: var(--teal); }
+x-toast[data-type="success"] .toast-icon { color: var(--teal); }
+x-toast[data-type="warning"] { border-color: var(--warning); }
+x-toast[data-type="warning"] .toast-icon { color: var(--warning); }
+x-toast[data-type="error"] { border-color: var(--danger); }
+x-toast[data-type="error"] .toast-icon { color: var(--danger); }
 
 /* The existing hash controls the About page. */
 #about {
