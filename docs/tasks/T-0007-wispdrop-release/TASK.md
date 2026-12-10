@@ -1,6 +1,6 @@
 # T-0007｜图标接入、双语 README 与公开发布清理（交接）
 
-2026-12-07（Asia/Shanghai）｜主开发 Agent。状态 `DONE`（原地归档）：第 1 轮审查（[REVIEW-001](REVIEW-001.md)）的 R-001～R-005 经第 2 轮复审（[REVIEW-002](REVIEW-002.md)）标 `VERIFIED`；第 2 轮新发现 R-006（记录一致性）经第 3 轮复审（[REVIEW-003](REVIEW-003.md)）确认修复，U-008 由负责人记录确认。用户已确认采用微提亮的「纸页＋波纹」图标，并于 2026-12-07 指示“归档吧”及“正式推送”。代码与记录已提交到本地 `master`（`f1394d623e761a4ee4151d75e01b1f619c0eb21f`）并推送到 fork master；未合并上游、未打标签或发布。
+2026-12-07（Asia/Shanghai）｜主开发 Agent。状态 `ARCHIVED`（2026-12-10 用户指示除手机 PWA 安装外全部归档；原地归档）：第 1 轮审查（[REVIEW-001](REVIEW-001.md)）的 R-001～R-005 经第 2 轮复审（[REVIEW-002](REVIEW-002.md)）标 `VERIFIED`；第 2 轮新发现 R-006（记录一致性）经第 3 轮复审（[REVIEW-003](REVIEW-003.md)）确认修复，U-008 由负责人记录确认。用户已确认采用微提亮的「纸页＋波纹」图标，并于 2026-12-07 指示“归档吧”及“正式推送”。代码与记录已提交到本地 `master`（`f1394d623e761a4ee4151d75e01b1f619c0eb21f`）并推送到 fork master；未合并上游、未打标签或发布。
 
 - 工作区：`D:\project\WispDrop`，`master`，HEAD `172f18dae66921d2c7f04580fba3ae79c24034c7`；相对本地分叉基线 `372814cf19d13dcc77300b23f4ff9f638458bb42` 领先 7 个已提交差异，未推送；无暂存差异；单一 worktree。
 - 已提交候选：主提交 `f1394d623e761a4ee4151d75e01b1f619c0eb21f` 包含 **117 个候选路径**（17 删除、86 修改、14 未跟踪）及其记录；[candidate-manifest.json](candidate-manifest.json) 原始字节 SHA-256 见本文件清单复核段。清单排除整个 T-0007 记录目录 `docs/tasks/T-0007-wispdrop-release/`。修复前的 121 路径清单（`7707efcb…`）与修复后、归并前的 123 路径清单（`5939d3a3…`）只代表当时的送审候选。记录归并后路径数少于此前，是因为七个逐轮记录文件现在都位于被排除的记录目录内，不是产品文件被删。
@@ -61,6 +61,6 @@ console.log(`${manifest.files.length} candidate paths matched`);
 ## 归档
 
 - 2026-12-07（Asia/Shanghai），用户以“归档吧”指示原地归档。验收依据：[REVIEW-003](REVIEW-003.md) 通过、R-001～R-006 均 `VERIFIED`、U-008 由负责人记录确认、[FIXES](FIXES.md) 与 [PROGRESS](PROGRESS.md) 已同步；本任务为交接与局部修复，未另建 `REPORT`，本 TASK 即归档记录。
-- 归档形态：目录与任务 ID 不变；[INDEX](../INDEX.md) 已将 T-0007 移入历史任务并标记 `DONE`；主提交 `f1394d623e761a4ee4151d75e01b1f619c0eb21f` 已推送到 `origin/master`（fork `Vikrant-Aleph/WispDrop`），未合并上游、未发布（`MERGED（本地 master 与 fork master；未合并上游） / NOT_RELEASED`）。
+- 归档形态：目录与任务 ID 不变；[INDEX](../INDEX.md) 已将 T-0007 移入历史任务并标记 `ARCHIVED`；主提交 `f1394d623e761a4ee4151d75e01b1f619c0eb21f` 已推送到 `origin/master`（fork `Vikrant-Aleph/WispDrop`），未合并上游、未发布（`MERGED（本地 master 与 fork master；未合并上游） / NOT_RELEASED`）。
 - 2026-12-07 用户“正式推送吧”；目标 remote `origin=https://github.com/Vikrant-Aleph/WispDrop.git`，`upstream=https://github.com/schlagmichdoch/PairDrop.git`；push 从 `372814c` 到 `f1394d6` 完成。记录提交随本文件一并推送；本次推送不构成上游合并、打标签或发布授权。
 - 保留限制：真实已安装 PWA 升级、远程仓库/FAQ/issue、Docker/CLI/托管 CI、完整首发 7 提交仍未验证（REVIEW-001/002/003 U-001/U-002/U-004/U-005）；R-003 手改变体、R-004 变异实验与 T-0003 历史测试债见 [REVIEW-003](REVIEW-003.md) U-009/U-010/U-011。归档不消除这些限制，也不构成推送、发布或部署授权。

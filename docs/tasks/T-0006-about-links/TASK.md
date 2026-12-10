@@ -1,6 +1,6 @@
 # T-0006 构建网页原作者个人链接清理
 
-- 类型：brand / UI（轻量任务）；负责人：主开发 Agent（本工作区记录与索引维护者）。状态：`DONE`（原地归档）——REVIEW-002 独立复审通过：R-001～R-003 与 U-001～U-005 均 `VERIFIED`，R-004 维持 `DEFERRED`；用户 2026-12-06 以“归档吧”指示归档；未提交、未推送、未发布。
+- 类型：brand / UI（轻量任务）；负责人：主开发 Agent（本工作区记录与索引维护者）。状态：`ARCHIVED`（2026-12-10 用户指示除手机 PWA 安装外全部归档；原地归档）——REVIEW-002 独立复审通过：R-001～R-003 与 U-001～U-005 均 `VERIFIED`，R-004 维持 `DEFERRED`；用户 2026-12-06 以“归档吧”指示归档；未提交、未推送、未发布。
 - 工作区：`D:\project\WispDrop` / `master`；基准 `172f18dae66921d2c7f04580fba3ae79c24034c7`（本地 `master`，领先 `origin/master` 7 个提交）加本次未提交差异。当前候选包含跟踪文件修改与 TASK/FIXES/PROGRESS/测试/证据等未跟踪记录；候选代码/文档/测试指纹以 [candidate-manifest.txt](evidence/candidate-manifest.txt) 聚合，SHA-256 为 `a6715ac77dc5a47a174a8485ffd5ac61368e0c0eb70f8356530660268469a79f`（66 个路径，排除记录、原始审查与证据说明）。记录不跨分支/worktree 自动共享。
 - 授权依据：用户 2026-12-06（Asia/Shanghai）明确要求：构建网页中所有原作者个人链接，GitHub 换成 `https://github.com/Vikrant-Aleph/WispDrop`，其他链接及对应按钮去掉。范围限于项目实际提供/构建的网页（`public/` 页面及其运行时配置）。同日在本轮审查修复中，用户单独授权递增 Service Worker `cacheVersion` 并验证旧缓存升级；随后追加要求：语言包也改、`docs/faq.md` 删除捐赠链接、当前文档/元数据中的上游仓库统一为 `https://github.com/schlagmichdoch/PairDrop`，并同步把本仓库旧标识校正为 `https://github.com/Vikrant-Aleph/WispDrop`。最后追加：删除 README 的 Support 捐赠徽章与 `.github/FUNDING.yml`，并改正所有与“本仓库是基于 PairDrop 的二次开发”这一事实不符的身份/支持/贡献声明。历史任务、原始审查和证据中的旧 URL/旧文本作为历史快照保留，不改写。
 - 有效记录：原始审查 [REVIEW-001](REVIEW-001.md)（只读保留）；修复台账 [FIXES](FIXES.md)；独立复审 [REVIEW-002](REVIEW-002.md)（通过）；实时进度 [PROGRESS](PROGRESS.md)；归档指示与限制见文末「验收与归档」。本任务为轻量规模，没有独立 `SPEC`/`PLAN`/`IMPLEMENTATION`/`REPORT`；不把编号更大的记录当作新依据。
@@ -84,6 +84,6 @@
 ## 验收与归档
 
 - 2026-12-06（Asia/Shanghai），用户以“归档吧”指示归档。验收依据：[REVIEW-002](REVIEW-002.md) 通过、[FIXES](FIXES.md) 中 R-001～R-003 与 U-001～U-005 `VERIFIED`、R-004 `DEFERRED`、本 TASK 的验证记录及用户指示；本任务为轻量规模，未另建 `REPORT`，本 TASK 即正式验收/归档记录。
-- 归档形态：目录与任务 ID 不变；[INDEX](../INDEX.md) 已将 T-0006 移入历史任务；TASK 状态 `DONE`；未提交、未合并、未发布（`NOT_MERGED` / `NOT_RELEASED`）。
+- 归档形态：目录与任务 ID 不变；[INDEX](../INDEX.md) 已将 T-0006 移入历史任务；TASK 状态 `ARCHIVED`；未提交、未合并、未发布（`NOT_MERGED` / `NOT_RELEASED`）。
 - 保留限制：用户入口视觉确认未单独记录为已完成；远程 `https://github.com/Vikrant-Aleph/WispDrop`、默认分支与 FAQ 路径未联网核验；真实已安装 PWA 的浏览器升级提示、其他浏览器、Docker/CI/发布产物未验证；R-004 暂缓；T-0003 历史测试仍会因旧断言失败且不是门禁。归档不消除这些限制。
 - 后续：R-004 如需常设门禁，另列后续任务/Issue；不自动合并、发布或归档到远程。

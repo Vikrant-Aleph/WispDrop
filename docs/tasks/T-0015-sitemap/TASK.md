@@ -1,6 +1,6 @@
 # T-0015｜部署站点自动提供 sitemap.xml
 
-- 2026-12-10（Asia/Shanghai）｜类型：HTTP/SEO 局部增强（轻量）；负责人：主开发 Agent。状态：`DONE`（实施、本地自检及只读独立复审结束，原地归档；未走正式 `REVIEW`/验收流程）。集成：本地与 `origin/master`；`RELEASED`（v1.12.4）。
+- 2026-12-10（Asia/Shanghai）｜类型：HTTP/SEO 局部增强（轻量）；负责人：主开发 Agent。状态：`ARCHIVED`（2026-12-10 用户指示除手机 PWA 安装外全部归档；实施、本地自检及只读独立复审结束，未走正式 `REVIEW`/验收流程）。集成：本地与 `origin/master`；`RELEASED`（v1.12.4）。
 - 需求：确认部署实例是否会自动生成 `sitemap.xml`，不会则按最小改动补上。依据为负责人本轮直接指示；同轮授权并鼓励把每一处已验证的改动推送到 WispDrop 的 `origin/master`，不包含打标签、发布或部署。仓库内原先没有 sitemap 生成逻辑或站点域名配置，只有静态 `public/robots.txt`。
 - 基准：`f16d45248a1b8b72598763907be105698fcb4457`（`master`，与 `origin/master` 同步）。功能候选：`2071d89be12ffce4ef98632c4ffec6c172cf40b0`（`9d7d867` 首版加 `2071d89` 复审修正）；本文档所在的文档提交紧随其后。工作区：`D:\project\WispDrop`，无其他 worktree；未提交记录不跨工作区共享。
 

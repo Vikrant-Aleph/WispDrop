@@ -1,7 +1,7 @@
 # 任务索引
 
 - 归档策略：稳定路径、原地归档。结束后在索引标为历史，不移动目录，不改变任务 ID。
-- 当前默认活动任务：T-0013（手机系统安装卡在「正在安装中」，等待设备信息）。T-0016 已发布 `v1.12.4` 并归档；T-0012 已发布 `v1.12.3` 并归档；T-0011 已发布 `v1.12.2` 并归档；T-0010 已发布 `v1.12.1` 并归档；T-0009 于 2026-12-09 原地归档；T-0008 于 2026-12-08 原地归档。
+- 当前默认活动任务：T-0013（手机系统安装卡在「正在安装中」，等待设备信息）。其余任务已于 2026-12-10 按负责人指示原地归档；其中 T-0016 发布 `v1.12.4`（含 T-0014/T-0015），T-0012 发布 `v1.12.3`，T-0011 发布 `v1.12.2`，T-0010 发布 `v1.12.1`，T-0009 发布 `v1.12.0`，T-0008 发布 `v1.11.5`；更早任务未发布，详见下表。
 - 下一个待协调编号：T-0017。由项目负责人或指定索引维护者统一分配，合并前检查重复；不是各 worktree 可自行消耗的计数器。
 - 最近更新：2026-12-10（Asia/Shanghai）。生命周期、集成和发布状态以各任务入口为准。历史候选哈希仅代表任务快照时点。
 
@@ -15,20 +15,20 @@
 
 | 任务 ID | 名称 | 类型 | 生命周期 | 集成 / 发布 | 入口 | 负责角色 |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-0016 | WispDrop 1.12.4 发布 | 发布（补丁） | DONE（2026-12-10 发布并原地归档；发布前门禁与 CI/Release 回读见 [RELEASE-001](T-0016-wispdrop-1.12.4-release/RELEASE-001.md)） | RELEASED（`v1.12.4`，标签对象 `586a3a0`；Release、GHCR 与 Actions 已回读） | [任务入口](T-0016-wispdrop-1.12.4-release/TASK.md) | 主开发 Agent |
-| T-0015 | 部署站点自动提供 sitemap.xml | HTTP/SEO（轻量） | DONE（2026-12-10 原地归档；实施、本地自检及只读独立复审结束，无 P0/P1；未走正式验收） | MERGED（本地与 `origin/master`，候选 `2071d89`） / RELEASED（v1.12.4） | [任务入口](T-0015-sitemap/TASK.md) | 主开发 Agent |
-| T-0014 | WispDrop 品牌残留及文档一致性 | 品牌 / 文档 / 分发 | DONE（已实施及本地自检，原地归档） | MERGED（本地与 `origin/master`，`d6cf0e4`） / RELEASED（v1.12.4） | [任务入口](T-0014-brand-guide-cleanup/TASK.md) | 主开发 Agent |
+| T-0016 | WispDrop 1.12.4 发布 | 发布（补丁） | ARCHIVED（2026-12-10 发布并原地归档；发布前门禁与 CI/Release 回读见 [RELEASE-001](T-0016-wispdrop-1.12.4-release/RELEASE-001.md)） | RELEASED（`v1.12.4`，标签对象 `586a3a0`；Release、GHCR 与 Actions 已回读） | [任务入口](T-0016-wispdrop-1.12.4-release/TASK.md) | 主开发 Agent |
+| T-0015 | 部署站点自动提供 sitemap.xml | HTTP/SEO（轻量） | ARCHIVED（2026-12-10 用户指示原地归档；实施、本地自检及只读独立复审结束，无 P0/P1；未走正式验收） | MERGED（本地与 `origin/master`，候选 `2071d89`） / RELEASED（v1.12.4） | [任务入口](T-0015-sitemap/TASK.md) | 主开发 Agent |
+| T-0014 | WispDrop 品牌残留及文档一致性 | 品牌 / 文档 / 分发 | ARCHIVED（2026-12-10 用户指示原地归档；已实施及本地自检） | MERGED（本地与 `origin/master`，`d6cf0e4`） / RELEASED（v1.12.4） | [任务入口](T-0014-brand-guide-cleanup/TASK.md) | 主开发 Agent |
 | T-0012 | 首帧共心、全站性能与移动安装深挖 | UI / 性能 / PWA | ARCHIVED（2026-12-09 原地归档；本地复审通过；手机系统安装转 T-0013） | MERGED / RELEASED（v1.12.3，提交 `2924827`） | [任务入口](T-0012-halo-perf-install/TASK.md) | 主开发 Agent；独立审查 Agent |
 | T-0011 | 连续背景波纹、服务提示与本地预览 | UI | ARCHIVED（2026-12-09 原地归档；本地复审通过，平台验收未完成） | MERGED / RELEASED（v1.12.2，提交 `055ebfa`） | [任务入口](T-0011-classic-radar-preview/TASK.md) | 主开发 Agent；独立审查 Agent |
 | T-0010 | 波纹、仓库入口与移动安装 | UI / PWA 兼容 | ARCHIVED（2026-12-09 原地归档；复审无阻塞，平台未验收；剩余安装问题转 T-0013） | MERGED / RELEASED（v1.12.1，提交 `fd64913`） | [任务入口](T-0010-ui-install-followup/TASK.md) | 主开发 Agent；独立审查 Agent |
 | T-0009 | WispDrop UI/UX 现代化 | UI/UX（复杂兼容） | ARCHIVED（2026-12-09 原地归档；本地独立复审通过，移动真机/跨浏览器等平台验收未完成） | MERGED / RELEASED（v1.12.0：Release 与 GHCR 镜像已回读） | [任务入口](T-0009-modern-ui/TASK.md) | 主开发 Agent；独立审查 Agent |
-| T-0008 | 信令恢复与关于页本地化 | bugfix（标准） | DONE（2026-12-08 原地归档；[REVIEW-010](T-0008-connectivity-about/REVIEW-010.md) 通过后发布 `v1.11.5`；其后的徽标中轴修复 `bf65936` 经 [REVIEW-012](T-0008-connectivity-about/REVIEW-012.md) 通过但用户决定不发布新版本；R-001～R-016 全部 `VERIFIED`，R-004 维持 `DEFERRED`；真实跨网实测、深色主题与跨浏览器未验证） | MERGED（master，含未打标签的 `bf65936`） / RELEASED（v1.11.5） | [任务入口](T-0008-connectivity-about/TASK.md) | 主开发 Agent；独立审查 Agent |
-| T-0001 | 工程基础与上下文恢复 | governance | DONE | NOT_MERGED / NOT_RELEASED | [任务入口](T-0001-engineering-foundation/TASK.md) | 主开发 Agent |
-| T-0002 | 信令层安全加固（SEC-01–SEC-04） | security | DONE（C04 正式验收，托管 CI/真实环境未验证） | NOT_MERGED / NOT_RELEASED | [任务入口](T-0002-signaling-hardening/TASK.md) | 主开发 Agent；独立审查 `security-review` |
-| T-0003 | WispDrop 品牌重命名 | brand | DONE（C02 正式验收并原地归档；R-001 缓存风险已接受；视觉与整站浏览器/PWA 未验证） | NOT_MERGED / NOT_RELEASED | [任务入口](T-0003-wispdrop-brand/TASK.md) | 主开发 Agent；独立审查 Agent |
-| T-0004 | 运行基线与许可/产物核对 | engineering + license | DONE（REVIEW-002 复审通过并原地归档；分发产物未构建，许可待确认项未关闭，Docker/CI 未验证） | NOT_MERGED / NOT_RELEASED | [任务入口](T-0004-runtime-baseline-and-license/TASK.md) | 主开发 Agent；独立审查 Agent |
-| T-0005 | 信令与大文件传输 | security + transfer | DONE（REVIEW-004 复审通过并原地归档；已作为 `da917fc` 提交并本地快进合并到 `master`；限本机 Chrome/Node 回环；跨平台、2 GB/1.5 GB、企业策略、Docker/发行产物未验证） | MERGED（本地 master，未推送） / NOT_RELEASED | [任务入口](T-0005-resilient-transfers/TASK.md) | 主开发 Agent；独立审查 Agent |
-| T-0006 | 构建网页原作者个人链接清理 | brand + UI（轻量） | DONE（REVIEW-002 复审通过；用户 2026-12-06 指示原地归档；R-001/R-002/R-003、U-001～U-005 已 `VERIFIED`，R-004 维持 `DEFERRED`；用户入口视觉确认未单独记录、远程仓库/FAQ 未联网核验、真实 PWA 升级未验证） | NOT_MERGED / NOT_RELEASED | [任务入口](T-0006-about-links/TASK.md) | 主开发 Agent；独立审查 Agent |
-| T-0007 | 图标接入、双语 README 与公开发布清理（交接） | brand + release（交接 / 局部修复） | DONE（REVIEW-003 复审通过并原地归档；R-001～R-006 已 `VERIFIED`，U-008 记录确认；已提交并推送 fork master；真实 PWA、远程仓库、Docker/CI、完整首发未验证） | MERGED（本地 master 与 fork master；未合并上游） / NOT_RELEASED | [任务入口](T-0007-wispdrop-release/TASK.md) | 主开发 Agent；独立审查 Agent |
+| T-0008 | 信令恢复与关于页本地化 | bugfix（标准） | ARCHIVED（2026-12-08 原地归档；[REVIEW-010](T-0008-connectivity-about/REVIEW-010.md) 通过后发布 `v1.11.5`；其后的徽标中轴修复 `bf65936` 经 [REVIEW-012](T-0008-connectivity-about/REVIEW-012.md) 通过但用户决定不发布新版本；R-001～R-016 全部 `VERIFIED`，R-004 维持 `DEFERRED`；真实跨网实测、深色主题与跨浏览器未验证） | MERGED（master，含未打标签的 `bf65936`） / RELEASED（v1.11.5） | [任务入口](T-0008-connectivity-about/TASK.md) | 主开发 Agent；独立审查 Agent |
+| T-0001 | 工程基础与上下文恢复 | governance | ARCHIVED（2026-12-10 用户指示原地归档；C04 工程验收及记录收尾完成） | NOT_MERGED / NOT_RELEASED | [任务入口](T-0001-engineering-foundation/TASK.md) | 主开发 Agent |
+| T-0002 | 信令层安全加固（SEC-01–SEC-04） | security | ARCHIVED（2026-12-10 用户指示原地归档；C04 正式验收，托管 CI/真实环境未验证） | NOT_MERGED / NOT_RELEASED | [任务入口](T-0002-signaling-hardening/TASK.md) | 主开发 Agent；独立审查 `security-review` |
+| T-0003 | WispDrop 品牌重命名 | brand | ARCHIVED（2026-12-10 用户指示原地归档；C02 正式验收；R-001 缓存风险已接受；视觉与整站浏览器/PWA 未验证） | NOT_MERGED / NOT_RELEASED | [任务入口](T-0003-wispdrop-brand/TASK.md) | 主开发 Agent；独立审查 Agent |
+| T-0004 | 运行基线与许可/产物核对 | engineering + license | ARCHIVED（2026-12-10 用户指示原地归档；REVIEW-002 复审通过；分发产物未构建，许可待确认项未关闭，Docker/CI 未验证） | NOT_MERGED / NOT_RELEASED | [任务入口](T-0004-runtime-baseline-and-license/TASK.md) | 主开发 Agent；独立审查 Agent |
+| T-0005 | 信令与大文件传输 | security + transfer | ARCHIVED（2026-12-10 用户指示原地归档；REVIEW-004 复审通过；已作为 `da917fc` 提交并本地快进合并到 `master`；限本机 Chrome/Node 回环；跨平台、2 GB/1.5 GB、企业策略、Docker/发行产物未验证） | MERGED（本地 master，未推送） / NOT_RELEASED | [任务入口](T-0005-resilient-transfers/TASK.md) | 主开发 Agent；独立审查 Agent |
+| T-0006 | 构建网页原作者个人链接清理 | brand + UI（轻量） | ARCHIVED（REVIEW-002 复审通过；用户 2026-12-06 与 2026-12-10 指示原地归档；R-001/R-002/R-003、U-001～U-005 已 `VERIFIED`，R-004 维持 `DEFERRED`；用户入口视觉确认未单独记录、远程仓库/FAQ 未联网核验、真实 PWA 升级未验证） | NOT_MERGED / NOT_RELEASED | [任务入口](T-0006-about-links/TASK.md) | 主开发 Agent；独立审查 Agent |
+| T-0007 | 图标接入、双语 README 与公开发布清理（交接） | brand + release（交接 / 局部修复） | ARCHIVED（2026-12-10 用户指示原地归档；REVIEW-003 复审通过；R-001～R-006 已 `VERIFIED`，U-008 记录确认；已提交并推送 fork master；真实 PWA、远程仓库、Docker/CI、完整首发未验证） | MERGED（本地 master 与 fork master；未合并上游） / NOT_RELEASED | [任务入口](T-0007-wispdrop-release/TASK.md) | 主开发 Agent；独立审查 Agent |
 
 历史证据：[接手审计 AUDIT-001](../../AUDIT-001.md) 保留原路径；现已随 `da917fc` 提交到本地 `master`，不是活动任务或实施授权。其他工作区若缺该文件，应标明可访问性限制；不要重建一份冒充原件。

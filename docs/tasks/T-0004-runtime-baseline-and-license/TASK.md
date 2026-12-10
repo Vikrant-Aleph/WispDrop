@@ -1,6 +1,6 @@
 # T-0004 运行基线与许可/产物核对
 
-- 类型：engineering + license（标准任务）；负责：主开发 Agent（本索引唯一写入者）；生命周期：`DONE（原地归档）`；阶段：REVIEW-002 复审通过，负责人 2026-12-05 指示结束审查循环并归档；验收/归档记录 [REPORT-001](REPORT-001.md)。集成 / 发布：`NOT_MERGED` / `NOT_RELEASED`。
+- 类型：engineering + license（标准任务）；负责：主开发 Agent（本索引唯一写入者）；生命周期：`ARCHIVED`（2026-12-10 用户指示除手机 PWA 安装外全部归档；原 2026-12-05 归档决定不变）；阶段：REVIEW-002 复审通过，负责人 2026-12-05 指示结束审查循环并归档；验收/归档记录 [REPORT-001](REPORT-001.md)。集成 / 发布：`NOT_MERGED` / `NOT_RELEASED`。
 - 工作区：`D:\project\WispDrop` / `dev-custom`；基准 `372814cf19d13dcc77300b23f4ff9f638458bb42` 加既有未提交工作。当前候选为未提交工作区，尚未形成可分发提交；其他分支/worktree 不自动共享记录。
 - 授权：用户 2026-12-05（Asia/Shanghai）直接要求恢复静态/PWA 门禁、备齐锁定依赖后本地验证 HTTP/WS/双浏览器文本与文件互传，并核对/修复 npm 许可元数据、镜像与 CLI 的许可/通知/源码获取方式；随后指定 [REVIEW-001](REVIEW-001.md) 要求逐项核实并修复真实缺陷；2026-12-05 指示结束审查循环并原地归档。范围以 [SPEC-001](SPEC-001.md) 为准；不提交、推送、合并、发布或部署。
 - 有效需求：[SPEC-001](SPEC-001.md)，`APPROVED`（依据上述直接任务）；有效方案：[PLAN-001](PLAN-001.md)，`APPROVED`。无待批准替代版本。

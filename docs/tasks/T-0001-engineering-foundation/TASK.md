@@ -1,6 +1,6 @@
 # T-0001 工程基础与上下文恢复
 
-- 类型：governance。生命周期：`DONE`（原地归档）。阶段：C04 工程验收及记录收尾完成。负责：主开发 Agent；独立审查 `foundation-review`。
+- 类型：governance。生命周期：`ARCHIVED`（2026-12-10 用户指示除手机 PWA 安装外全部归档；原地归档）。阶段：C04 工程验收及记录收尾完成。负责：主开发 Agent；独立审查 `foundation-review`。
 - 工作区：`D:\project\WispDrop` / `dev-custom`。基准：`372814cf19d13dcc77300b23f4ff9f638458bb42`。当前候选：未提交 `C04`，清单见 [IMPLEMENTATION-004](IMPLEMENTATION-004.md)。
 - 有效需求：[SPEC-001](SPEC-001.md)，`APPROVED`；有效方案：[PLAN-001](PLAN-001.md)，`APPROVED`；待确认版本：无。
 - 批准依据：负责人于 2026-12-04 Asia/Shanghai 在本治理请求之后回复“全部批准”，指上一轮提交的三步建设方案。该授权覆盖最小本地记录、长期规则/工程文档、离线检查与独立只读 CI 配置、本地隔离演练和交付；不扩大方案列明的非目标。
