@@ -1,176 +1,89 @@
 # IMPLEMENTATION-001 - T-0017 UI/性能/README 优化
 
-**任务 ID**: T-0017  
-**实施版本**: 本地工作区 + 已提交修复  
-**实施日期**: 2026-12-10  
-**候选提交**: `bfc1aba` (已推送至 origin/master)  
-**验证状态**: 静态门禁通过 (`npm run test:check` 141/141 通过)
+- **任务 ID**: T-0017
+- **实施者**: 主开发 Agent
+- **实施日期**: 2026-12-10（Asia/Singapore）
+- **候选**: `master` 修复链末端（`d5caf57` → `bfc1aba` → `6abcc26` → `5f91672` → `a61cd14` → `200bea3` → 记录提交），已推送 `origin/master`
+- **基准提交**: `16de2ec8fc74651107c9d0a43e2a30413cdaf29`
+- **有效需求/方案**: [SPEC-001.md](SPEC-001.md) / [PLAN-001.md](PLAN-001.md)（追溯补写，见 R-007）
+- **历史关系**: 本报告为首版实施记录；R-001～R-011 的修复过程记录在 [FIXES.md](FIXES.md)。因修复均局限在原方案边界内，未生成新版 `IMPLEMENTATION-002.md`。
 
-## 候选差异说明
+## 1. 实施目标
 
-**基准提交**: `16de2ec`  
-**工作区修改**: 已提交 `bfc1aba`，包含以下文件修改：
+对应 [SPEC-001.md](SPEC-001.md) 的 REQ-001～REQ-007。
 
-| 文件 | 变化 |
-|------|------|
-| `public/styles/styles-deferred.css` | 设备卡片边框增强 + 淡出过渡 |
-| `public/styles/styles-main.css` | 按钮悬停 + 色彩对比度 + 雷达核心过渡 + 注释修复 |
-| `public/scripts/ui.js` | touchstart/passive 优化 + touchend passive 移除 |
-| `public/index.html` | 图标预加载 |
-| `README.md` | 徽章 + 快速开始 + 架构图 + 许可证修复 |
-| `README.en.md` | 同步中文版更新 |
-| `CONTRIBUTING.md` | 重写为标准贡献指南 |
-| `docs/tasks/INDEX.md` | 更新任务索引 |
+## 2. 实际变更
 
-**排除项**: `server/certs/` 和 `server/https-dev.js` 为未跟踪 HTTPS 开发文件，不纳入本候选。
+### 2.1 样式（`public/styles/`）
 
-## 实施目标
+| 文件 | 变更 |
+| --- | --- |
+| `styles-deferred.css` | `x-peer.type-secret` 与 `x-peer.type-public-id` 增加 `border-color` 语义色；`x-peer` 增加 `opacity/transform` 过渡与 `x-peer[removing]` 状态；`x-peer[status]` 关闭过渡 |
+| `styles-main.css` | 深色主题 `--muted`→`#c2cbd6`、`--faint`→`#b3bcc9`；`.btn-grey` 悬停增加 `background`；`.radar-core` 增加 `color/background-color` 过渡；恢复被误删的 `.radar-ripple` 设计说明注释（R-006） |
 
-1. 优化当前 UI 设计的美观性（不破坏原有设计）
-2. 优化 UI 性能，在不改变 UI 设计的前提下降低客户端加载性能消耗
-3. 优化 README，使其成为一个成熟的网页工具项目 README
+### 2.2 页面逻辑（`public/scripts/ui.js`）
 
-## 实施内容
+- `_onPeerDisconnected` 改为先设 `removing` 属性触发过渡，`transitionend`（`once: true`）后移除节点，并加 250ms 超时兜底以覆盖 `prefers-reduced-motion` 下过渡被禁用的情形。
+- `touchstart`（两个处理器）声明 `{ passive: true }`；`touchend` **不**声明 passive —— 其处理器 `_onTouchEnd` 需要 `preventDefault()`（R-002）。
 
-### CSS 美观性改进
+### 2.3 文档外壳（`public/index.html`）
 
-#### 1. 设备卡片边框颜色增强
+- 新增 `<link rel="preload" href="images/wispdrop.svg" as="image" type="image/svg+xml">`。
 
-**文件**: `public/styles/styles-deferred.css`
+### 2.4 项目文档
 
-- `x-peer.type-secret`: 边框颜色从 `var(--edge)` 改为 `var(--teal)`，增强已配对设备的视觉区分度
-- `x-peer.type-public-id:not(.type-ip):not(.type-secret)`: 边框颜色从 `var(--edge)` 改为 `var(--warning)`，增强公共房间设备的视觉区分度
+| 文件 | 变更 |
+| --- | --- |
+| `README.md` / `README.en.md` | 增加 Release/License/CI 徽章与快速开始（本地 + 容器）、架构图、独立许可证章节；合并重复的源码运行章节；移除指向不存在镜像的 Docker 徽章与 `wispdrop/wispdrop` 引用（R-005）；双语结构对齐（R-011）；许可证行保留 `` `GPL-3.0-only` `` 字面量以满足既有断言（R-001） |
+| `CONTRIBUTING.md` | 保留上游理念并补全 issue 查重、Dependabot 约定、翻译提交路径与结构化贡献流程（R-009） |
+| `docs/tasks/INDEX.md` | 登记 T-0017 为活动任务并调整下一个待协调编号 |
 
-#### 2. 设备卡片淡出过渡
+### 2.5 未改动
 
-**文件**: `public/styles/styles-deferred.css`
+- `public/service-worker.js`：现有按 shell generation 分层的缓存策略已满足版本隔离与私有查询旁路，改动风险高于收益，按 YAGNI 保留。
+- `server/`、`public/scripts/network.js`、`stream-writer.js`、语言包：无改动。
 
-- 添加 `transition: opacity 200ms var(--ease), transform 200ms var(--ease)` 到 `x-peer`
-- 添加 `x-peer[removing] { opacity: 0; transform: scale(0.95); }` 实现淡出效果
-- `x-peer[status]` 添加 `transition: none` 禁用传输过程中的过渡
+## 3. 与 SPEC/PLAN 的差异
 
-#### 3. 按钮悬停状态优化
+| 项 | 说明 |
+| --- | --- |
+| 雷达波纹透明度 | 按用户明确指示排除，未改动 |
+| Service Worker 缓存优化 | PLAN 未纳入；实施中确认无需改动 |
+| 事件委托合并 | 原提案项，核实后判定现有结构已足够清晰，未实施 |
+| `SPEC-001`/`PLAN-001` | 实施后追溯补写，非事前批准文档（R-007） |
 
-**文件**: `public/styles/styles-main.css`
+## 4. 兼容性与风险
 
-- `.btn-grey:not([disabled]):hover`: 添加 `background: var(--surface-raised)` 增强视觉反馈
+- 无协议、存储或配置变更；不涉及老 PWA 兼容。
+- `[removing]` 过渡依赖 `transitionend`，已加超时兜底，不会残留幽灵卡片。
+- README 结构受 `dev/checks/readme-locales.test.mjs` 约束，已在每次改动后回归。
 
-#### 4. 色彩对比度增强
+## 5. 自检命令与证据
 
-**文件**: `public/styles/styles-main.css`
+环境：Windows，Node `v24.18.0`，npm `11.16.0`，`node_modules` 已存在（未重跑 `npm ci`）。
 
-- 深色模式下 `--muted`: `#b7c0d7` → `#c2cbd6`
-- 深色模式下 `--faint`: `#a5aec8` → `#b3bcc9`
-- 提升 muted 和 faint 文字的可读性
+| 命令 | 退出码 | 实际输出 |
+| --- | --- | --- |
+| `npm run check` | 0 | `Checked 32 JS files, 56 JSON files, 170 asset references and 111 i18n bindings; 0 problem(s).` |
+| `npm run test:check` | 0 | `tests 141 / pass 141 / fail 0` |
+| `git diff --check` | 0 | 无输出 |
 
-#### 5. 雷达核心颜色过渡
+## 6. 未验证项
 
-**文件**: `public/styles/styles-main.css`
+以下项目**未执行**，不得视为通过：
 
-- `.radar-core`: 添加 `transition: color 300ms var(--ease), background-color 300ms var(--ease)`
-- 修复注释格式问题（缺少 `/*` 开头）
+- 浏览器实机视觉验证：设备卡片边框语义色、卡片淡出过渡、雷达核心颜色过渡、深色模式对比度。
+- 触屏设备长按发送文字行为（`touchend` 非 passive 的实际效果）。
+- Docker 镜像本地构建与运行。
+- 跨浏览器矩阵与移动真机。
 
-### JS 性能优化
+人工复验步骤：
 
-#### 1. 事件监听器 passive 优化
+1. `npm start -- --localhost-only`，打开 <http://127.0.0.1:3000>。
+2. 另开一个标签页访问同一地址，两标签页互相发现后：核对设备卡片边框颜色；关闭一个标签页，观察另一侧卡片淡出；连接配对设备后观察雷达核心颜色过渡。
+3. 在深色主题下检查页脚与副文本可读性。
+4. 在浏览器设备模拟的触摸模式下长按设备卡片，确认能弹出文字发送入口。
 
-**文件**: `public/scripts/ui.js`
+## 7. 后续
 
-- `touchstart` 事件监听器添加 `{ passive: true }` 选项
-- 移除 `touchend` 的 `passive` 选项（与 `_onTouchEnd` 的 `preventDefault()` 冲突，已按审查修复）
-- 优化触摸设备上的滚动性能
-
-### HTML 优化
-
-#### 1. 图标预加载
-
-**文件**: `public/index.html`
-
-- 添加 `<link rel="preload" href="images/wispdrop.svg" as="image" type="image/svg+xml">`
-- 提前加载关键 SVG 图标资源
-
-### Service Worker
-
-**无改动**  
-现有缓存策略已优化，无需修改。
-
-### README 优化
-
-#### 1. README.md
-
-- 添加 CI/Release/Docker 状态徽章
-- 添加"快速开始"章节（本地运行、Docker 运行）
-- 添加架构图
-- 许可证信息提前到独立章节
-- 简化项目来源章节
-
-#### 2. README.en.md
-
-- 同步中文版的更新（徽章、快速开始、许可证章节）
-
-### CONTRIBUTING.md
-
-- 重写为标准贡献指南
-- 添加快速开始步骤
-- 添加 Pull Request 指南
-- 保留项目核心理念说明
-
-### 任务文档
-
-- 创建 `docs/tasks/T-0017-ui-perf-readme-improvements/` 目录
-- 创建 `TASK.md` 记录任务目标和范围
-- 创建 `PROGRESS.md` 记录实施进度
-- 创建 `IMPLEMENTATION-001.md` 记录实施交付
-- 创建 `FIXES.md` 记录审查问题修复
-
-## 静态门禁验证
-
-```
-$ npm run test:check
-> wispdrop@1.12.4 test:check
-...
-ℹ tests 141
-ℹ pass 141
-ℹ fail 0
-```
-
-**状态**: 通过（所有 141 项测试）
-
-## 与原计划差异
-
-- Service Worker 缓存策略已优化，无需修改
-- 未实施雷达波纹透明度调整（用户明确排除）
-- 未实施事件委托合并（原代码结构已足够清晰）
-
-## 验证结果
-
-| 检查项 | 状态 |
-|--------|------|
-| CSS 语法 | 通过 |
-| JS 语法 | 通过 |
-| JSON 语法 | 通过 |
-| HTML 资源引用 | 通过 |
-| i18n 绑定 | 通过 |
-| Service Worker 配置 | 通过 |
-
-## 人工复验步骤
-
-1. **启动本地服务**:
-   ```bash
-   npm start -- --localhost-only
-   ```
-
-2. **验证 UI 改进**:
-   - 访问 `http://127.0.0.1:3000`
-   - 观察设备卡片边框颜色（配对设备应为 teal，公共房间应为 warning）
-   - 观察按钮悬停效果
-   - 观察雷达核心颜色变化过渡
-
-3. **验证 README**:
-   - 检查徽章显示正常
-   - 检查快速开始步骤可执行
-   - 检查架构图清晰
-
-## 剩余风险
-
-- 无已知风险
+审查问题状态见 [FIXES.md](FIXES.md)；剩余未决项 R-010（工作区未跟踪 HTTPS 制品归属）不在本报告范围。
