@@ -8,9 +8,33 @@
 
 [简体中文](README.md) · **English**
 
+[![GitHub release](https://img.shields.io/github/v/release/Vikrant-Aleph/WispDrop)](https://github.com/Vikrant-Aleph/WispDrop/releases)
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/Vikrant-Aleph/WispDrop/engineering-checks.yml?branch=master)](https://github.com/Vikrant-Aleph/WispDrop/actions)
+[![Docker](https://img.shields.io/docker/pulls/wispdrop/wispdrop)](https://hub.docker.com/r/wispdrop/wispdrop)
+
 WispDrop is a website for sharing files, links, and text between devices. It works on a local network and over the internet, right in your browser. No sign-up or installation required. It supports large-file streaming and resumable transfers.
 
 **[Open WispDrop](https://wispdrop.109601.xyz)** · [User guide](docs/how-to.en.md) · [FAQ (Chinese)](docs/faq.md)
+
+## Quick Start
+
+### Run Locally
+
+```sh
+git clone https://github.com/Vikrant-Aleph/WispDrop.git
+cd WispDrop
+npm ci
+npm start -- --localhost-only
+```
+
+Open <http://127.0.0.1:3000> to try it locally.
+
+### Run with Docker
+
+```sh
+docker run -p 3000:3000 wispdrop/wispdrop:latest
+```
 
 ## How to use it
 
@@ -56,11 +80,15 @@ Open <http://127.0.0.1:3000> on the machine running the server to try it locally
 - [Report an issue or request a feature](https://github.com/Vikrant-Aleph/WispDrop/issues/new/choose) · [Contributing](CONTRIBUTING.md)
 - Translation files originate in PairDrop; upstream translations are managed on [Hosted Weblate](https://hosted.weblate.org/engage/pairdrop/).
 
-## License and project origins
+## License
+
+WispDrop is licensed under [GPL-3.0-only](LICENSE) (`GPL-3.0-only`).
+
+## Project origins
 
 WispDrop is independently maintained and builds on PairDrop, which grew out of [Snapdrop](https://github.com/RobinLinus/snapdrop). Local discovery, device pairing, temporary public rooms, and PWA installation come from PairDrop. The upstream project is at <https://github.com/schlagmichdoch/PairDrop>.
 
-WispDrop is licensed under the **GNU General Public License v3.0** (`GPL-3.0-only`) and retains the upstream [license text](LICENSE) and copyright notices. Thanks to PairDrop author **schlagmichdoch**, Snapdrop author **Robin Linus**, and both projects' contributors. See the [upstream README](https://github.com/schlagmichdoch/PairDrop/blob/372814cf19d13dcc77300b23f4ff9f638458bb42/README.md) for full credits.
+Thanks to PairDrop author **schlagmichdoch**, Snapdrop author **Robin Linus**, and both projects' contributors. See the [upstream README](https://github.com/schlagmichdoch/PairDrop/blob/372814cf19d13dcc77300b23f4ff9f638458bb42/README.md) for full credits.
 
 - This repository: <https://github.com/Vikrant-Aleph/WispDrop>
 - Upstream: <https://github.com/schlagmichdoch/PairDrop>

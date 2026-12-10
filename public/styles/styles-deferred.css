@@ -18,16 +18,23 @@ x-peer.center {
     border: 1px solid var(--edge);
     border-radius: var(--radius-card);
     box-shadow: var(--shadow-card);
+    transition: opacity 200ms var(--ease), transform 200ms var(--ease);
+}
+x-peer[removing] {
+    opacity: 0;
+    transform: scale(0.95);
 }
 
 x-peer.type-secret {
     --peer-icon-ink: var(--teal);
     --peer-icon-surface: var(--teal-soft);
+    border-color: var(--teal);
 }
 
 x-peer.type-public-id:not(.type-ip):not(.type-secret) {
     --peer-icon-ink: var(--warning);
     --peer-icon-surface: var(--warning-soft);
+    border-color: var(--warning);
 }
 
 x-peer[drop] {
@@ -86,6 +93,7 @@ x-peer > label:focus-visible {
 x-peer[status] {
     /* Only the cancel control opts back into pointer input during transfer. */
     pointer-events: none;
+    transition: none;
 }
 
 x-peer[status] > label {

@@ -49,8 +49,8 @@
         --surface-raised: #20263b;
         --surface-subtle: #232943;
         --ink: #f2f2fb;
-        --muted: #b7c0d7;
-        --faint: #a5aec8;
+        --muted: #c2cbd6;
+        --faint: #b3bcc9;
         --line: #333b56;
         --edge: #75819e;
         --primary: #beb1ff;
@@ -80,8 +80,8 @@
     --surface-raised: #20263b;
     --surface-subtle: #232943;
     --ink: #f2f2fb;
-    --muted: #b7c0d7;
-    --faint: #a5aec8;
+    --muted: #c2cbd6;
+    --faint: #b3bcc9;
     --line: #333b56;
     --edge: #75819e;
     --primary: #beb1ff;
@@ -237,7 +237,7 @@ h3 { font-size: 1rem; font-weight: 650; }
 }
 @media (hover: hover) {
     .btn:not([disabled]):hover, .icon-button:hover { background: var(--surface-subtle); color: var(--ink); }
-    .btn-grey:not([disabled]):hover { border-color: var(--edge); }
+    .btn-grey:not([disabled]):hover { background: var(--surface-raised); border-color: var(--edge); }
     .btn-primary:not([disabled]):hover, .btn-dark:not([disabled]):hover { background: var(--primary-hover); color: var(--primary-ink); }
     .btn-danger:not([disabled]):hover { color: var(--danger); border-color: currentColor; }
 }
@@ -458,9 +458,24 @@ h3 { font-size: 1rem; font-weight: 650; }
 .radar-ripple:nth-child(7) { --radar-ripple-delay: -12s; }
 .radar-ripple:nth-child(8) { --radar-ripple-delay: -14s; }
 .radar[data-sharing] .radar-core { color: var(--teal); background: var(--teal-soft); }
+.radar-core {
+    display: grid;
+    place-items: center;
+    --icon-size: 28px;
+    position: relative;
+    width: clamp(54px, 9vw, 66px);
+    aspect-ratio: 1;
+    /* A true circle at every breakpoint keeps the core concentric with the
+       waves instead of turning the short-viewport tile into a rounded square. */
+    border-radius: 50%;
+    border: 1px solid var(--radar-line);
+    color: var(--primary);
+    background: var(--surface-raised);
+    box-shadow: var(--shadow-card);
+    transition: color 300ms var(--ease), background-color 300ms var(--ease);
+}
+
 /* `scale` and `opacity` are compositor properties. The browser rasterises the
-   ring once at its layout size and the compositor animates the layer, so a
-   frame costs no style recalculation, layout or paint on the main thread. The
    previous `inline-size` animation relaid out and repainted eight 92vmax rings
    on every frame, which is what overran low-end phone frame budgets. The 4px
    border is deliberate: the composited scale shrinks the stroke with the ring,
@@ -500,21 +515,6 @@ h3 { font-size: 1rem; font-weight: 650; }
    later snaps into place. syncRadarHaloCenter() opens the gate in the same task
    that writes --radar-halo-x/y, so the first visible wave frame is aligned. */
 .radar:not([data-halo-ready]) .radar-ripple { visibility: hidden; }
-.radar-core {
-    display: grid;
-    place-items: center;
-    --icon-size: 28px;
-    position: relative;
-    width: clamp(54px, 9vw, 66px);
-    aspect-ratio: 1;
-    /* A true circle at every breakpoint keeps the core concentric with the
-       waves instead of turning the short-viewport tile into a rounded square. */
-    border-radius: 50%;
-    border: 1px solid var(--radar-line);
-    color: var(--primary);
-    background: var(--surface-raised);
-    box-shadow: var(--shadow-card);
-}
 
 x-peers {
     width: 100%;

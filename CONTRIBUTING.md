@@ -1,19 +1,40 @@
-# Priorities
-- WispDrop should be extremely simple, clean, and easy to use.
-- The main user flow should never be obstructed!
-- New features must be tested thoroughly before we are able to merge them.
-- Stability always comes first!
+# Contributing to WispDrop
 
-# Agenda
-WispDrop, like upstream PairDrop, is a study in radical simplicity. The user interface is insanely simple. Features are chosen very carefully because complexity grows quadratically since every feature potentially interferes with each other feature. We focus very narrowly on a single use case: instant file transfer.
+WispDrop is a study in radical simplicity. The user interface is insanely simple. Features are chosen very carefully because complexity grows quadratically since every feature potentially interferes with each other feature. We focus very narrowly on a single use case: instant file transfer.
+
 We are not trying to optimize for some edge-cases. We are optimizing the user flow of the average users. Don't be sad if we decline your feature request for the sake of simplicity.
 
-If you want to learn more about simplicity you can read [Insanely Simple: The Obsession that Drives Apple's Success](https://www.amazon.com/Insanely-Simple-Ken-Segall-audiobook/dp/B007Z9686O) or [Thinking, Fast and Slow](https://www.amazon.com/Thinking-Fast-Slow-Daniel-Kahneman/dp/0374533555).
+If you want to learn more about simplicity you can read [Insanely Simple: The Success](https://www.amazon.com/Insanely-Simple-Ken-Segall-audiobook/dp/B007Z9686O) or [Thinking, Fast and Slow](https://www.amazon.com/Thinking-Fast-Slow-Daniel-Kahneman/dp/0374533555).
 
-# Contributing guidelines
-Make sure to follow these guidelines before opening an [issue](https://github.com/Vikrant-Aleph/WispDrop/issues/new/choose) or a [pull request](https://github.com/Vikrant-Aleph/WispDrop/pulls):
+## Things you can help with
 
-- Before opening an issue of a pull request, please check if the issue or the pull request already exists.
-- Pull requests for packages updates are not allowed since there is [Dependabot](https://github.com/Vikrant-Aleph/WispDrop/blob/master/.github/dependabot.yml) that checks them automatically.
-- If you don't know how to contribute, also if you don't know JavaScript or Node.js, you can still share your awesome ideas with a new issue (feature request) and check the whole project for misspellings, too.
-- For WispDrop translations, submit a correction to the corresponding `public/lang/` file in this repository. The [upstream Weblate project](https://hosted.weblate.org/engage/pairdrop/) is only for strings maintained by PairDrop.
+- **Bug fixes** - Help us identify and fix bugs in the code
+- **Feature requests** - Suggest new features or improvements
+- **Documentation** - Improve the docs or translate them
+- **Translations** - Help translate WispDrop into other languages
+- **Testing** - Test new features and report issues
+- **Design** - Help improve the user interface and experience
+
+## Quick Start
+
+1. Fork the repository
+2. Create your feature branch (`git checkout -b feature/amazing-feature`)
+3. Commit your changes (`git commit -m 'Add some amazing feature'`)
+4. Push to the branch (`git push origin feature/amazing-feature`)
+5. Open a Pull Request
+
+## Development
+
+```bash
+npm ci
+npm start -- --localhost-only
+```
+
+Open <http://127.0.0.1:3000> to test your changes.
+
+## Pull Request Guidelines
+
+- Keep PRs focused on a single issue or feature
+- Include tests for new functionality
+- Update documentation as needed
+- Follow the existing code style

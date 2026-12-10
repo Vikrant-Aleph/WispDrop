@@ -8,9 +8,33 @@
 
 **简体中文** · [English](README.en.md)
 
+[![GitHub release](https://img.shields.io/github/v/release/Vikrant-Aleph/WispDrop)](https://github.com/Vikrant-Aleph/WispDrop/releases)
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/Vikrant-Aleph/WispDrop/engineering-checks.yml?branch=master)](https://github.com/Vikrant-Aleph/WispDrop/actions)
+[![Docker](https://img.shields.io/docker/pulls/wispdrop/wispdrop)](https://hub.docker.com/r/wispdrop/wispdrop)
+
 WispDrop 是一个跨设备互传文件、链接和文字的网站。局域网和公网都能用，打开浏览器即可发送，无需注册或安装。支持大文件流式传输和断点续传。
 
 **[打开 WispDrop](https://wispdrop.109601.xyz)** · [使用指南](docs/how-to.md) · [常见问题](docs/faq.md)
+
+## 快速开始
+
+### 本地运行
+
+```sh
+git clone https://github.com/Vikrant-Aleph/WispDrop.git
+cd WispDrop
+npm ci
+npm start -- --localhost-only
+```
+
+打开 <http://127.0.0.1:3000> 试用。
+
+### Docker 运行
+
+```sh
+docker run -p 3000:3000 wispdrop/wispdrop:latest
+```
 
 ## 怎么用
 
@@ -19,6 +43,22 @@ WispDrop 是一个跨设备互传文件、链接和文字的网站。局域网�
 3. 点击或轻触对方的设备卡片选择文件，接收方确认后开始传输。发送链接或文字时，右键点击或长按设备卡片，再粘贴链接或输入文字。
 
 通过公网传输时，浏览器会尝试建立 WebRTC 连接。部分网络需要实例配置 TURN 中继才能传输。部署时可参考 [公网传输设置](docs/host-your-own.md#specify-stunturn-servers)。
+
+## 架构图
+
+```text
+浏览器 A ─── HTTPS ──> Express (静态文件)
+                         ↓
+                    WebSocket (信令)
+                         ↓
+浏览器 A <── WebRTC ──> 浏览器 B
+    (DataChannel)
+```
+
+- **浏览器**：PWA 应用，提供 UI 和 WebRTC 数据通道
+- **Express**：Node.js 服务器，提供静态文件和配置
+- **WebSocket**：设备发现、配对、信令
+- **WebRTC**：设备间直传文件/文本（加密）
 
 ## 相比 PairDrop 有哪些改进？
 
@@ -56,11 +96,15 @@ npm start -- --localhost-only
 - [报告问题或提出需求](https://github.com/Vikrant-Aleph/WispDrop/issues/new/choose) · [贡献指南](CONTRIBUTING.md)
 - 翻译文件继承自 PairDrop，上游翻译通过 [Hosted Weblate](https://hosted.weblate.org/engage/pairdrop/) 维护。
 
-## 许可证与项目来源
+## 许可证
+
+本项目采用 [GPL-3.0-only](LICENSE) 许可证（`GPL-3.0-only`）。
+
+## 项目来源
 
 WispDrop 基于 PairDrop 开发并独立维护。PairDrop 源于 [Snapdrop](https://github.com/RobinLinus/snapdrop)。局域网发现、设备配对、临时公共房间和 PWA 安装继承自 PairDrop。上游项目地址为 <https://github.com/schlagmichdoch/PairDrop>。
 
-本项目采用 **GNU 通用公共许可证第 3 版**（`GPL-3.0-only`），保留上游的 [许可证原文](LICENSE) 和源码中的版权声明。感谢 PairDrop 作者 **schlagmichdoch**、Snapdrop 作者 **Robin Linus** 及两个项目的贡献者。完整致谢见 [上游 README](https://github.com/schlagmichdoch/PairDrop/blob/372814cf19d13dcc77300b23f4ff9f638458bb42/README.md)。
+感谢 PairDrop 作者 **schlagmichdoch**、Snapdrop 作者 **Robin Linus** 及两个项目的贡献者。完整致谢见 [上游 README](https://github.com/schlagmichdoch/PairDrop/blob/372814cf19d13dcc77300b23f4ff9f638458bb42/README.md)。
 
 - 本仓库：<https://github.com/Vikrant-Aleph/WispDrop>
 - 上游：<https://github.com/schlagmichdoch/PairDrop>

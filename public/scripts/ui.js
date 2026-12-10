@@ -567,25 +567,25 @@ class PeerUI {
             // Add Events Normal Mode
             this.$el.querySelector('input').addEventListener('change', this._callbackInput);
             this.$el.addEventListener('click', this._callbackClickSleep);
-            this.$el.addEventListener('touchstart', this._callbackTouchStartSleep);
+            this.$el.addEventListener('touchstart', this._callbackTouchStartSleep, { passive: true });
             this.$el.addEventListener('drop', this._callbackDrop);
             this.$el.addEventListener('dragend', this._callbackDragEnd);
             this.$el.addEventListener('dragleave', this._callbackDragLeave);
             this.$el.addEventListener('dragover', this._callbackDragOver);
             this.$el.addEventListener('contextmenu', this._callbackContextMenu);
-            this.$el.addEventListener('touchstart', this._callbackTouchStart);
+            this.$el.addEventListener('touchstart', this._callbackTouchStart, { passive: true });
             this.$el.addEventListener('touchend', this._callbackTouchEnd);
         }
         else {
             // Remove Events Normal Mode
             this.$el.removeEventListener('click', this._callbackClickSleep);
-            this.$el.removeEventListener('touchstart', this._callbackTouchStartSleep);
+            this.$el.removeEventListener('touchstart', this._callbackTouchStartSleep, { passive: true });
             this.$el.removeEventListener('drop', this._callbackDrop);
             this.$el.removeEventListener('dragend', this._callbackDragEnd);
             this.$el.removeEventListener('dragleave', this._callbackDragLeave);
             this.$el.removeEventListener('dragover', this._callbackDragOver);
             this.$el.removeEventListener('contextmenu', this._callbackContextMenu);
-            this.$el.removeEventListener('touchstart', this._callbackTouchStart);
+            this.$el.removeEventListener('touchstart', this._callbackTouchStart, { passive: true });
             this.$el.removeEventListener('touchend', this._callbackTouchEnd);
 
             // Add Events Share mode
