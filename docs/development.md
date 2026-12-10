@@ -9,7 +9,7 @@
 
 | 源码工作区命令 | 用途与前置条件 |
 | --- | --- |
-| `npm run test:check` | 运行[检查器测试](../dev/checks/check-project.test.mjs)、[安全单测](../dev/checks/security-unit.test.mjs)、[图标资产门禁](../dev/checks/icon-assets.test.mjs)、信令恢复/关于页、ICE 配置与诊断、隐私日志、身份日志、发布标签静态回归，以及 README/双语指南与 FAQ 结构回归（[readme-locales.test.mjs](../dev/checks/readme-locales.test.mjs)：双语 README 与指南互换链接、本地目标存在、FAQ 折叠结构一致）。用合成事件、定时器、最小 DOM 和隔离 VM 验证行为，无需浏览器、依赖安装或外网；不替代实机验证。 |
+| `npm run test:check` | 运行[检查器测试](../dev/checks/check-project.test.mjs)、[安全单测](../dev/checks/security-unit.test.mjs)、[图标资产门禁](../dev/checks/icon-assets.test.mjs)、信令恢复/关于页、ICE 配置与诊断、隐私日志、身份日志、发布标签静态回归，以及 README/双语指南与 FAQ 结构回归（[readme-locales.test.mjs](../dev/checks/readme-locales.test.mjs)：双语 README 与指南互换链接、本地目标存在、FAQ 折叠结构一致）、sitemap 来源解析与 XML 转义（[sitemap.test.mjs](../dev/checks/sitemap.test.mjs)）。用合成事件、定时器、最小 DOM 和隔离 VM 验证行为，无需浏览器、依赖安装或外网；不替代实机验证。 |
 | `npm run test:security` | 需要已装齐锁定依赖（express/ws）；运行回环 HTTP/WS 安全集成测试（房间/配对/来源/信令）。CI 的 [security-integration](../.github/workflows/security-integration.yml) 作业经负责人授权安装锁定依赖后执行它；结果只代表合成客户端，不代表浏览器或真实代理验收。 |
 | `npm run check` | [静态门禁](../dev/checks/check-project.mjs)：`server` / `public` 的 JS 语法、项目/公开 JSON、锁的包身份、根依赖与必需直接包解析记录、PWA 清单、SW 字面预缓存、启用语言、延迟资源、HTML 的直接 `src`/资源 `link`/图片 Meta 和通知图标。JS 部分检查项目约定的唯一字面赋值和通知方法的独立字面选项，不运行浏览器脚本。复合赋值、常见直接数组修改和通知选项的组合表达式会报错；动态或间接引用不是可验证的静态契约，变更写法时同步更新门禁。HTML 扫描跳过原始文本内容，并解码数值和常见属性字符引用。它不完整解析 HTML/JS、动态 URL 或图片内容，也不替代 npm 安装和供应链检查。按工作区实际文件名大小写匹配；本地可见的未跟踪资源不一定进入 CI。无需依赖和网络。 |
 | `node --test dev/checks/cli-instance.test.mjs` | 检查 CLI 未配置时不会启动浏览器或准备载荷，并保留已配置地址。使用临时目录和替身浏览器，不访问网络；需 Bash，Windows 可把 `WISPDROP_BASH` 指向 Git Bash 的 `bin/bash.exe`。 |
@@ -31,7 +31,7 @@ T-0004 历史本地运行记录（非当前缓存世代；仅回环，Node `24.1
 
 ## 仅回环启动和配置优先级
 
-在已批准的本地验证中，用自己创建的临时 JSON `{"iceServers":[]}`，将文件路径传给 `RTC_CONFIG`；同时明确 `WS_FALLBACK=false`、`SIGNALING_SERVER=false`、`DEBUG_MODE=false`，勿加回退或自重启 CLI 标志。建议查端口空闲再启动，不查询不属于本任务的服务。PowerShell 使用分开的环境变量赋值；POSIX shell 可给单次命令加环境变量前缀。成功启动后不经外网，先验证本地 `/`、`/config`，随后验证普通 WS 握手返回 `ws-config`、心跳和两浏览器上下文的正常发现。Chrome/Firefox/Safari/iOS 等能力、可信 HTTPS、权限、点对点发送、弱网等另行记录；不从回环测试推断无 TURN 的公网可达性。
+在已批准的本地验证中，用自己创建的临时 JSON `{"iceServers":[]}`，将文件路径传给 `RTC_CONFIG`；同时明确 `WS_FALLBACK=false`、`SIGNALING_SERVER=false`、`DEBUG_MODE=false`，勿加回退或自重启 CLI 标志。建议查端口空闲再启动，不查询不属于本任务的服务。PowerShell 使用分开的环境变量赋值；POSIX shell 可给单次命令加环境变量前缀。成功启动后不经外网，先验证本地 `/`、`/config` 和 `/sitemap.xml`，随后验证普通 WS 握手返回 `ws-config`、心跳和两浏览器上下文的正常发现。Chrome/Firefox/Safari/iOS 等能力、可信 HTTPS、权限、点对点发送、弱网等另行记录；不从回环测试推断无 TURN 的公网可达性。
 
 当前解析规则见 [Node 入口](../server/index.js#L33-L70)：`PORT` 默认 3000，Node 需要 `--localhost-only` 才只绑定 127.0.0.1；容器映射和主机进程须分开确认。`--include-ws-fallback` **或**严格为 `true` 的 `WS_FALLBACK` 打开回退。未提供/设 `RTC_CONFIG=false` 都会下发默认 Google STUN；本仓库镜像则由 Dockerfile 设 `RTC_CONFIG` 指向 `rtc_config.default.json` 四端点；配置路径内容由服务端读取后发送给浏览器，不放服务端秘密。`SIGNALING_SERVER` 改用外部信令并关闭本机 WS 服务；与本机 RTC/回退/IPv6 本地化配置不要混用。`RATE_LIMIT` 只启用 HTTP 中间件（1000 次/5 分钟），不再声明代理跳数。`TRUST_PROXY` 声明可信反向代理跳数（默认 0，范围 0–10）：HTTP 限流键、`/ip` 与 WS 的 peer IP/IP 房共用同一解析，只取 `X-Forwarded-For` 右侧第 N 个合法 IP；未配置时完全不读来源头，XFF 数量不足或 token 非法时回退 socket 地址，`TRUST_PROXY` 自身非法时进程退出 1。N 必须精确等于实际可信跳数：高估且代理为追加型时，客户端伪造的左值可能成为来源；推荐覆盖型代理、N=1。IPv6 限流键归一化到 /64，IP 房仍按完整地址；`/ip` 返回完整解析地址供人工核对，限额键另行按 /64 归一化，两者是同一来源的不同用途，不要求字符串相同。开发 Nginx 以 `$remote_addr` 覆盖 `X-Forwarded-For`，开发 Compose 设 `TRUST_PROXY=1`。部署时按单跳代理核验唯一来源头、Upgrade 路径、TLS、日志脱敏及真实镜像，不直接采用上游示例参数。凭据留在获准的环境或受限挂载，不写进 Git、命令输出或任务记录。[部署文档](host-your-own.md)主体仍是上游示例（本轮只修正了 ICE 生效范围、品牌化示例与 Coturn 小节），实际生效值核对源码。
 

@@ -370,6 +370,20 @@ make nginx overwrite (not append) the header. Without it, every client appears
 as the proxy address. Do not overestimate the number of trusted proxies with an
 append-style proxy: a client-supplied left value could become the source.
 
+`GET /sitemap.xml` is generated on each request from the origin the request
+reached the app with, because a sitemap needs absolute URLs and this app has no
+fixed public domain. Let the proxy pass the public host, and the original scheme
+when it terminates TLS; the forwarded scheme is only read while `TRUST_PROXY` is
+set:
+
+```
+proxy_set_header Host $http_host;
+proxy_set_header X-Forwarded-Proto $scheme;
+```
+
+The nginx examples below include both lines. Without them the sitemap names the
+upstream `host:port` with an `http` scheme.
+
 To check if your setup is configured correctly [use the environment variable `DEBUG_MODE="true"`](#debug-mode).
 
 ### Using nginx
@@ -388,6 +402,8 @@ server {
         proxy_set_header Connection "upgrade";
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header X-Forwarded-for $remote_addr;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
     }
 }
 
@@ -404,6 +420,8 @@ server {
         proxy_set_header Connection "upgrade";
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header X-Forwarded-for $remote_addr;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
     }
 }
 ```
@@ -434,6 +452,8 @@ server {
         proxy_set_header Connection "upgrade";
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header X-Forwarded-for $remote_addr;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-Proto $scheme;
     }
 }
 ```
