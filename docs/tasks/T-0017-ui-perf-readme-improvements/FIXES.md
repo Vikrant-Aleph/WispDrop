@@ -1,11 +1,12 @@
 # FIXES - T-0017 UI/性能/README 优化
 
 **任务 ID**: T-0017  
-**审查报告**: [REVIEW-001.md](REVIEW-001.md) / [REVIEW-002.md](REVIEW-002.md) / [REVIEW-003.md](REVIEW-003.md)  
+**审查报告**: [REVIEW-001.md](REVIEW-001.md) / [REVIEW-002.md](REVIEW-002.md) / [REVIEW-003.md](REVIEW-003.md) / [REVIEW-004.md](REVIEW-004.md)  
 **首次建立**: 2026-12-10  
-**最近更新**: 2026-12-10（Asia/Singapore；R-013 修复）  
-**当前候选**: 工作区修复，见文末「第四轮」提交链  
-**复审状态**: REVIEW-003 未通过（R-013 P1）；本轮已修复 R-013，待独立复审；R-007/R-009/R-010/R-012 已验证
+**最近更新**: 2026-12-10（Asia/Singapore；REVIEW-004 复审）  
+**当前候选**: `680fdca`（HEAD；代码候选 `acf3d22`；已推送 origin/master；第四轮提交链见文末）  
+**复审状态**: REVIEW-004 通过；任务于 2026-12-10 按负责人指示归档（R-001～R-013 全部 VERIFIED；人工验证项未执行，见 TASK）
+**归档**: 2026-12-10 负责人指示「归档+push」；台账冻结，随归档提交推送 origin/master。
 
 ---
 
@@ -24,8 +25,8 @@
 | R-009 | P3 | VERIFIED | CONTRIBUTING 改写引入截断书名、与仓库不符的测试要求，并丢失上游 Priorities | 删除了有效内容 | `CONTRIBUTING.md` | 书名恢复基线全文；测试要求对齐 `npm run check`/`test:check`；Priorities、issue/PR、Dependabot 链接已恢复 |
 | R-010 | P2 (非 T-0017) | VERIFIED | 工作区存在未跟踪的 HTTPS 开发脚本与私钥 | 与 T-0017 无关 | `server/https-dev.js`, `server/certs/*` | 负责人指示「测试用的，删掉就好」，已删除并确认 `git status` 干净（授权已记录） |
 | R-011 | P3 | VERIFIED | README 双语结构不一致 | 同一命令出现两次 | `README.md`, `README.en.md` | 已合并重复章节并补双语架构图 |
-| R-012 | P3 | VERIFIED | 候选/工作区指针在 FIXES、TASK、PROGRESS、INDEX 间不一致 | 多次记录更新未同步 | `FIXES.md`, `TASK.md`, `PROGRESS.md`, `docs/tasks/INDEX.md` | 代码候选 `0eb9f13` 一致；INDEX 矛盾已消除；本复审同步 HEAD `286ce0e`（见 REVIEW-003） |
-| R-013 | P1 | FIXED_PENDING_REVIEW | SW 分层后，非默认语言离线首次访问可能中断应用初始化；PLAN 声称的默认回退未实现 | 本地化 fetch 失败未捕获，`initialize` 无 catch | `public/scripts/localization.js`, `public/scripts/main.js` | 已实现默认语言回退与失败降级；新增回归测试，负向对照在基线 `286ce0e` 上失败 |
+| R-012 | P3 | VERIFIED | 候选/工作区指针在 FIXES、TASK、PROGRESS、INDEX 间不一致 | 多次记录更新未同步 | `FIXES.md`, `TASK.md`, `PROGRESS.md`, `docs/tasks/INDEX.md` | REVIEW-003 同步后本轮再次出现记录滞后；REVIEW-004 已补 `680fdca`/`acf3d22` 与第四轮链 |
+| R-013 | P1 | VERIFIED | SW 分层后，非默认语言离线首次访问可能中断应用初始化；PLAN 声称的默认回退未实现 | 本地化 fetch 失败未捕获，`initialize` 无 catch | `public/scripts/localization.js`, `public/scripts/main.js` | 已实现默认语言回退与失败降级；新增回归测试；`test:check` 143/143，浏览器夹具/loopback 复跑通过（见 REVIEW-004） |
 
 ---
 
@@ -417,13 +418,13 @@ node dev/checks/pwa-shell-upgrade.mjs --browser <chrome>   exit 0  (362 fixture 
 - 场景 A（德语浏览器、`de` 包离线缺失、`en` 在缓存）：断言请求序列为 `lang/en.json → lang/de.json → lang/en.json`、初始化完成、`getLocale() === 'en'`、`document lang === 'en'`、`translations.about.summary` 取自默认包、`getTranslation` 走默认包。
 - 场景 B（完全无缓存）：断言初始化仍然完成、`getLocale() === 'en'`、缺键返回空串而非抛出。
 **负向对照**: 以 `git show 286ce0e:public/scripts/localization.js`（修复前）跑同一场景 A，`setInitialTranslation()` 抛错（`baseline rejects: true`）；修复后 `rejects: false`，请求序列多出默认包回退项。临时对照脚本 `dev/checks/.tmp-localization-control.mjs` 执行后删除，未入库。
-**修复提交**: 见文末提交链
+**修复提交**: `acf3d22`（修复）、`680fdca`（记录提交）
 **验证证据**:
 - `npm run check` exit 0（31 JS / 56 JSON / 170 assets / 111 i18n，0 问题）
 - `npm run test:check` exit 0（143/143，较上轮 +1）
 - `node dev/checks/pwa-shell-upgrade.mjs --browser <chrome>` exit 0（358 次夹具请求，6 阶段 PASS，install 层 35 项，离线壳与私有查询回退通过）
 - `node dev/checks/browser-loopback.mjs --browser <chrome>` exit 0（2.8 s；双 peer 互发现、Unicode 文本往返、65536 B 文件 SHA-256 一致、两个 SW 已激活并控制）
-**当前状态**: FIXED_PENDING_REVIEW
+**当前状态**: VERIFIED（REVIEW-004；代码/单测/门禁/浏览器夹具与 loopback 复跑通过；真实浏览器非默认语言离线端到端仍属未验证）
 **复审依据**: 复跑上述命令；核对两份 `try/catch` 与 `setTranslation` 的三段回退；确认新增测试在 `286ce0e` 的 `localization.js` 上会失败
 
 **仍属未验证的边界**（不得据此宣称已覆盖）:
@@ -438,3 +439,23 @@ npm run test:check                                         exit 0  (tests 143 / 
 node dev/checks/pwa-shell-upgrade.mjs --browser <chrome>   exit 0  (358 fixture requests, 6 phases PASS)
 node dev/checks/browser-loopback.mjs --browser <chrome>    exit 0  (2.8 s, discovery + text + 65536 B file)
 ```
+
+## 第四轮提交链（逐项推送）
+
+| 提交 | 内容 |
+| --- | --- |
+| `acf3d22` | R-013：语言包不可用时回退默认语言 + 回归测试 |
+| `680fdca` | R-013 记录同步、SPEC REQ-010/AC-011、FIXES 第四轮证据（记录提交） |
+
+---
+
+## REVIEW-004 复审结论（2026-12-10）
+
+**结论**：**通过**。复审候选 `HEAD` `680fdca`（代码 `acf3d22`），基准 `16de2ec`。验证：`npm run check` exit 0（31 JS）、`npm run test:check` 143/143、`connectivity-about` 18/18（含新增回退测试）、`pwa-shell-upgrade` 静态/浏览器夹具 PASS（359 次请求、6 阶段、install 35 项）、`browser-loopback` PASS（5.1 s、双 peer、Unicode 文本、65536 B 文件）。
+
+| ID | 复审状态 | 复审依据摘要 |
+| --- | --- | --- |
+| R-013 | VERIFIED | `fetch`/`json` 捕获、`setTranslation` 三段回退、`initialize().catch`；单测覆盖 de 缺失与全无缓存；旧实现无 catch，同场景会 reject |
+| R-001～R-012 | VERIFIED（维持） | 本轮未回退；R-012 本轮记录滞后已由复审同步 `680fdca`/`acf3d22` |
+
+**未验证/剩余**：真实浏览器“非默认语言 + 离线”端到端、触屏长按/拖放/分享模式、实机视觉、Docker、跨浏览器、托管 CI；离线语言选择静默回退属 P3 UX 待办。审查通过不等于验收、归档、合并或发布授权；请负责人按当前候选办理最终验收。

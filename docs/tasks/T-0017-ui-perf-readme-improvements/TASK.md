@@ -3,7 +3,7 @@
 - **任务 ID**: T-0017
 - **类型**: UI / 性能 / 文档（标准）
 - **角色**: 主开发 Agent；独立审查 Agent
-- **阶段**: IN_REVIEW（REVIEW-003 阻断项 R-013 已修复并补回归测试，待独立复审；R-001～R-012 已验证）
+- **阶段**: ARCHIVED（2026-12-10 用户指示原地归档；REVIEW-004 通过，R-001～R-013 均 `VERIFIED`；人工项见「未验证范围」）
 - **分支**: `master`
 - **创建日期**: 2026-12-10（Asia/Singapore）
 
@@ -18,16 +18,16 @@
 | 项 | 值 |
 | --- | --- |
 | 基准提交 | `16de2ec` |
-| 当前候选 | R-013 修复提交（见 [PROGRESS.md](PROGRESS.md) 提交链末项），已推送 `origin/master` |
-| 工作区 | 无未提交业务代码；仅本任务目录的记录文件可能未提交 |
+| 当前候选 | 代码 `acf3d22`；复审记录 `680fdca`；归档记录为本次归档提交（见 `git log`）；已推送 `origin/master` |
+| 工作区 | 无未提交业务代码；归档记录（`FIXES.md`/`TASK.md`/`PROGRESS.md`/`docs/tasks/INDEX.md`/`REVIEW-004.md`）随本次归档提交推送 |
 | 已知工作区无关制品 | 无。`server/https-dev.js` 与 `server/certs/*` 经负责人 2026-12-10 指示「测试用的，删掉就好」已删除（R-010） |
 | 有效 SPEC | [SPEC-001.md](SPEC-001.md)（追溯补写；REQ-008/REQ-009/REQ-010、AC-009/AC-010/AC-011） |
 | 有效 PLAN | [PLAN-001.md](PLAN-001.md)（追溯补写；W-012/W-013，W-014 见 PROGRESS） |
 | 有效实施报告 | [IMPLEMENTATION-002.md](IMPLEMENTATION-002.md)（SW 分层与事件委托的实质重交付）；R-013 属局部修复，按 [FIXES.md](FIXES.md) 第四轮记录，未新增实施报告；历史：[IMPLEMENTATION-001.md](IMPLEMENTATION-001.md) |
-| 最新独立审查 | [REVIEW-003.md](REVIEW-003.md)（R-013 P1，未通过）；历史：[REVIEW-002.md](REVIEW-002.md)、[REVIEW-001.md](REVIEW-001.md) |
+| 最新独立审查 | [REVIEW-004.md](REVIEW-004.md)（通过；R-013 已验证；最终验收待负责人）；历史：[REVIEW-003.md](REVIEW-003.md)、[REVIEW-002.md](REVIEW-002.md)、[REVIEW-001.md](REVIEW-001.md) |
 | 问题台账 | [FIXES.md](FIXES.md)（实时状态） |
 | 进度 | [PROGRESS.md](PROGRESS.md) |
-| 集成 / 发布 | NOT_MERGED（未合并上游）/ NOT_RELEASED |
+| 集成 / 发布 | MERGED（`master` 与 `origin/master`；未合并上游）/ NOT_RELEASED |
 
 ## 批准依据
 
@@ -79,6 +79,13 @@
 - 真实浏览器中「非默认语言 + 离线 + 该语言包未缓存」启动的端到端夹具（本轮为单元级复现 + 负向对照）
 - 离线在语言选择器切换到未缓存语言时静默回退到默认语言、无用户可见提示（已知 UX 缺口）
 
+## 归档记录
+
+- 2026-12-10：负责人指示「归档+push」；REVIEW-004 结论为通过，R-001～R-013 全部 `VERIFIED`。
+- 本次归档仅同步记录与索引并推送 `master`；未合并上游、未创建发布标签、未部署。
+- 人工触屏/拖放、浏览器实机视觉、Docker、跨浏览器/托管 CI、非默认语言离线端到端仍未执行，保留在「未验证范围」；负责人指示归档不改变这些项的验证状态。
+- 未生成独立 `REPORT-001.md`；归档依据为 REVIEW-004 与负责人本次指示。
+
 ## 记录访问边界
 
-本目录记录位于工作区 `D:\project\WispDrop`，与 `master` 工作树共享；未推送到其他分支。复审者需在同一工作区或对应提交上查看。
+本目录记录位于工作区 `D:\project\WispDrop`，与 `master` 工作树共享；已随本次归档提交推送 `origin/master`，未推送到其他分支。复审者需在同一工作区或对应提交上查看。
