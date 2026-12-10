@@ -53,6 +53,12 @@ async function expectRtcConfig(t, path, rtcConfig) {
     const diagnostic = await fetch(`${base}/ice-probe.html`, {redirect: 'error', signal: AbortSignal.timeout(2000)});
     assert.equal(diagnostic.status, 200);
     assert.match(await diagnostic.text(), /<script src="scripts\/ice-probe\.js" defer><\/script>/);
+    const sitemap = await fetch(`${base}/sitemap.xml`, {redirect: 'error', signal: AbortSignal.timeout(2000)});
+    assert.equal(sitemap.status, 200);
+    assert.match(sitemap.headers.get('content-type') ?? '', /^application\/xml; charset=utf-8$/);
+    const sitemapXml = await sitemap.text();
+    assert.match(sitemapXml, new RegExp(`<loc>http:\\/\\/127\\.0\\.0\\.1:${port}\\/<\\/loc>`));
+    assert.match(sitemapXml, /<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
 
     await new Promise((resolve, reject) => {
         const socket = new WebSocket(`ws://127.0.0.1:${port}/server`);

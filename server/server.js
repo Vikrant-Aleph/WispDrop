@@ -3,8 +3,10 @@ import RateLimit from "express-rate-limit";
 import {fileURLToPath} from "url";
 import path, {dirname} from "path";
 import http from "http";
+import fs from "fs";
 
 import {getClientIp, getRateLimitKey} from "./client-ip.js";
+import {buildSitemap, resolveSitemapOrigin} from "./sitemap.js";
 
 export default class PairDropServer {
 
@@ -39,6 +41,14 @@ export default class PairDropServer {
         const publicPathAbs = path.join(__dirname, '../public');
         app.use(express.static(publicPathAbs));
 
+        // Read the shell once instead of on every sitemap request.
+        let sitemapLastmod = null;
+        try {
+            sitemapLastmod = fs.statSync(path.join(publicPathAbs, "index.html")).mtime.toISOString().slice(0, 10);
+        } catch (error) {
+            console.warn(`Sitemap lastmod is unavailable because public/index.html could not be read: ${error.message}`);
+        }
+
         if (conf.debugMode && conf.rateLimit) {
             console.debug("\n");
             console.debug("----DEBUG RATE_LIMIT----")
@@ -55,6 +65,20 @@ export default class PairDropServer {
                 signalingServer: conf.signalingServer,
                 buttons: conf.buttons
             });
+        });
+
+        // A sitemap needs absolute URLs, so build it from the origin this
+        // request reached us on instead of a build-time domain.
+        app.get('/sitemap.xml', (req, res) => {
+            const origin = resolveSitemapOrigin(req, conf.trustProxy);
+            if (!origin) {
+                res.status(400).type('text/plain').send('Invalid Host header');
+                return;
+            }
+
+            res.type('application/xml');
+            res.set('Cache-Control', 'public, max-age=3600');
+            res.send(buildSitemap(origin, sitemapLastmod));
         });
 
         app.use((req, res) => {
