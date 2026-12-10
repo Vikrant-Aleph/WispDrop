@@ -376,24 +376,24 @@ x-paper > .btn-row .btn,
     overflow-wrap: anywhere;
 }
 
-x-paper .btn:where([type="submit"], #accept-request, #download-btn, #copy, #base64-paste-btn):enabled {
+x-paper .btn.btn-primary:enabled {
     color: var(--primary-ink);
     background: var(--primary);
     border-color: var(--primary);
 }
 
-x-paper .btn:where([type="submit"], #accept-request, #download-btn, #copy, #base64-paste-btn):enabled:hover {
+x-paper .btn.btn-primary:enabled:hover {
     background: var(--primary-hover);
     border-color: var(--primary-hover);
 }
 
-x-paper .btn:where(#decline-request, .leave-room, .paired-device .button-wrapper .btn):enabled {
+x-paper .btn.btn-danger:enabled {
     color: var(--danger);
     background: var(--danger-soft);
     border-color: var(--edge);
 }
 
-x-paper .btn:where(#decline-request, .leave-room, .paired-device .button-wrapper .btn):enabled:hover {
+x-paper .btn.btn-danger:enabled:hover {
     color: var(--danger);
     background: var(--danger-soft);
     border-color: var(--danger);
