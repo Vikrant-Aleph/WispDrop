@@ -223,12 +223,21 @@ h3 { font-size: 1rem; font-weight: 650; }
 /* Boundary of a real control, not decoration: --line is only ~1.2:1 on the
    page and cannot identify the button outline (WCAG 1.4.11). */
 .btn-grey { background: var(--surface); border-color: var(--edge); }
-.btn-dark, .btn-primary { background: var(--primary); color: var(--primary-ink); box-shadow: var(--shadow-raised); }
+.btn-dark, .btn-primary {
+    background: var(--primary);
+    background: linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 50%, var(--primary-hover) 100%);
+    background-size: 200% 100%;
+    background-position: 0% 50%;
+    transition: background-position 220ms var(--ease), color 160ms var(--ease), box-shadow 220ms var(--ease), transform 160ms var(--ease);
+    color: var(--primary-ink);
+    box-shadow: var(--shadow-raised), 0 4px 14px color-mix(in srgb, var(--primary) 28%, transparent);
+}
 .btn-danger { color: var(--danger); background: var(--danger-soft); }
 .btn[disabled] {
     background: var(--surface-subtle);
     border-color: var(--line);
     color: var(--muted);
+    box-shadow: none;
     cursor: not-allowed;
 }
 .icon-button {
@@ -246,7 +255,12 @@ h3 { font-size: 1rem; font-weight: 650; }
 @media (hover: hover) {
     .btn:not([disabled]):hover, .icon-button:hover { background: var(--surface-subtle); color: var(--ink); }
     .btn-grey:not([disabled]):hover { background: var(--surface-raised); border-color: var(--edge); }
-    .btn-primary:not([disabled]):hover, .btn-dark:not([disabled]):hover { background: var(--primary-hover); color: var(--primary-ink); }
+    .btn-primary:not([disabled]):hover, .btn-dark:not([disabled]):hover {
+        background-color: var(--primary-hover);
+        background-position: 100% 50%;
+        color: var(--primary-ink);
+        box-shadow: var(--shadow-hover), 0 6px 20px color-mix(in srgb, var(--primary) 38%, transparent);
+    }
     .btn-danger:not([disabled]):hover { color: var(--danger); border-color: currentColor; }
 }
 .btn:not([disabled]):active, .icon-button:active { transform: scale(.97); }
@@ -714,18 +728,23 @@ x-toast {
     border-radius: var(--radius-control);
     font-size: .875rem;
     overflow-wrap: anywhere;
-    transition: opacity 150ms, transform 180ms var(--ease), visibility 180ms;
+    transform-origin: bottom center;
+    transition: opacity 200ms var(--ease), transform 240ms var(--ease), visibility 240ms;
 }
 x-toast[show] { pointer-events: auto; }
-x-toast:not([show]) { opacity: 0; visibility: hidden; transform: translateY(6px); }
+x-toast:not([show]) {
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(10px) scale(.97);
+    transition: opacity 140ms var(--ease), transform 160ms var(--ease), visibility 160ms;
+}
 x-toast span { flex: 1; min-width: 0; }
 .toast-icon { --icon-size: 20px; color: var(--primary); }
-x-toast[data-type="success"] { border-color: var(--teal); }
-x-toast[data-type="success"] .toast-icon { color: var(--teal); }
-x-toast[data-type="warning"] { border-color: var(--warning); }
-x-toast[data-type="warning"] .toast-icon { color: var(--warning); }
-x-toast[data-type="error"] { border-color: var(--danger); }
-x-toast[data-type="error"] .toast-icon { color: var(--danger); }
+x-toast { --toast-accent: var(--primary); --toast-tint: var(--primary-soft); border-inline-start: 4px solid var(--toast-accent); background: linear-gradient(90deg, var(--toast-tint), var(--surface-raised) 70%); box-shadow: var(--shadow-raised); }
+x-toast .toast-icon { color: var(--toast-accent); }
+x-toast[data-type="success"] { --toast-accent: var(--teal); --toast-tint: var(--teal-soft); }
+x-toast[data-type="warning"] { --toast-accent: var(--warning); --toast-tint: var(--warning-soft); }
+x-toast[data-type="error"] { --toast-accent: var(--danger); --toast-tint: var(--danger-soft); }
 
 /* The existing hash controls the About page. */
 #about {
