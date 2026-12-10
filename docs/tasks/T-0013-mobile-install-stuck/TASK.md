@@ -1,8 +1,7 @@
 # T-0013｜手机系统安装卡在「正在安装中」
 
 - 2026-12-09（Asia/Shanghai）｜类型：PWA 兼容；`lead` 维护。
-- 状态：`CANDIDATE_PENDING_DEVICE_VERIFY`（已实施修复，等待 Android 16 + Chrome 158 真机验证）。`NOT_MERGED` / `NOT_RELEASED`。
-- 修复候选：移除 `manifest.json` 中 `launch_handler` 字段（见 [IMPLEMENTATION-001](IMPLEMENTATION-001.md)）。工作树脏。
+- 状态：`ARCHIVED`（2026-12-10 验收完成；Android 16 + Chrome 158 真机确认安装成功；见 [REPORT-001](REPORT-001.md)）。`MERGED` / `RELEASED`（`v1.12.5`，提交 `2f72c39`）。
 - 设备信息（2026-12-10）：Android 16、Chrome 158.0.8127.107、wispdrop.109601.xyz、网页安装按钮。系统通知出现但卡在「正在安装中」。
 - 基准：`D:\project\WispDrop` / `master`，1.12.3 已发布（`2924827e460e900748e33cf51a5089d29c68761a`，标签 `v1.12.3`）。
 - 已排除/已修（见 [T-0012 诊断](../T-0012-halo-perf-install/IMPLEMENTATION-001.md)）：根路径清单、图标尺寸/MIME、SW scope、安装资格检查、真实 `beforeinstallprompt`、折叠菜单事件保留、横屏安装帮助、分享目标相对 scope。1.12.3 网页侧无已知阻塞安装性的缺陷。
