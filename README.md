@@ -16,11 +16,10 @@ WispDrop 用来在设备之间互传文件、链接和文字。打开浏览器�
 
 **[打开 WispDrop](https://wispdrop.109601.xyz)** · [使用指南](docs/how-to.md) · [常见问题](docs/faq.md)
 
-| 浅色主题（桌面） | 深色主题（桌面） |
-| --- | --- |
-| <img src="docs/images/app-desktop-light.png" alt="浅色主题下的 WispDrop 首页，显示标题、雷达和配对入口" width="440"> | <img src="docs/images/app-desktop-dark.png" alt="深色主题下的 WispDrop 首页，显示标题、雷达和配对入口" width="440"> |
-
-<img src="docs/images/app-mobile-dark.png" alt="深色主题下的 WispDrop 手机界面，显示设备卡片和底部身份信息" width="200">
+<p>
+  <img src="docs/images/app-desktop-light.png" alt="浅色主题下的 WispDrop 桌面首页，显示标题、雷达和配对入口" width="640" height="360">
+  <img src="docs/images/app-mobile-light.png" alt="浅色主题下的 WispDrop 手机界面，显示设备发现和底部身份信息" width="181" height="360">
+</p>
 
 ## 特性
 

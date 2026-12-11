@@ -16,11 +16,10 @@ WispDrop shares files, links, and text between devices in your browser. No sign-
 
 **[Open WispDrop](https://wispdrop.109601.xyz)** · [User guide](docs/how-to.en.md) · [FAQ (Chinese)](docs/faq.md)
 
-| Light theme (desktop) | Dark theme (desktop) |
-| --- | --- |
-| <img src="docs/images/app-desktop-light.png" alt="WispDrop home page in the light theme, showing the title, radar and pairing entry" width="440"> | <img src="docs/images/app-desktop-dark.png" alt="WispDrop home page in the dark theme, showing the title, radar and pairing entry" width="440"> |
-
-<img src="docs/images/app-mobile-dark.png" alt="WispDrop on a phone in the dark theme, showing a device card and the footer identity" width="200">
+<p>
+  <img src="docs/images/app-desktop-light.png" alt="WispDrop desktop home page in the light theme, showing the title, radar and pairing entry" width="640" height="360">
+  <img src="docs/images/app-mobile-light.png" alt="WispDrop on a phone in the light theme, showing device discovery and the footer identity" width="181" height="360">
+</p>
 
 ## Features
 
