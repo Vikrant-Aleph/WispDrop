@@ -3,7 +3,7 @@
 - **任务 ID**: T-0018
 - **类型**: UI / 文档（标准）
 - **角色**: 主开发 Agent
-- **阶段**: IN_PROGRESS
+- **阶段**: ARCHIVED（2026-12-11 负责人验收通过、归档并发布 `v1.12.6`）
 - **分支**: `master`
 - **创建日期**: 2026-12-10（Asia/Singapore）
 
@@ -16,14 +16,15 @@
 | 项 | 值 |
 | --- | --- |
 | 基准提交 | `724683e` |
-| 当前候选 | `7a5f3b8` 加本地差异（包括 AC-006/AC-008），指纹 `46e0b71e…8c80`，未提交、未推送；见[实施报告](IMPLEMENTATION-002.md)与[文件范围](PROGRESS.md) |
+| 当前候选 | 已发布：代码 `e6e4741`（审查指纹 `46e0b71e…8c80`）、版本/发布提交 `0c5e4e0`、标签 `v1.12.6`；已推送 `origin/master` |
 | 有效 SPEC | [SPEC-001.md](SPEC-001.md) |
 | 有效 PLAN | [PLAN-001.md](PLAN-001.md) |
 | 有效实施报告 | [IMPLEMENTATION-002.md](IMPLEMENTATION-002.md)（AC-006/AC-008 已实施，REVIEW-003 独立复核通过）；[IMPLEMENTATION-001.md](IMPLEMENTATION-001.md)保留原 UI 候选的历史证据 |
-| 最新独立审查 | [REVIEW-003.md](REVIEW-003.md)（第三轮：R-001～R-007 全部 `VERIFIED`；AC-006/AC-008 实施与门禁独立复核通过；审查循环可结束，候选待最终验收）。前轮见 [REVIEW-002.md](REVIEW-002.md)/[REVIEW-001.md](REVIEW-001.md) |
+| 最新独立审查 | [REVIEW-003.md](REVIEW-003.md)（第三轮：R-001～R-007 全部 `VERIFIED`；AC-006/AC-008 实施与门禁独立复核通过；审查循环已结束）。前轮见 [REVIEW-002.md](REVIEW-002.md)/[REVIEW-001.md](REVIEW-001.md) |
+| 验收与发布 | [REPORT-001.md](REPORT-001.md)（负责人验收通过；`v1.12.6` 发布、产物溯源与工作流回读） |
 | 问题台账 | [FIXES.md](FIXES.md)（实时状态） |
 | 进度 | [PROGRESS.md](PROGRESS.md) |
-| 集成 / 发布 | NOT_MERGED / NOT_RELEASED |
+| 集成 / 发布 | MERGED（本地与 `origin/master`，代码 `e6e4741`、发布提交 `0c5e4e0`）/ RELEASED（`v1.12.6`，标签对象 `8d43237`，GitHub Release） |
 
 ## 批准依据
 
@@ -31,7 +32,7 @@
 - 用户补充要求：整体视觉和交互明显升级，重点优化视觉层次、配色质感、圆角与阴影、留白、卡片与按钮微交互过渡；保持所有现有功能可用。
 - README：按方案重构，截图使用占位符。
 - 推送：用户将逐项推送改为全部完成后统一推送 `origin/master`；本轮先交截图审核。
-- 发布、打标签、部署、合并上游：未授权。
+- 2026-12-10 时发布、打标签、部署、合并上游未授权；2026-12-11 用户明确指示「验收通过，归档+push」「顺便发新版」，据此完成验收、原地归档、推送 `origin/master` 并发布 `v1.12.6`。部署、合并上游、预发布与旧标签修改仍未授权。
 
 ## 禁区
 
@@ -40,4 +41,4 @@
 
 ## 验证边界
 
-- AC-006/AC-008 已实施并通过本地自检；跨浏览器矩阵、触屏真机、屏幕阅读器与 AC-001 完整渲染对比度未验，详见 [IMPLEMENTATION-002.md](IMPLEMENTATION-002.md)。不得把本地自检当作独立复审或最终验收。
+- AC-006/AC-008 已实施并自检；REVIEW-003 独立复核通过；负责人已确认验收。AC-001 渲染对比度、真机触屏、跨浏览器与屏幕阅读器等发布后确认边界见 [REPORT-001.md](REPORT-001.md) 第 4 节；本地自检与 headless 截图不等于这些人工验证。

@@ -1,7 +1,7 @@
 # PROGRESS - T-0018
 
-- **工作区**：`D:\project\WispDrop`，`master` / `7a5f3b8`；基准 `724683e`。
-- **最近更新**：2026-12-11（Asia/Singapore）。用户明确要求完成 AC-006/AC-008；W-006/W-007 已实施并自检。REVIEW-003 独立复审确认 R-001～R-007 全部 `VERIFIED`、AC-006/AC-008 复核通过，审查循环可结束；候选待最终验收。未提交、未推送。
+- **工作区**：`D:\project\WispDrop`，`master`（发布提交 `0c5e4e0`）；基准 `724683e`。
+- **最近更新**：2026-12-11（Asia/Singapore）。REVIEW-003 独立复审通过；负责人验收通过并指示归档+push+发新版。代码 `e6e4741`、版本/发布提交 `0c5e4e0`、标签 `v1.12.6` 已推送；GitHub Release 与 GHCR 镜像已回读。未部署。
 
 ## 工作项状态
 
@@ -63,7 +63,8 @@
   - `node dev/checks/browser-loopback.mjs --ui --browser <Chrome>` → 退出 0；新增输出 `PASS: computed styles: card transition "opacity, transform, background-color, border-color" without box-shadow, elevation layer opacity-only; printed title rgb(25, 29, 50) with no background image`；雷达运行期 `0 layout / 1 style recalc`（`0.92 style recalc/s`）。
   - `node dev/checks/browser-loopback.mjs --ui --ui-screenshots --browser <Chrome>` → 退出 0；`0 layout / 0 style recalc`；证据目录由夹具打印。
 - AC-006/AC-008 实施后：标准门禁 149/149，双语定向 5/5；Chrome 回环两种模式及 PWA 壳升级均退出 0。当前候选的指纹、验证命令、截图和未验证边界统一见 [IMPLEMENTATION-002](IMPLEMENTATION-002.md)。原 `66cd0837…bd01` 为本轮实施前的 UI/测试差异，不含双语 README。
+- 负责人验收与发布（2026-12-11）：REVIEW-003 通过，R-001～R-007 全部 `VERIFIED`；代码 `e6e4741`、版本提交 `0c5e4e0`、annotated 标签 `v1.12.6`（对象 `8d43237`）；GitHub Release、Actions、GHCR 与 CLI 资产溯源见 [REPORT-001](REPORT-001.md)。
 
 ## 外部操作
 
-未提交、未推送、未发布。本机预览 `http://127.0.0.1:3000/` 保留；临时回环验证实例由测试夹具自行关闭。
+已提交并推送 `origin/master`（`e6e4741`、`0c5e4e0`）；已创建并推送 annotated 标签 `v1.12.6`；GitHub Release、Actions 与 GHCR 镜像已创建并回读；CLI 资产 `wispdrop-cli.zip` 已核验 `SOURCE`。未部署、未合并上游、未修改旧标签。本机预览 `http://127.0.0.1:3000/` 保留；临时回环验证实例由测试夹具自行关闭。

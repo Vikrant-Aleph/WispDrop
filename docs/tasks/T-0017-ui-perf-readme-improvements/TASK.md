@@ -27,7 +27,7 @@
 | 最新独立审查 | [REVIEW-004.md](REVIEW-004.md)（通过；R-013 已验证；最终验收待负责人）；历史：[REVIEW-003.md](REVIEW-003.md)、[REVIEW-002.md](REVIEW-002.md)、[REVIEW-001.md](REVIEW-001.md) |
 | 问题台账 | [FIXES.md](FIXES.md)（实时状态） |
 | 进度 | [PROGRESS.md](PROGRESS.md) |
-| 集成 / 发布 | MERGED（`master` 与 `origin/master`；未合并上游）/ NOT_RELEASED |
+| 集成 / 发布 | MERGED（`master` 与 `origin/master`；未合并上游）/ RELEASED（`v1.12.6` 发布包含其改动；见 T-0018/REPORT-001） |
 
 ## 批准依据
 
@@ -83,6 +83,7 @@
 
 - 2026-12-10：负责人指示「归档+push」；REVIEW-004 结论为通过，R-001～R-013 全部 `VERIFIED`。
 - 本次归档仅同步记录与索引并推送 `master`；未合并上游、未创建发布标签、未部署。
+- 2026-12-11：其代码随 T-0018 的 `v1.12.6` 发布（发布提交 `0c5e4e0`，标签对象 `8d43237`）；此处仅补发布状态，不改当年归档结论。
 - 人工触屏/拖放、浏览器实机视觉、Docker、跨浏览器/托管 CI、非默认语言离线端到端仍未执行，保留在「未验证范围」；负责人指示归档不改变这些项的验证状态。
 - 未生成独立 `REPORT-001.md`；归档依据为 REVIEW-004 与负责人本次指示。
 

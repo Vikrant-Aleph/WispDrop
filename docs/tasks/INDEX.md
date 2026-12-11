@@ -1,22 +1,22 @@
 # 任务索引
 
 - 归档策略：稳定路径、原地归档。结束后在索引标为历史，不移动目录，不改变任务 ID。
-- 当前默认活动任务：[T-0018](T-0018-visual-upgrade/TASK.md)。
+- 当前默认活动任务：无。T-0018 于 2026-12-11 验收通过并原地归档，发布 `v1.12.6`（见历史任务）。
 - 下一个待协调编号：T-0019。由项目负责人或指定索引维护者统一分配，合并前检查重复；不是各 worktree 可自行消耗的计数器。
-- 最近更新：2026-12-11（Asia/Singapore）。生命周期、集成和发布状态以各任务入口为准。历史候选哈希仅代表任务快照时点。
+- 最近更新：2026-12-11（Asia/Singapore）。T-0018 已验收、原地归档并发布 `v1.12.6`。生命周期、集成和发布状态以各任务入口为准；历史候选哈希仅代表任务快照时点。
 
 ## 活动任务
 
 | 任务 ID | 名称 | 类型 | 生命周期 | 集成 / 发布 | 入口 | 负责角色 |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-0018 | 整体视觉与交互升级 | UI / 文档 | IN_PROGRESS（2026-12-10 用户批准范围：第 2～6 项 + 整体视觉升级 + README 重构） | NOT_MERGED / NOT_RELEASED | [任务入口](T-0018-visual-upgrade/TASK.md) | 主开发 Agent |
 
 ## 历史任务（原地保留）
 
 | 任务 ID | 名称 | 类型 | 生命周期 | 集成 / 发布 | 入口 | 负责角色 |
 | --- | --- | --- | --- | --- | --- | --- |
+| T-0018 | 整体视觉与交互升级 | UI / 文档 | ARCHIVED（2026-12-11 负责人验收通过、归档并发布 `v1.12.6`；[REVIEW-003](T-0018-visual-upgrade/REVIEW-003.md) 通过，R-001～R-007 全部 `VERIFIED`；见 [REPORT-001](T-0018-visual-upgrade/REPORT-001.md)；真机/跨浏览器/AC-001 渲染对比度仍为发布后确认边界） | MERGED（本地与 `origin/master`，代码 `e6e4741`、发布提交 `0c5e4e0`）/ RELEASED（`v1.12.6`，annotated 标签对象 `8d43237`，GitHub Release） | [任务入口](T-0018-visual-upgrade/TASK.md) | 主开发 Agent；独立审查 Agent |
 | T-0013 | 手机系统安装卡在「正在安装中」 | PWA 兼容 | ARCHIVED（2026-12-10 Android 16 + Chrome 158 真机验收通过；根因 `launch_handler` 兼容性；见 [REPORT-001](T-0013-mobile-install-stuck/REPORT-001.md)） | MERGED / RELEASED（`v1.12.5`，提交 `2f72c39`） | [任务入口](T-0013-mobile-install-stuck/TASK.md) | 主开发 Agent |
-| T-0017 | UI/性能/README 优化 | UI / 性能 / 文档 | ARCHIVED（2026-12-10 用户指示原地归档；[REVIEW-004](T-0017-ui-perf-readme-improvements/REVIEW-004.md) 通过，R-001～R-013 全部 `VERIFIED`；人工触屏/视觉/Docker/CI 与非默认语言离线端到端未验证） | MERGED（本地 `master` 与 `origin/master`，代码 `acf3d22`，归档记录为本次提交；未合并上游）/ NOT_RELEASED | [任务入口](T-0017-ui-perf-readme-improvements/TASK.md) | 主开发 Agent；独立审查 Agent |
+| T-0017 | UI/性能/README 优化 | UI / 性能 / 文档 | ARCHIVED（2026-12-10 用户指示原地归档；[REVIEW-004](T-0017-ui-perf-readme-improvements/REVIEW-004.md) 通过，R-001～R-013 全部 `VERIFIED`；人工触屏/视觉/Docker/CI 与非默认语言离线端到端未验证） | MERGED（本地 `master` 与 `origin/master`，代码 `acf3d22`，归档记录 `680fdca`；未合并上游）/ RELEASED（`v1.12.6` 发布包含其改动） | [任务入口](T-0017-ui-perf-readme-improvements/TASK.md) | 主开发 Agent；独立审查 Agent |
 
 ## 历史任务（原地保留）
 
