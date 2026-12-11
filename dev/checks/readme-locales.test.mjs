@@ -39,19 +39,26 @@ test('both README versions use valid local targets and agree on project and sour
     }
 });
 
-test('both READMEs lead with theme placeholders and cover the same product sections', () => {
+test('both READMEs lead with the same real screenshots and cover the same product sections', () => {
     const layouts = [
-        [zh, ['特性', '快速开始', '相比 PairDrop 有哪些改进？', '架构图', '浏览器支持', '隐私与安全', '自部署', '参与和反馈', '许可证', '项目来源'],
-            ['浅色主题截图占位', '深色主题截图占位']],
-        [en, ['Features', 'Quick start', 'What changed from PairDrop?', 'Architecture', 'Browser support', 'Privacy and security', 'Self-hosting', 'Getting involved', 'License', 'Project origins'],
-            ['Light theme screenshot placeholder', 'Dark theme screenshot placeholder']],
+        [zh, ['特性', '快速开始', '相比 PairDrop 有哪些改进？', '架构图', '浏览器支持', '隐私与安全', '自部署', '参与和反馈', '许可证', '项目来源']],
+        [en, ['Features', 'Quick start', 'What changed from PairDrop?', 'Architecture', 'Browser support', 'Privacy and security', 'Self-hosting', 'Getting involved', 'License', 'Project origins']],
     ];
-    for (const [text, headings, placeholders] of layouts) {
+    const screenshots = ['docs/images/app-desktop-light.png', 'docs/images/app-desktop-dark.png', 'docs/images/app-mobile-dark.png'];
+    for (const [text, headings] of layouts) {
         const sections = [...text.matchAll(/^## (.+)$/gm)];
         assert.deepEqual(sections.map(([, title]) => title), headings);
         const intro = text.slice(0, sections[0].index);
-        for (const placeholder of placeholders) assert.ok(intro.includes(placeholder), placeholder);
-        const sectionBody = index => text.slice(sections[index].index, sections[index + 1].index);
+        // The preview images are part of the first screen, not buried further down.
+        const images = [...intro.matchAll(/<img\s+([^>]+)>/g)]
+            .map(([, attributes]) => ({ attributes, src: /src="([^"]+)"/.exec(attributes)?.[1] }))
+            .filter(image => image.src?.startsWith('docs/images/'));
+        assert.deepEqual(images.map(image => image.src), screenshots);
+        for (const { attributes } of images) {
+            assert.match(attributes, /\balt="[^"]{10,}"/, 'every screenshot needs a descriptive alt text');
+            assert.doesNotMatch(attributes, /\bplaceholder\b|截图占位|主题截图占位/i);
+        }
+        const sectionBody = index => text.slice(sections[index].index, sections[index + 1]?.index);
         assert.match(sectionBody(0), /^- .+/m, 'features are a scannable list');
         assert.match(sectionBody(1), /^1\. .+/m, 'quick start leads with the browser workflow');
         assert.match(sectionBody(3), /```mermaid\s+flowchart LR[\s\S]+?WebRTC DataChannel[\s\S]+?```/);

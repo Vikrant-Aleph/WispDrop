@@ -68,3 +68,9 @@
 ## 外部操作
 
 已提交并推送 `origin/master`（`e6e4741`、`0c5e4e0`）；已创建并推送 annotated 标签 `v1.12.6`；GitHub Release、Actions 与 GHCR 镜像已创建并回读；CLI 资产 `wispdrop-cli.zip` 已核验 `SOURCE`。未部署、未合并上游、未修改旧标签。本机预览 `http://127.0.0.1:3000/` 保留；临时回环验证实例由测试夹具自行关闭。
+
+## 发布后补充（2026-12-11）
+
+- 负责人提供三张真实运行截图（浅色桌面、深色桌面、深色手机）。README 顶部改为引用 `docs/images/` 下的实际截图，替代 IMPLEMENTATION-002 描述的文本占位。
+- 双语门禁改为断言三张截图路径、描述性 alt 与顶部位置；`npm run check` 0 问题，`npm run test:check` 149/149，`git diff --check` 无空白错误。
+- 只影响 README 与文档测试，未改业务代码、缓存世代或发行产物，未重新发版。
