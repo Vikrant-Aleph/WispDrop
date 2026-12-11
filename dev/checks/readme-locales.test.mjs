@@ -26,7 +26,7 @@ test('both README versions use valid local targets and agree on project and sour
         // Each README carries its own localized hero preview; both are checked above,
         // but they are expected to differ, so they are not part of the shared target set.
         for (const target of [...targets]) {
-            if (/^docs\/images\/app-preview-(?:zh|en)\.png$/.test(target)) targets.delete(target);
+            if (/^docs\/images\/app-preview-(?:zh|en)\.webp$/.test(target)) targets.delete(target);
         }
         return targets;
     };
@@ -46,8 +46,8 @@ test('both README versions use valid local targets and agree on project and sour
 
 test('both READMEs lead with their own captioned preview and cover the same product sections', () => {
     const layouts = [
-        [zh, ['特性', '快速开始', '相比 PairDrop 有哪些改进？', '架构图', '浏览器支持', '隐私与安全', '自部署', '参与和反馈', '许可证', '项目来源'], 'docs/images/app-preview-zh.png'],
-        [en, ['Features', 'Quick start', 'What changed from PairDrop?', 'Architecture', 'Browser support', 'Privacy and security', 'Self-hosting', 'Getting involved', 'License', 'Project origins'], 'docs/images/app-preview-en.png'],
+        [zh, ['特性', '快速开始', '相比 PairDrop 有哪些改进？', '架构图', '浏览器支持', '隐私与安全', '自部署', '参与和反馈', '许可证', '项目来源'], 'docs/images/app-preview-zh.webp'],
+        [en, ['Features', 'Quick start', 'What changed from PairDrop?', 'Architecture', 'Browser support', 'Privacy and security', 'Self-hosting', 'Getting involved', 'License', 'Project origins'], 'docs/images/app-preview-en.webp'],
     ];
     for (const [text, headings, preview] of layouts) {
         const sections = [...text.matchAll(/^## (.+)$/gm)];
@@ -61,7 +61,9 @@ test('both READMEs lead with their own captioned preview and cover the same prod
         // The desktop and phone captures share one image so the two captions stay
         // aligned without a framed table.
         assert.match(images[0].attributes, /\balt="[^"]{20,}"/, 'the preview needs a descriptive alt text');
-        assert.match(images[0].attributes, /\bwidth="883" height="426"/, 'keep the composite at its rendered size');
+        assert.match(images[0].attributes, /\bwidth="883" height="426"/, 'keep the composite at its rendered CSS size');
+        // WebP keeps the 2x composite at roughly a sixth of the PNG weight.
+        assert.match(preview, /\.webp$/, 'the preview ships as WebP for faster loading');
         assert.doesNotMatch(intro, /^\| *-+ *\|/m, 'the preview must not be laid out with a bordered table');
         const sectionBody = index => text.slice(sections[index].index, sections[index + 1]?.index);
         assert.match(sectionBody(0), /^- .+/m, 'features are a scannable list');
