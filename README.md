@@ -17,8 +17,7 @@ WispDrop 用来在设备之间互传文件、链接和文字。打开浏览器�
 **[打开 WispDrop](https://wispdrop.109601.xyz)** · [使用指南](docs/how-to.md) · [常见问题](docs/faq.md)
 
 <p>
-  <img src="docs/images/app-desktop-light.png" alt="浅色主题下的 WispDrop 桌面首页，显示标题、雷达和配对入口" width="640" height="360">
-  <img src="docs/images/app-mobile-light.png" alt="浅色主题下的 WispDrop 手机界面，显示设备发现和底部身份信息" width="181" height="360">
+  <img src="docs/images/app-preview-zh.png" alt="浅色主题下的 WispDrop 界面：左侧为桌面首页，右侧为手机首页" width="883" height="426">
 </p>
 
 ## 特性

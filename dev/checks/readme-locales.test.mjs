@@ -23,6 +23,11 @@ test('both README versions use valid local targets and agree on project and sour
         assert.ok(targets.delete(guide), `README links to ${guide}`);
         assert.ok(existsSync(new URL(guide, root)), guide);
         for (const target of targets) assert.ok(existsSync(new URL(target, root)), target);
+        // Each README carries its own localized hero preview; both are checked above,
+        // but they are expected to differ, so they are not part of the shared target set.
+        for (const target of [...targets]) {
+            if (/^docs\/images\/app-preview-(?:zh|en)\.png$/.test(target)) targets.delete(target);
+        }
         return targets;
     };
     assert.deepEqual(local(zh, 'docs/how-to.md'), local(en, 'docs/how-to.en.md'));
@@ -39,30 +44,25 @@ test('both README versions use valid local targets and agree on project and sour
     }
 });
 
-test('both READMEs lead with the same real screenshots and cover the same product sections', () => {
+test('both READMEs lead with their own captioned preview and cover the same product sections', () => {
     const layouts = [
-        [zh, ['特性', '快速开始', '相比 PairDrop 有哪些改进？', '架构图', '浏览器支持', '隐私与安全', '自部署', '参与和反馈', '许可证', '项目来源']],
-        [en, ['Features', 'Quick start', 'What changed from PairDrop?', 'Architecture', 'Browser support', 'Privacy and security', 'Self-hosting', 'Getting involved', 'License', 'Project origins']],
+        [zh, ['特性', '快速开始', '相比 PairDrop 有哪些改进？', '架构图', '浏览器支持', '隐私与安全', '自部署', '参与和反馈', '许可证', '项目来源'], 'docs/images/app-preview-zh.png'],
+        [en, ['Features', 'Quick start', 'What changed from PairDrop?', 'Architecture', 'Browser support', 'Privacy and security', 'Self-hosting', 'Getting involved', 'License', 'Project origins'], 'docs/images/app-preview-en.png'],
     ];
-    const screenshots = ['docs/images/app-desktop-light.png', 'docs/images/app-mobile-light.png'];
-    for (const [text, headings] of layouts) {
+    for (const [text, headings, preview] of layouts) {
         const sections = [...text.matchAll(/^## (.+)$/gm)];
         assert.deepEqual(sections.map(([, title]) => title), headings);
         const intro = text.slice(0, sections[0].index);
-        // The preview images are part of the first screen, not buried further down.
+        // The preview is part of the first screen, not buried further down.
         const images = [...intro.matchAll(/<img\s+([^>]+)>/g)]
             .map(([, attributes]) => ({ attributes, src: /src="([^"]+)"/.exec(attributes)?.[1] }))
             .filter(image => image.src?.startsWith('docs/images/'));
-        assert.deepEqual(images.map(image => image.src), screenshots);
-        for (const { attributes } of images) {
-            assert.match(attributes, /\balt="[^"]{10,}"/, 'every screenshot needs a descriptive alt text');
-            assert.doesNotMatch(attributes, /\bplaceholder\b|截图占位|主题截图占位/i);
-        }
-        // The two previews sit side by side at one height, without a framed table.
-        const heights = images.map(({ attributes }) => /\bheight="(\d+)"/.exec(attributes)?.[1]);
-        assert.ok(heights.every(Boolean), 'previews declare an explicit height so they line up');
-        assert.equal(new Set(heights).size, 1, `the previews must share one height (${heights})`);
-        assert.doesNotMatch(intro, /^\| *-+ *\|/m, 'previews must not be laid out with a bordered table');
+        assert.deepEqual(images.map(image => image.src), [preview]);
+        // The desktop and phone captures share one image so the two captions stay
+        // aligned without a framed table.
+        assert.match(images[0].attributes, /\balt="[^"]{20,}"/, 'the preview needs a descriptive alt text');
+        assert.match(images[0].attributes, /\bwidth="883" height="426"/, 'keep the composite at its rendered size');
+        assert.doesNotMatch(intro, /^\| *-+ *\|/m, 'the preview must not be laid out with a bordered table');
         const sectionBody = index => text.slice(sections[index].index, sections[index + 1]?.index);
         assert.match(sectionBody(0), /^- .+/m, 'features are a scannable list');
         assert.match(sectionBody(1), /^1\. .+/m, 'quick start leads with the browser workflow');
