@@ -1,3 +1,5 @@
+<div align="center">
+
 <a href="https://github.com/Vikrant-Aleph/WispDrop">
   <img src="public/images/wispdrop.svg" alt="WispDrop 图标" width="96" height="96">
 </a>
@@ -5,6 +7,8 @@
 <a name="project-status"></a>
 
 # WispDrop
+
+</div>
 
 **简体中文** · [English](README.en.md)
 

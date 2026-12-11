@@ -13,6 +13,14 @@ test('README defaults to Chinese, links both ways, and carries the shared status
     assert.match(en, /^\[简体中文\]\(README\.md\) · \*\*English\*\*$/m);
     assert.match(zh, /<a name="project-status"><\/a>/);
     assert.match(en, /<a name="project-status"><\/a>/);
+    // The logo and the project name share one centred masthead.
+    for (const text of [zh, en]) {
+        assert.match(text, /^<div align="center">\n/, 'the masthead opens as a centred block');
+        const masthead = text.slice(0, text.indexOf('</div>'));
+        assert.ok(masthead.includes('<img src="public/images/wispdrop.svg"'), 'the logo sits in the masthead');
+        assert.ok(masthead.includes('<a name="project-status"></a>'), 'the shared anchor stays in the masthead');
+        assert.ok(masthead.includes('# WispDrop'), 'the project name sits in the masthead');
+    }
 });
 
 test('both README versions use valid local targets and agree on project and source details', () => {
