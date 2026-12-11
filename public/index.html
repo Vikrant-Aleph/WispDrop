@@ -2,7 +2,7 @@
 <!-- data-shell-generation must equal the service worker's cacheVersion without its leading
      "v" (see public/service-worker.js), and every UI stylesheet/script/language URL below
      must carry the same value as ?g=. dev/checks/pwa-shell-upgrade.mjs enforces both. -->
-<html lang="en" data-shell-generation="1.12.4-wispdrop.1">
+<html lang="en" data-shell-generation="1.12.4-wispdrop.3">
 
 <head>
     <meta charset="utf-8">
@@ -47,9 +47,9 @@
     <meta name="twitter:image" content="images/android-chrome-512x512.png">
     <meta property="og:image" content="images/android-chrome-512x512.png">
     <!-- Resources -->
-    <link rel="preload" href="lang/en.json?g=1.12.4-wispdrop.1" as="fetch">
+    <link rel="preload" href="lang/en.json?g=1.12.4-wispdrop.3" as="fetch">
     <link rel="preload" href="images/wispdrop.svg" as="image" type="image/svg+xml">
-    <link rel="stylesheet" type="text/css" href="styles/styles-main.css?g=1.12.4-wispdrop.1">
+    <link rel="stylesheet" type="text/css" href="styles/styles-main.css?g=1.12.4-wispdrop.3">
     <link rel="manifest" href="manifest.json">
 </head>
 
@@ -234,7 +234,7 @@
     <x-dialog id="language-select-dialog">
         <x-background class="full center">
             <x-paper shadow="2" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="language-select-dialog-title">
-                <div class="row center p-2">
+                <div class="dialog-header">
                     <h2 id="language-select-dialog-title" class="dialog-title" data-i18n-key="dialogs.language-selector-title" data-i18n-attrs="text"></h2>
                 </div>
                 <!-- Language buttons sorted by language code -->
@@ -476,7 +476,7 @@
                         <span>(Traditional Chinese)</span>
                     </button>
                 </div>
-                <div class="center row-reverse btn-row wrap">
+                <div class="dialog-actions">
                     <button class="btn btn-rounded btn-grey" type="button" data-i18n-key="dialogs.close" data-i18n-attrs="text" close></button>
                 </div>
             </x-paper>
@@ -487,7 +487,7 @@
         <form action="#">
             <x-background class="full center text-center">
                 <x-paper shadow="2" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="pair-device-dialog-title">
-                    <div class="row center p-2">
+                    <div class="dialog-header">
                         <h2 id="pair-device-dialog-title" class="dialog-title" data-i18n-key="dialogs.pair-devices-title" data-i18n-attrs="text"></h2>
                     </div>
                     <div class="row center p-2">
@@ -519,9 +519,9 @@
                             <p class="font-subheading center text-center" data-i18n-key="dialogs.enter-key-from-another-device" data-i18n-attrs="text"></p>
                         </div>
                     </div>
-                    <div class="btn-row row-reverse wrap">
-                        <button class="btn btn-rounded btn-primary" type="submit" data-i18n-key="dialogs.pair" data-i18n-attrs="text" disabled></button>
+                    <div class="dialog-actions">
                         <button class="btn btn-rounded btn-grey" type="button" data-i18n-key="dialogs.cancel" data-i18n-attrs="text" close></button>
+                        <button class="btn btn-rounded btn-primary" type="submit" data-i18n-key="dialogs.pair" data-i18n-attrs="text" disabled></button>
                     </div>
                 </x-paper>
             </x-background>
@@ -532,7 +532,7 @@
         <form action="#">
             <x-background class="full center text-center">
                 <x-paper shadow="2" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="edit-paired-devices-dialog-title">
-                    <div class="row center p-2">
+                    <div class="dialog-header">
                         <h2 id="edit-paired-devices-dialog-title" class="dialog-title" data-i18n-key="dialogs.edit-paired-devices-title" data-i18n-attrs="text"></h2>
                     </div>
                     <div class="paired-devices-wrapper" data-i18n-key="dialogs.paired-devices-wrapper" data-i18n-attrs="data-empty"></div>
@@ -543,7 +543,7 @@
                             <span data-i18n-key="dialogs.auto-accept-instructions-2" data-i18n-attrs="text"></span>
                         </div>
                     </div>
-                    <div class="center row-reverse btn-row wrap">
+                    <div class="dialog-actions">
                         <button class="btn btn-rounded btn-grey" type="button" data-i18n-key="dialogs.close" data-i18n-attrs="text" close></button>
                     </div>
                 </x-paper>
@@ -555,7 +555,7 @@
         <form action="#">
             <x-background class="full center text-center">
                 <x-paper shadow="2" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="public-room-dialog-title">
-                    <div class="row center p-2">
+                    <div class="dialog-header">
                         <h2 id="public-room-dialog-title" class="dialog-title" data-i18n-key="dialogs.temporary-public-room-title" data-i18n-attrs="text"></h2>
                     </div>
                     <div class="row center p-2">
@@ -586,12 +586,10 @@
                             <p class="font-subheading center text-center" data-i18n-key="dialogs.enter-room-id-from-another-device" data-i18n-attrs="text"></p>
                         </div>
                     </div>
-                    <div class="center row-reverse btn-row wrap">
-                        <div class="row-reverse wrap grow-2">
-                            <button class="btn btn-rounded btn-primary" type="submit" data-i18n-key="dialogs.join" data-i18n-attrs="text" disabled></button>
-                            <button class="btn btn-rounded btn-danger leave-room" type="button" data-i18n-key="dialogs.leave" data-i18n-attrs="text"></button>
-                        </div>
+                    <div class="dialog-actions">
                         <button class="btn btn-rounded btn-grey" type="button" data-i18n-key="dialogs.close" data-i18n-attrs="text" close></button>
+                        <button class="btn btn-rounded btn-danger leave-room" type="button" data-i18n-key="dialogs.leave" data-i18n-attrs="text"></button>
+                        <button class="btn btn-rounded btn-primary" type="submit" data-i18n-key="dialogs.join" data-i18n-attrs="text" disabled></button>
                     </div>
                 </x-paper>
             </x-background>
@@ -601,7 +599,7 @@
     <x-dialog id="receive-request-dialog">
         <x-background class="full center">
             <x-paper shadow="2" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="receive-request-dialog-title">
-                <div class="row center p-2">
+                <div class="dialog-header">
                     <h2 id="receive-request-dialog-title" class="dialog-title"></h2>
                 </div>
                 <div class="row center p-2">
@@ -620,9 +618,9 @@
                     </div>
                 </div>
                 <div class="center file-preview"></div>
-                <div class="row-reverse center btn-row wrap">
-                    <button id="accept-request" class="btn btn-rounded btn-primary" title="ENTER" data-i18n-key="dialogs.accept" data-i18n-attrs="text" autofocus disabled></button>
+                <div class="dialog-actions">
                     <button id="decline-request" class="btn btn-rounded btn-danger" title="ESCAPE" data-i18n-key="dialogs.decline" data-i18n-attrs="text"></button>
+                    <button id="accept-request" class="btn btn-rounded btn-primary" title="ENTER" data-i18n-key="dialogs.accept" data-i18n-attrs="text" autofocus disabled></button>
                 </div>
             </x-paper>
         </x-background>
@@ -631,7 +629,7 @@
     <x-dialog id="receive-file-dialog">
         <x-background class="full center">
             <x-paper shadow="2" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="receive-file-dialog-title">
-                <div class="row center p-2">
+                <div class="dialog-header">
                     <h2 id="receive-file-dialog-title" class="dialog-title"></h2>
                 </div>
                 <div class="row center p-2">
@@ -650,11 +648,11 @@
                     </div>
                 </div>
                 <div class="center file-preview"></div>
-                <div class="row-reverse center btn-row wrap">
-                    <button id="share-btn" class="btn btn-rounded btn-grey" data-i18n-key="dialogs.share" data-i18n-attrs="text" hidden></button>
-                    <button id="download-btn" class="btn btn-rounded btn-primary" data-i18n-key="dialogs.download" data-i18n-attrs="text" autofocus disabled></button>
-                    <button id="plain-download-btn" type="button" class="btn btn-rounded btn-grey" data-i18n-key="dialogs.download-plain" data-i18n-attrs="text" hidden></button>
+                <div class="dialog-actions">
                     <button class="btn btn-rounded btn-grey" data-i18n-key="dialogs.close" data-i18n-attrs="text" close></button>
+                    <button id="share-btn" class="btn btn-rounded btn-grey" data-i18n-key="dialogs.share" data-i18n-attrs="text" hidden></button>
+                    <button id="plain-download-btn" type="button" class="btn btn-rounded btn-grey" data-i18n-key="dialogs.download-plain" data-i18n-attrs="text" hidden></button>
+                    <button id="download-btn" class="btn btn-rounded btn-primary" data-i18n-key="dialogs.download" data-i18n-attrs="text" autofocus disabled></button>
                 </div>
             </x-paper>
         </x-background>
@@ -664,7 +662,7 @@
         <form action="#">
             <x-background class="full center">
                 <x-paper shadow="2" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="send-text-dialog-title">
-                    <div class="row center p-2">
+                    <div class="dialog-header">
                         <h2 id="send-text-dialog-title" class="dialog-title" data-i18n-key="dialogs.send-message-title" data-i18n-attrs="text"></h2>
                     </div>
                     <div class="row center p-2 display-name-wrapper">
@@ -680,9 +678,9 @@
                             <div class="fw textarea" role="textbox" aria-multiline="true" tabindex="0" data-i18n-key="dialogs.message" data-i18n-attrs="title placeholder" autofocus contenteditable></div>
                         </div>
                     </div>
-                    <div class="btn-row row-reverse wrap">
-                        <button class="btn btn-rounded btn-primary" type="submit" title="CTRL/⌘ + ENTER" data-i18n-key="dialogs.send" data-i18n-attrs="text" disabled></button>
+                    <div class="dialog-actions">
                         <button class="btn btn-rounded btn-grey" type="button" title="ESCAPE" data-i18n-key="dialogs.cancel" data-i18n-attrs="text" close></button>
+                        <button class="btn btn-rounded btn-primary" type="submit" title="CTRL/⌘ + ENTER" data-i18n-key="dialogs.send" data-i18n-attrs="text" disabled></button>
                     </div>
                 </x-paper>
             </x-background>
@@ -692,8 +690,8 @@
     <x-dialog id="receive-text-dialog">
         <x-background class="full center">
             <x-paper shadow="2" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="receive-text-dialog-title">
-                <div class="row center p-2">
-                    <h2 id="receive-text-dialog-title" class="dialog-title text-center" data-i18n-key="dialogs.receive-text-title" data-i18n-attrs="text"></h2>
+                <div class="dialog-header">
+                    <h2 id="receive-text-dialog-title" class="dialog-title" data-i18n-key="dialogs.receive-text-title" data-i18n-attrs="text"></h2>
                 </div>
                 <div class="row center p-2 display-name-wrapper">
                     <div class="text-center">
@@ -706,9 +704,9 @@
                         <div id="text" class="textarea"></div>
                     </div>
                 </div>
-                <div class="row-reverse center btn-row wrap">
-                    <button id="copy" class="btn btn-rounded btn-primary" title="CTRL/⌘ + C" data-i18n-key="dialogs.copy" data-i18n-attrs="text"></button>
+                <div class="dialog-actions">
                     <button id="close" class="btn btn-rounded btn-grey" title="ESCAPE" data-i18n-key="dialogs.close" data-i18n-attrs="text"></button>
+                    <button id="copy" class="btn btn-rounded btn-primary" title="CTRL/⌘ + C" data-i18n-key="dialogs.copy" data-i18n-attrs="text"></button>
                 </div>
             </x-paper>
         </x-background>
@@ -717,7 +715,7 @@
     <x-dialog id="share-text-dialog">
         <x-background class="full center">
             <x-paper shadow="2" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="share-text-dialog-title">
-                <div class="row center p-2">
+                <div class="dialog-header">
                     <h2 id="share-text-dialog-title" class="dialog-title" data-i18n-key="dialogs.share-text-title" data-i18n-attrs="text"></h2>
                 </div>
                 <div class="row center p-2 pb-0">
@@ -739,7 +737,7 @@
                         <div class="slider round"></div>
                     </label>
                 </div>
-                <div class="btn-row row-reverse wrap">
+                <div class="dialog-actions">
                     <button class="btn btn-rounded btn-primary" type="submit" title="CTRL/⌘ + ENTER" data-i18n-key="dialogs.approve" data-i18n-attrs="text" autofocus disabled></button>
                 </div>
             </x-paper>
@@ -749,15 +747,13 @@
     <x-dialog id="base64-paste-dialog">
         <x-background class="full center">
             <x-paper shadow="2" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="base64-paste-dialog-title">
-                <div class="row center p-2">
+                <div class="dialog-header">
                     <h2 id="base64-paste-dialog-title" class="dialog-title"></h2>
                 </div>
-                <div class="row p-2">
-                    <button class="btn btn-rounded btn-primary center" id="base64-paste-btn" title="Paste"></button>
-                    <div class="textarea" tabindex="0" title="CMD/⌘ + V" contenteditable hidden></div>
-                </div>
-                <div class="row-reverse center btn-row wrap">
+                <div class="textarea" tabindex="0" title="CMD/⌘ + V" contenteditable hidden></div>
+                <div class="dialog-actions">
                     <button class="btn btn-rounded btn-grey" data-i18n-key="dialogs.close" data-i18n-attrs="text" close></button>
+                    <button class="btn btn-rounded btn-primary" id="base64-paste-btn" title="Paste"></button>
                 </div>
             </x-paper>
         </x-background>
@@ -944,11 +940,11 @@
         </symbol>
     </svg>
     <!-- Scripts -->
-    <script src="scripts/localization.js?g=1.12.4-wispdrop.1" defer></script>
-    <script src="scripts/persistent-storage.js?g=1.12.4-wispdrop.1" defer></script>
-    <script src="scripts/ui-main.js?g=1.12.4-wispdrop.1" defer></script>
-    <script src="scripts/vendor/sha256.js?g=1.12.4-wispdrop.1" defer></script>
-    <script src="scripts/main.js?g=1.12.4-wispdrop.1" defer></script>
+    <script src="scripts/localization.js?g=1.12.4-wispdrop.3" defer></script>
+    <script src="scripts/persistent-storage.js?g=1.12.4-wispdrop.3" defer></script>
+    <script src="scripts/ui-main.js?g=1.12.4-wispdrop.3" defer></script>
+    <script src="scripts/vendor/sha256.js?g=1.12.4-wispdrop.3" defer></script>
+    <script src="scripts/main.js?g=1.12.4-wispdrop.3" defer></script>
     <!-- Sounds -->
     <audio id="blop" autobuffer="true">
         <source src="sounds/blop.mp3" type="audio/mpeg">

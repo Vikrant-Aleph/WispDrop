@@ -39,6 +39,26 @@ test('both README versions use valid local targets and agree on project and sour
     }
 });
 
+test('both READMEs lead with theme placeholders and cover the same product sections', () => {
+    const layouts = [
+        [zh, ['特性', '快速开始', '相比 PairDrop 有哪些改进？', '架构图', '浏览器支持', '隐私与安全', '自部署', '参与和反馈', '许可证', '项目来源'],
+            ['浅色主题截图占位', '深色主题截图占位']],
+        [en, ['Features', 'Quick start', 'What changed from PairDrop?', 'Architecture', 'Browser support', 'Privacy and security', 'Self-hosting', 'Getting involved', 'License', 'Project origins'],
+            ['Light theme screenshot placeholder', 'Dark theme screenshot placeholder']],
+    ];
+    for (const [text, headings, placeholders] of layouts) {
+        const sections = [...text.matchAll(/^## (.+)$/gm)];
+        assert.deepEqual(sections.map(([, title]) => title), headings);
+        const intro = text.slice(0, sections[0].index);
+        for (const placeholder of placeholders) assert.ok(intro.includes(placeholder), placeholder);
+        const sectionBody = index => text.slice(sections[index].index, sections[index + 1].index);
+        assert.match(sectionBody(0), /^- .+/m, 'features are a scannable list');
+        assert.match(sectionBody(1), /^1\. .+/m, 'quick start leads with the browser workflow');
+        assert.match(sectionBody(3), /```mermaid\s+flowchart LR[\s\S]+?WebRTC DataChannel[\s\S]+?```/);
+        assert.match(sectionBody(6), /docker build -t wispdrop:local/);
+    }
+});
+
 test('the WispDrop guides switch languages without invalidating existing guide links', () => {
     const guide = read('docs/how-to.md');
     const english = read('docs/how-to.en.md');

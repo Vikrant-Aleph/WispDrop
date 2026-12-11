@@ -102,6 +102,51 @@ test('an open dialog paints above the About page and below the toast', () => {
     assert.ok(baseLayer < aboutLayer);
 });
 
+test('all modal panels share a labelled heading and an action row in reading order', () => {
+    const expected = new Map([
+        ['language-select-dialog', ['close']],
+        ['pair-device-dialog', ['cancel', 'pair']],
+        ['edit-paired-devices-dialog', ['close']],
+        ['public-room-dialog', ['close', 'leave', 'join']],
+        ['receive-request-dialog', ['decline-request', 'accept-request']],
+        ['receive-file-dialog', ['close', 'share-btn', 'plain-download-btn', 'download-btn']],
+        ['send-text-dialog', ['cancel', 'send']],
+        ['receive-text-dialog', ['close', 'copy']],
+        ['share-text-dialog', ['approve']],
+        ['base64-paste-dialog', ['close', 'base64-paste-btn']],
+    ]);
+    const modals = [...page.matchAll(/<x-dialog id="([\w-]+)">([\s\S]*?)<\/x-dialog>/g)];
+    assert.deepEqual(modals.map(([, id]) => id), [...expected.keys()]);
+    for (const [, id, modal] of modals) {
+        const panel = /<x-paper\b([^>]*)>([\s\S]*?)<\/x-paper>/.exec(modal);
+        assert.ok(panel, id);
+        const [, attrs, content] = panel;
+        assert.match(attrs, /role="dialog"[^>]*aria-modal="true"/);
+        assert.ok(attrs.includes(`aria-labelledby="${id}-title"`), id);
+        assert.ok(content.trimStart().startsWith(`<div class="dialog-header">`), id);
+        assert.match(content, new RegExp(`<div class="dialog-header">\\s*<h2 id="${id}-title" class="dialog-title"[^>]*></h2>\\s*</div>`));
+
+        const row = /<div class="dialog-actions">([\s\S]*?)<\/div>\s*$/.exec(content);
+        assert.ok(row, `${id}: last panel section is the action row`);
+        assert.doesNotMatch(row[1], /<div\b/, `${id}: buttons are direct children`);
+        const buttons = [...row[1].matchAll(/<button\b([^>]*)>/g)].map(([, attributes]) => attributes);
+        const actions = buttons.map(button => /\bid="([\w-]+)"/.exec(button)?.[1]
+            ?? /data-i18n-key="dialogs\.([\w-]+)"/.exec(button)?.[1]);
+        assert.deepEqual(actions, expected.get(id), id);
+        for (const button of buttons.filter(b => /data-i18n-key="dialogs\.(close|cancel)"/.test(b))) {
+            assert.match(button, /btn-grey/);
+            assert.match(button, /\bclose\s*$|\bid="close"/);
+            if (modal.includes('<form')) assert.match(button, /type="button"/, 'closing must not submit');
+        }
+        const primary = buttons.findIndex(button => /btn-primary/.test(button));
+        if (primary !== -1) assert.equal(primary, buttons.length - 1, `${id}: primary action is last`);
+        if (['pair-device-dialog', 'public-room-dialog', 'send-text-dialog'].includes(id)) {
+            assert.match(modal, /<form action="#">[\s\S]*<x-paper[\s\S]*<\/x-paper>[\s\S]*<\/form>/);
+            assert.match(buttons.at(-1), /type="submit"[^>]*\bdisabled\b/);
+        }
+    }
+});
+
 test('language dialog scrolls only its list and keeps the heading in view', () => {
     assert.doesNotMatch(ui, /\.scrollIntoView\(/, 'no viewport-level scrolling from the dialog');
     assert.match(ui, /_revealCurrentLanguage\(\)/);
@@ -139,6 +184,59 @@ test('control boundaries use the contrast token while separators stay quiet', ()
     // Purely decorative frames keep the quiet separator.
     assert.match(blockAfter(deferredCss, 'x-peer .icon-wrapper {'), /border: 1px solid var\(--line\)/);
     assert.match(blockAfter(deferredCss, 'x-dialog x-paper {'), /border: 1px solid var\(--edge\)/);
+});
+
+test('card elevation and removal states stay inside the compositor budget', () => {
+    // R-001: REQ-007/AC-007 allow composited properties only. The card still fades
+    // its elevation in, but through a pseudo-element's opacity instead of a
+    // box-shadow interpolation, which is a paint property.
+    const card = /x-peer,\s*x-peer\.center \{([\s\S]*?)\r?\n\}/.exec(deferredCss)?.[1];
+    assert.ok(card, 'the device card rule is missing');
+    const cardTransition = /transition:\s*([^;]+);/.exec(card)?.[1] ?? '';
+    assert.doesNotMatch(cardTransition, /box-shadow/,
+        'box-shadow must not be transitioned: it is a paint property');
+    for (const property of ['opacity', 'transform', 'background-color', 'border-color']) {
+        assert.match(cardTransition, new RegExp(property), `the card transition keeps ${property}`);
+    }
+    const lift = blockAfter(deferredCss, 'x-peer::before {');
+    assert.match(lift, /box-shadow: var\(--shadow-hover\)/, 'the elevation layer paints the hover shadow');
+    assert.match(lift, /opacity: 0/, 'the elevation layer starts hidden');
+    assert.match(lift, /transition:\s*opacity/, 'only opacity may animate on the elevation layer');
+    assert.match(lift, /pointer-events: none/, 'the elevation layer must not take clicks');
+
+    // R-004: a leaving card keeps its exit transform instead of the hover lift.
+    const hover = blockAfter(deferredCss, '@media (hover: hover) and (pointer: fine) {');
+    assert.match(hover, /x-peer:not\(\[status\]\):not\(\[drop\]\):not\(\[removing\]\):hover\s*\{/,
+        'hover must exclude the card that is being removed');
+    assert.match(hover, /:hover::before \{\s*opacity: 1;/, 'hover reveals the elevation layer');
+    assert.match(deferredCss, /x-peer\[removing\] \{[^}]*transform: scale\(0\.95\)/,
+        'the removal transform stays declared');
+    assert.match(deferredCss, /x-peer:not\(\[status\]\):not\(\[drop\]\):not\(\[removing\]\):active \{[^}]*scale\(0\.98\)/,
+        'the press transform also excludes the leaving card');
+});
+
+test('the gradient title degrades to readable text when backgrounds are not painted', () => {
+    // R-005: printing drops background images by default, so a clipped gradient
+    // would leave the heading transparent. The print fallback restores the ink.
+    const print = blockAfter(mainCss, '@media print {');
+    const title = /\.hero h1 \{([^}]*)\}/.exec(print)?.[1] ?? '';
+    assert.match(title, /background-image:\s*none/, 'printing must drop the gradient');
+    assert.match(title, /color:\s*var\(--ink\)/, 'printing must restore the readable ink colour');
+});
+
+test('the --ui performance sample waits for a settled page in both screenshot modes', () => {
+    // R-002: the cost sampling used to inherit its convergence wait from uiStill,
+    // which returns early when screenshots are off. The wait is shared now, so the
+    // gate no longer depends on an unrelated switch.
+    const check = read('dev/checks/browser-loopback.mjs');
+    assert.match(check, /async function uiWaitForQuiescence\(context\) \{/,
+        'the convergence wait is a named helper');
+    const still = /async function uiStill\(context, name\) \{([\s\S]*?)\n\}/.exec(check)?.[1] ?? '';
+    assert.match(still, /await uiWaitForQuiescence\(context\)/, 'screenshots wait through the shared helper');
+    assert.match(check, /await uiWaitForQuiescence\(context\);\s*\n\s*await uiRadarLayoutCost\(context\);/,
+        'the layout/style sample runs only after the page settled');
+    const cost = /async function uiRadarLayoutCost\(context\) \{([\s\S]*?)\n\}/.exec(check)?.[1] ?? '';
+    assert.doesNotMatch(cost, /uiScreenshots/, 'the cost sample must not depend on the screenshot switch');
 });
 
 test('the repository keeps a compact, accessible home mark and one shared GitHub symbol', () => {

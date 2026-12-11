@@ -9,7 +9,7 @@
         "title": "Share across devices.",
         "subtitle": "Send files and text right from your browser. No setup or signup.",
         "feature-no-install": "No install",
-        "feature-direct": "End-to-end direct",
+        "feature-direct": "WebRTC sharing",
         "feature-cross-platform": "Cross-platform",
         "devices": "Available devices",
         "searching": "Looking for devices…",

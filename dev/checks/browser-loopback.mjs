@@ -450,6 +450,8 @@ async function uiViewport(context, width = 0) {
     // These are CSS viewport checks, not mobile OS/UA, touch, safe-area or real-device tests.
     await context.cdp.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await waitFor(`CSS viewport ${width} × ${height}`, () => context.cdp.eval(`innerWidth === ${width} && innerHeight === ${height}`));
+    // Let the compositor present the resized hit-test surface before sending mouse input.
+    await context.cdp.eval(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
 }
 
 // Bounded settle: poll the REAL rendered geometry inside the page with
@@ -999,14 +1001,25 @@ async function uiRadarScrollFrames(context, label) {
     return summary;
 }
 
-async function uiStill(context, name) {
-    if (!uiScreenshots) return;
+// Bring the page to a settled visual state: fonts loaded, two frames presented,
+// and every finite animation or CSS transition finished. Evidence screenshots and
+// the performance sampling both need this, so it must not depend on whether
+// screenshots are enabled: that coupling made the sampling observe a running
+// toast/notice transition and fail only without --ui-screenshots (R-002).
+async function uiWaitForQuiescence(context) {
     await context.cdp.eval(`(async () => {
         await document.fonts.ready;
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const finite = document.getAnimations().filter(animation => animation.playState === 'running' && Number.isFinite(animation.effect.getComputedTiming().endTime));
-        await Promise.race([Promise.allSettled(finite.map(animation => animation.finished)), new Promise(resolve => setTimeout(resolve, 800))]);
+        const finite = document.getAnimations().filter(animation => animation.playState === 'running'
+            && Number.isFinite(animation.effect.getComputedTiming().endTime));
+        await Promise.race([Promise.allSettled(finite.map(animation => animation.finished)),
+            new Promise(resolve => setTimeout(resolve, 800))]);
     })()`);
+}
+
+async function uiStill(context, name) {
+    if (!uiScreenshots) return;
+    await uiWaitForQuiescence(context);
     const { data } = await context.cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: false });
     await writeFile(join(uiScreenshots, `${name}.png`), Buffer.from(data, 'base64'), { flag: 'wx' });
 }
@@ -1226,6 +1239,26 @@ async function uiModal(context, selector, evidence, actions) {
         const viewportWidth = document.documentElement.clientWidth;
         const box = paper.getBoundingClientRect();
         const issues = [];
+        const header = paper.firstElementChild;
+        const title = header?.querySelector(':scope > h2.dialog-title');
+        const row = paper.lastElementChild;
+        if (!header?.matches('.dialog-header') || !title || title.id !== paper.getAttribute('aria-labelledby')
+            || getComputedStyle(title).textAlign !== 'center' || !parseFloat(getComputedStyle(header).borderBottomWidth)) {
+            issues.push('missing centred, labelled, divided header');
+        }
+        if (!row?.matches('.dialog-actions') || !parseFloat(getComputedStyle(row).borderTopWidth)) {
+            issues.push('missing divided action row');
+        } else {
+            // Verify the rendered inline end, not just the last node or an assumed LTR direction.
+            const primary = row.querySelector('button.btn-primary:not([hidden])');
+            if (primary) {
+                const rtl = getComputedStyle(row).direction === 'rtl';
+                const edge = rtl ? 'left' : 'right';
+                if (Math.abs(row.getBoundingClientRect()[edge] - primary.getBoundingClientRect()[edge]) > 1) {
+                    issues.push('the primary action must reach the logical inline end');
+                }
+            }
+        }
         if (box.width <= 0 || box.left < -1 || box.right > viewportWidth + 1 || paper.scrollWidth > paper.clientWidth + 1
             || modal.scrollWidth > viewportWidth + 1 || document.documentElement.scrollWidth > viewportWidth + 1) issues.push('horizontal overflow');
         const inputs = [...paper.querySelectorAll('.input-key-container input')].map(input => input.getBoundingClientRect());
@@ -2032,8 +2065,9 @@ async function uiInstallPortion(context) {
         })()`), true, `${width}px: the page must stay interactive after the install flow`);
     }
     await uiViewport(context, 1440);
-    await waitFor('desktop viewport restored after the compact install checks', () => cdp.eval(`innerWidth === 1440`));
-    assert.equal((await helpState()).hidden, true, 'wide screens never show the compact install help');
+    // Metrics update before the application's MediaQueryList change listener runs.
+    await waitFor('desktop viewport restored and compact install help hidden', async () =>
+        await cdp.eval('innerWidth === 1440') && (await helpState()).hidden);
 
     // Manifest / installability through CDP: recorded, and never claimed as a system install.
     const manifest = await cdp.send('Page.getAppManifest');
@@ -2078,6 +2112,46 @@ async function uiInstallPortion(context) {
 }
 
 
+async function uiGlassHeaderPortion(context) {
+    phase = 'UI sticky glass header and real document scroll';
+    const { cdp } = context;
+    await uiViewportExact(context, 1024, 370);
+    await uiLocale(context, 'zh-CN');
+    for (const theme of uiThemes) {
+        await uiTheme(context, theme);
+        const scrolled = await cdp.eval(`(() => {
+            const header = document.querySelector('.site-header');
+            const heading = document.querySelector('.hero h1');
+            const root = document.documentElement;
+            scrollTo(0, 0);
+            const rect = heading.getBoundingClientRect();
+            scrollTo(0, Math.round(rect.top + rect.height / 2 - header.offsetHeight * 0.78));
+            const top = header.getBoundingClientRect();
+            const title = heading.getBoundingClientRect();
+            const css = getComputedStyle(header);
+            return {scrollY, width: root.clientWidth, scrollWidth: root.scrollWidth,
+                headerWidth: top.width, headerTop: top.top, headerBottom: top.bottom,
+                titleTop: title.top, titleBottom: title.bottom, filter: css.backdropFilter,
+                tags: [...document.querySelectorAll('.hero-features li')].map(item => item.textContent.trim())};
+        })()`);
+        assert(scrolled.scrollY > 0, 'the short viewport must scroll the real page');
+        assert.equal(scrolled.scrollWidth, scrolled.width, 'a vertical scrollbar must not produce horizontal overflow');
+        assert.equal(scrolled.headerWidth, scrolled.width, 'the glass bar spans the visible width');
+        assert.equal(scrolled.headerTop, 0, 'the bar remains sticky');
+        assert(scrolled.titleTop < scrolled.headerBottom && scrolled.titleBottom > scrolled.headerBottom,
+            `the heading must actually pass behind the bar: ${JSON.stringify(scrolled)}`);
+        assert.match(scrolled.filter, /blur\(/, 'Chromium applies a real backdrop blur to the bar');
+        assert.deepEqual(scrolled.tags, ['无需安装', 'WebRTC 互传', '跨平台']);
+        assertRadarConcentric(await uiRadarSettle(context, 'behind the sticky glass bar'), 'behind the sticky glass bar');
+        await uiStill(context, `glass-header-scrolled-${theme}-zh-CN`);
+    }
+    await cdp.eval('scrollTo(0, 0)');
+    await uiViewport(context);
+    await uiLocale(context, 'en');
+    await uiTheme(context, 'auto');
+    console.log('PASS: sticky glass spans a real scrolling viewport in both themes, without overflow or radar drift; Chinese feature tags are translated');
+}
+
 async function uiEmptyPortion(context) {
     phase = 'UI empty state in an isolated profile before its first peer connects';
     await waitFor('empty app shell ready', () => context.cdp.eval(`typeof pairDrop !== 'undefined' && !!navigator.serviceWorker.controller
@@ -2085,6 +2159,7 @@ async function uiEmptyPortion(context) {
     // Item 1: the frames before this point are the ones a settled-state assertion
     // cannot see. Sample them first, while the record is still complete.
     if (options.ui) await uiRadarBootFrames(context, 'first profile: navigation to the first interactive screen');
+    if (options.ui) await uiGlassHeaderPortion(context);
     if (options.ui) await uiRadarFrameWindowSelfCheck(context);
     if (options.ui) await uiRadarSettleSelfCheck(context);
     if (options.ui) await uiRepoLinksPortion(context);
@@ -2201,18 +2276,18 @@ async function uiEmptyPortion(context) {
         await uiStill(context, 'radar-390-light-offline');
         await cdp.eval(`(() => { delete navigator.onLine; })()`);
 
-        // Baseline for the peer-arrival comparison. The viewport deliberately stays at
-        // 390 so the first peer arrives in the same window that measured the empty state.
+        // Keep the cost sample at 390×800, and only sample an idle page: the wait is
+        // the same one screenshots use, so both modes measure the same state (R-002).
+        await uiWaitForQuiescence(context);
+        await uiRadarLayoutCost(context);
+        await uiViewportExact(context, 390, 980);
         const opened = await uiRadarSettle(context, '390 just after opening the page');
         assertRadarConcentric(opened, '390 just after opening the page');
         await delay(500);
         const early = await uiRadarSettle(context, '390 about half a second after opening');
         assertRadarConcentric(early, '390 about half a second after opening');
         radarPeerBaseline = early;
-        // Item 2: measure the decoration's main-thread cost on this quiet, still
-        // peerless page (390x800, light, scrolling stopped by the settle above).
-        if (options.ui) await uiRadarLayoutCost(context);
-        // Item 1: keep sampling frames while the second profile launches, so the
+        // Keep sampling frames in this same window while the second profile launches, so the
         // first real peer must not produce a single off-centre frame either.
         if (options.ui) await uiRadarFrameWindowStart(context);
         console.log(`PASS: offline decoration keeps moving (${Math.round(offlineMotion.elapsed)} ms of real progress); `
@@ -2249,6 +2324,60 @@ async function uiSinglePortion(context) {
     }
     const modes = [...axisByWidth].map(([width, axes]) => `${width}:${[...axes].join('/')}`).join(' ');
     console.log(`PASS: UI one real peer across ${uiWidths.length} widths × ${uiLocales.length} locales × ${uiThemes.length} themes; measured NAT panel contents ${modes}`);
+
+    if (options.ui) {
+        // REVIEW-002 R-007: these two fixes must not rest on source-shape regexes only.
+        // Read the real computed styles of a connected card and of the printed heading.
+        phase = 'UI computed card and print styles for the review fixes';
+        await uiViewport(context, 1440);
+        await uiTheme(context, 'light');
+        const card = await context.cdp.eval(`(() => {
+            const tile = document.querySelector('x-peer');
+            if (!tile) return null;
+            const own = getComputedStyle(tile);
+            const lift = getComputedStyle(tile, '::before');
+            return { transition: own.transitionProperty, liftTransition: lift.transitionProperty,
+                liftOpacity: lift.opacity, liftZ: lift.zIndex };
+        })()`);
+        assert.ok(card, 'the card-state assertions need a real connected peer card');
+        assert.doesNotMatch(card.transition, /box-shadow/,
+            `the card must not transition box-shadow (${card.transition})`);
+        assert.equal(card.liftTransition, 'opacity', 'the elevation layer animates opacity only');
+        assert.equal(card.liftOpacity, '0', 'the elevation layer starts hidden');
+        assert.equal(card.liftZ, '-1', 'the elevation paints behind the card content');
+
+        await context.cdp.send('Emulation.setEmulatedMedia', { media: 'print' });
+        const printed = await context.cdp.eval(`(() => {
+            const style = getComputedStyle(document.querySelector('.hero h1'));
+            return { color: style.color, backgroundImage: style.backgroundImage, clip: style.backgroundClip };
+        })()`);
+        await context.cdp.send('Emulation.setEmulatedMedia', { media: '', features: [] });
+        assert.equal(printed.backgroundImage, 'none', 'printing must drop the clipped gradient');
+        assert.equal(printed.clip, 'border-box', 'printing must not clip the title background to the glyphs');
+        assert.notEqual(printed.color, 'rgba(0, 0, 0, 0)', 'printing must keep the heading readable');
+        console.log(`PASS: computed styles: card transition "${card.transition}" without box-shadow, `
+            + `elevation layer opacity-only; printed title ${printed.color} with no background image`);
+    }
+
+    if (options.ui) {
+        phase = 'UI share approval and clipboard dialog actions';
+        await uiViewport(context, 390);
+        await context.cdp.eval(`Events.fire('share-text-dialog', 'WispDrop UI test')`);
+        await uiModal(context, '#share-text-dialog', 'single-390-share-text-actions', ['button[type=submit]']);
+        await uiClick(context, '#share-text-dialog[show] button[type=submit]:enabled');
+        await waitFor('approve opens share mode', () => context.cdp.eval(visible('.shr-panel .cancel-btn')));
+        await uiClick(context, '.shr-panel .cancel-btn');
+        await waitFor('share mode cancelled', () => context.cdp.eval(`!${visible('.shr-panel .cancel-btn')}`));
+
+        assert(await context.cdp.eval(`typeof navigator.clipboard?.readText === 'function'`),
+            'the secure loopback page exposes the clipboard entry');
+        await context.cdp.eval(`pairDrop.base64Dialog.evaluateBase64Text('paste', '')`);
+        await uiModal(context, '#base64-paste-dialog', 'single-390-clipboard-actions', ['#base64-paste-btn', '[close]']);
+        // Do not access the host clipboard; verify the real dialog and secondary action instead.
+        await uiClick(context, '#base64-paste-dialog[show] [close]');
+        await waitFor('clipboard dialog dismissed', () => context.cdp.eval(`!document.querySelector('#base64-paste-dialog[show]')`));
+        console.log('PASS: share approval enters share mode; clipboard entry and close action fit the common action row');
+    }
 
     phase = 'UI pairing and public room modal geometry';
     await uiViewport(context, 390);
@@ -2369,11 +2498,17 @@ async function uiLocaleCoveragePortion(context) {
         return {
             top: box.top, bottom: box.bottom, paperTop: paper.getBoundingClientRect().top,
             backgroundScrollTop: paper.closest('x-background').scrollTop,
+            spilledLabels: [...dialog.querySelectorAll('.language-buttons > button > span')].filter(label => {
+                const bounds = label.getBoundingClientRect();
+                const row = label.parentElement.getBoundingClientRect();
+                return bounds.height > 0 && (bounds.top < row.top + 1 || bounds.bottom > row.bottom - 1);
+            }).map(label => label.textContent.trim()),
             current: !!dialog.querySelector('button.current, button[aria-current="true"]'),
             viewport: innerHeight,
         };
     })()`);
     assert.equal(language.current, true, 'the selected language must still be visibly current');
+    assert.deepEqual(language.spilledLabels, [], 'multi-line labels must stay inside their own buttons');
     assert(language.top >= -1 && language.top < language.viewport && language.bottom <= language.viewport + 1,
         `a short viewport must open the language dialog at its title: ${JSON.stringify(language)}`);
     await uiStill(context, 'language-short-320-zh-TW');
@@ -2669,6 +2804,11 @@ async function uiRoomPortion(a, b) {
         await setName(savedName);
         await uiClearToastForEvidence(a);
         console.log('PASS: 320px Arabic local identity reserves a nonoverlapping edit-pen gutter for short and long Latin names');
+        await uiClick(a, '#join-public-room');
+        await uiModal(a, room, 'single-320-ar-dark-room-actions', ['button[type=submit]', '.leave-room', '[close]']);
+        await uiClick(a, `${room}[show] [close]`);
+        assert(await a.cdp.eval('!!sessionStorage.getItem("public_room_id")'), 'closing must not leave the joined room');
+        console.log('PASS: 320px RTL room dialog keeps Join at the logical end and Close leaves membership intact');
     }
     await uiLocale(a, null);
     if (options.ui) assert.deepEqual([beforeMode, wideMode, narrowMode, rtlMode], ['row', 'column', 'column', 'column'],
@@ -3466,7 +3606,7 @@ async function swLogPrivacyPortion(context) {
         return { names, keys };
     })()`);
     const initial = await scanCache();
-    assert.deepEqual(initial.names, ['pairdrop-cache-v1.12.4-wispdrop.1'], 'only the current app cache generation remains');
+    assert.deepEqual(initial.names, ['pairdrop-cache-v1.12.4-wispdrop.3'], 'only the current app cache generation remains');
     assert(!initial.keys.some(key => sensitiveMarkers.some(marker => key.includes(marker))), 'no synthetic sensitive query may already be cached');
 
     const sensitiveUrl = new URL('/manifest.json', workerUrl);

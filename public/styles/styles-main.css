@@ -42,6 +42,10 @@
     --gutter: clamp(16px, 4vw, 48px);
     /* Use the larger inset so the centered rails remain symmetric in landscape and RTL. */
     --gutter: max(clamp(16px, 4vw, 48px), env(safe-area-inset-left), env(safe-area-inset-right));
+    /* Tech-style accents, derived from --primary/--teal so both themes follow automatically. */
+    --brand-gradient: linear-gradient(115deg, var(--primary), var(--teal));
+    --glass: color-mix(in srgb, var(--surface) 64%, transparent);
+    --grid-line: color-mix(in srgb, var(--edge) 7%, transparent);
 }
 
 /* Keep auto on the live system preference without overwriting an explicit choice. */
@@ -113,7 +117,15 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
-html { background: var(--page); }
+html {
+    background: var(--page);
+    background:
+        radial-gradient(60rem 40rem at 85% -10%, color-mix(in srgb, var(--primary) 14%, transparent), transparent 70%),
+        radial-gradient(50rem 36rem at -10% 110%, color-mix(in srgb, var(--teal) 12%, transparent), transparent 70%),
+        linear-gradient(var(--grid-line) 1px, transparent 1px) 0 0 / 40px 40px,
+        linear-gradient(90deg, var(--grid-line) 1px, transparent 1px) 0 0 / 40px 40px,
+        var(--page);
+}
 body {
     --primary-color: var(--primary);
     --paired-device-color: var(--teal);
@@ -224,14 +236,26 @@ h3 { font-size: 1rem; font-weight: 650; }
    page and cannot identify the button outline (WCAG 1.4.11). */
 .btn-grey { background: var(--surface); border-color: var(--edge); }
 .btn-dark, .btn-primary {
-    background: var(--primary);
-    background: linear-gradient(135deg, var(--primary) 0%, var(--primary-hover) 50%, var(--primary-hover) 100%);
-    background-size: 200% 100%;
-    background-position: 0% 50%;
-    transition: background-position 220ms var(--ease), color 160ms var(--ease), box-shadow 220ms var(--ease), transform 160ms var(--ease);
+    background-color: var(--primary);
+    background-image: var(--brand-gradient);
     color: var(--primary-ink);
-    box-shadow: var(--shadow-raised), 0 4px 14px color-mix(in srgb, var(--primary) 28%, transparent);
+    box-shadow: var(--shadow-raised);
+    box-shadow: var(--shadow-raised), 0 4px 14px color-mix(in srgb, var(--primary) 22%, transparent);
 }
+.btn-primary:not([disabled]) { position: relative; overflow: hidden; isolation: isolate; }
+.btn-primary:not([disabled])::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .13) 50%, transparent 70%);
+    transform: translateX(-110%);
+    pointer-events: none;
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .btn-primary:not([disabled]):hover::after { animation: button-glint 520ms var(--ease); }
+}
+@keyframes button-glint { to { transform: translateX(110%); } }
 .btn-danger { color: var(--danger); background: var(--danger-soft); }
 .btn[disabled] {
     background: var(--surface-subtle);
@@ -253,13 +277,13 @@ h3 { font-size: 1rem; font-weight: 650; }
     background: var(--primary-soft);
 }
 @media (hover: hover) {
-    .btn:not([disabled]):hover, .icon-button:hover { background: var(--surface-subtle); color: var(--ink); }
+    .btn:not([disabled]):hover, .icon-button:hover { background-color: var(--surface-subtle); color: var(--ink); }
     .btn-grey:not([disabled]):hover { background: var(--surface-raised); border-color: var(--edge); }
     .btn-primary:not([disabled]):hover, .btn-dark:not([disabled]):hover {
         background-color: var(--primary-hover);
-        background-position: 100% 50%;
         color: var(--primary-ink);
-        box-shadow: var(--shadow-hover), 0 6px 20px color-mix(in srgb, var(--primary) 38%, transparent);
+        box-shadow: var(--shadow-hover);
+        box-shadow: var(--shadow-hover), 0 6px 20px color-mix(in srgb, var(--primary) 30%, transparent);
     }
     .btn-danger:not([disabled]):hover { color: var(--danger); border-color: currentColor; }
 }
@@ -284,6 +308,30 @@ h3 { font-size: 1rem; font-weight: 650; }
     min-height: 68px;
     border-block-end: 1px solid var(--line);
     z-index: 3;
+    position: sticky;
+    top: env(safe-area-inset-top);
+    /* Size to the document, not vw (which includes a classic scrollbar). */
+    width: 100%;
+    padding-inline: max(var(--gutter), calc((100% - var(--rail)) / 2));
+    background: var(--surface-raised);
+    box-shadow: var(--shadow-raised);
+}
+@supports (color: color-mix(in srgb, white, transparent)) and ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .site-header {
+        background: var(--glass);
+        -webkit-backdrop-filter: blur(13px) saturate(1.35);
+        backdrop-filter: blur(13px) saturate(1.35);
+    }
+}
+.site-header::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: -1px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--primary), var(--teal), transparent);
+    opacity: .35;
+    pointer-events: none;
 }
 .wordmark { display: flex; align-items: center; gap: 10px; font-size: 1.125rem; font-weight: 750; letter-spacing: -.035em; }
 .wordmark img { display: block; }
@@ -385,11 +433,12 @@ h3 { font-size: 1rem; font-weight: 650; }
     #site-options {
         position: absolute;
         inset-block-start: calc(100% + 6px);
-        inset-inline-end: 0;
+        /* The header now spans the page; keep the menu on the gutter, not the screen edge. */
+        inset-inline-end: var(--gutter);
         display: none;
         justify-content: flex-end;
         flex-wrap: wrap;
-        max-width: 100%;
+        max-width: calc(100% - 2 * var(--gutter));
         border: 1px solid var(--line);
         margin: 0;
         padding: 4px;
@@ -421,7 +470,32 @@ h3 { font-size: 1rem; font-weight: 650; }
     letter-spacing: -.048em;
     text-wrap: balance;
 }
-.hero p { margin-block-start: 12px; color: var(--muted); font-size: clamp(.9375rem, 2vw, 1.125rem); }
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+    .hero h1 {
+        background-image: var(--brand-gradient);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+    }
+}
+/* Printing drops background images by default, so the clipped gradient would
+   leave the title transparent. Fall back to the readable foreground colour. */
+@media print {
+    .hero h1 {
+        background-image: none;
+        -webkit-background-clip: border-box;
+        background-clip: border-box;
+        color: var(--ink);
+    }
+}
+/* The discovery stage and all its ancestors must keep the fixed radar rings
+   relative to the viewport. Animate only the stage's siblings. */
+@keyframes rise-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: no-preference) {
+    #center:not(.opacity-0) > :is(.hero, .quick-actions) { animation: rise-in 420ms var(--ease) both; }
+    #center:not(.opacity-0) > .quick-actions { animation-delay: 65ms; }
+}
+.hero p { margin-block-start: 12px; color: var(--muted); font-size: clamp(.9375rem, 2vw, 1.125rem); text-wrap: balance; }
 .hero-features {
     display: flex;
     flex-wrap: wrap;
@@ -433,9 +507,10 @@ h3 { font-size: 1rem; font-weight: 650; }
 }
 .hero-features li {
     padding: 4px 12px;
-    border: 1px solid var(--border);
+    border: 1px solid var(--line);
+    border-color: color-mix(in srgb, var(--primary) 22%, var(--line));
     border-radius: 999px;
-    background: var(--surface);
+    background: var(--surface-raised);
     color: var(--muted);
     font-size: .8125rem;
     box-shadow: var(--shadow-raised);
@@ -553,8 +628,17 @@ h3 { font-size: 1rem; font-weight: 650; }
     border: 1px solid var(--radar-line);
     color: var(--primary);
     background: var(--surface-raised);
-    box-shadow: var(--shadow-card);
+    box-shadow: var(--shadow-card), 0 0 32px var(--radar-wash);
     transition: color 300ms var(--ease), background-color 300ms var(--ease);
+}
+.radar-core::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+    border: 1px solid color-mix(in srgb, var(--radar-wave) 45%, transparent);
+    opacity: .65;
+    pointer-events: none;
 }
 
 x-peers {
@@ -802,6 +886,11 @@ html[data-embedded-browser] body > :not(#embedded-browser-guard) { display: none
     box-shadow: var(--shadow-card);
 }
 x-noscript { z-index: 30; padding: var(--gutter); text-align: center; background: var(--page); color: var(--ink); }
+
+@media (forced-colors: active) {
+    .hero h1 { color: CanvasText; background-image: none; }
+    .site-header { color: CanvasText; background: Canvas; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
 
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
