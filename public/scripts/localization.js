@@ -1,6 +1,12 @@
 class Localization {
     constructor() {
         Localization.$htmlRoot = document.querySelector('html');
+        // The served HTML is what a crawler reads before any script runs, and it is the
+        // fallback for a bundle that does not translate the page metadata.
+        Localization.pageMetadataDefaults = {
+            title: document.title,
+            description: document.querySelector('meta[name="description"]')?.content ?? ''
+        };
 
         Localization.defaultLocale = "en";
         // Add the language codes of any languages that have been translated by at least 80%
@@ -91,7 +97,7 @@ class Localization {
             Localization.$htmlRoot.removeAttribute('dir');
         }
 
-        Localization.$htmlRoot.setAttribute('lang', locale);
+        Localization.setDocumentMetadata(locale);
 
 
         console.log("Page successfully translated",
@@ -100,6 +106,26 @@ class Localization {
         );
 
         Events.fire("translation-loaded");
+    }
+
+    static setDocumentMetadata(locale) {
+        // `<html lang>`, the tab title and the description are read without a translation
+        // pass of their own, so they follow the locale that was just applied.
+        Localization.$htmlRoot.setAttribute('lang', locale);
+
+        document.title = Localization.getPageTitle();
+
+        const description = Localization.getMetadataTranslation("document-titles.page-description")
+            || Localization.pageMetadataDefaults.description;
+        const $description = document.querySelector('meta[name="description"]');
+        if (description && $description) $description.content = description;
+    }
+
+    static getPageTitle() {
+        // Dialogs replace the tab title while they are open; this restores the page title
+        // of the language that is rendered.
+        return Localization.getMetadataTranslation("document-titles.page-title")
+            || Localization.pageMetadataDefaults.title;
     }
 
     static async fetchDefaultTranslations() {
@@ -223,6 +249,15 @@ class Localization {
             translation = translation.replace(`{{${j}}}`, data[j]);
         }
         return translation;
+    }
+
+    static getMetadataTranslation(key) {
+        // Page metadata is optional per bundle, so a missing entry is expected: it falls
+        // back quietly instead of logging the missing-key warnings getTranslation() emits
+        // for visible UI strings.
+        const read = translations => key.split(".").reduce((node, part) => node?.[part], translations);
+        const translation = read(Localization.translations) ?? read(Localization.translationsDefaultLocale);
+        return typeof translation === "string" ? translation : undefined;
     }
 
     static getTranslation(key, attr = null, data = {}, useDefault = false) {

@@ -222,7 +222,9 @@
         "file-transfer-requested": "File Transfer Requested",
         "image-transfer-requested": "Image Transfer Requested",
         "message-received": "Message Received",
-        "message-received-plural": "{{count}} Messages Received"
+        "message-received-plural": "{{count}} Messages Received",
+        "page-description": "WispDrop transfers files and text between devices in the browser without signup: local network discovery, six-digit code pairing, temporary public rooms and direct WebRTC transfers.",
+        "page-title": "WispDrop | Transfer Files Cross-Platform. No Setup, No Signup."
     },
     "peer-ui": {
         "click-to-send-share-mode": "Click to send {{descriptor}}",

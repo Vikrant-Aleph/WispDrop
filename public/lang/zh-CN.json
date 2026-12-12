@@ -223,7 +223,9 @@
         "file-transfer-requested": "文件传输请求",
         "file-received-plural": "收到 {{count}} 个文件",
         "file-received": "收到文件",
-        "image-transfer-requested": "图片传输请求"
+        "image-transfer-requested": "图片传输请求",
+        "page-description": "WispDrop 是免注册的浏览器文件与文字分享工具：自动发现同一局域网的设备，用六位码配对，可加入临时公共房间，并通过 WebRTC 在设备间直传。",
+        "page-title": "WispDrop | 跨平台传输文件，免安装、免注册"
     },
     "peer-ui": {
         "click-to-send-share-mode": "点击发送 {{descriptor}}",

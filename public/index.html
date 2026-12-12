@@ -2,7 +2,7 @@
 <!-- data-shell-generation must equal the service worker's cacheVersion without its leading
      "v" (see public/service-worker.js), and every UI stylesheet/script/language URL below
      must carry the same value as ?g=. dev/checks/pwa-shell-upgrade.mjs enforces both. -->
-<html lang="en" data-shell-generation="1.12.4-wispdrop.3">
+<html lang="en" data-shell-generation="1.12.4-wispdrop.4">
 
 <head>
     <meta charset="utf-8">
@@ -27,16 +27,33 @@
     <meta name="apple-mobile-web-app-title" content="WispDrop">
     <meta name="application-name" content="WispDrop">
     <!-- Descriptions -->
-    <meta name="description" content="WispDrop 是免注册的浏览器文件与文字分享工具，支持局域网发现、六位码配对和公共房间，通过 WebRTC 在设备间直传。">
+    <!-- The served markup is the default-language copy a crawler reads before any script
+         runs, so lang, title and description are all in English here. Once the bundle for
+         the rendered locale is known, scripts/localization.js rewrites all three. -->
+    <meta name="description" content="WispDrop transfers files and text between devices in the browser without signup: local network discovery, six-digit code pairing, temporary public rooms and direct WebRTC transfers.">
     <meta name="keywords" content="文件传输,跨设备分享,局域网传文件,WebRTC,File Transfer,Peer-to-peer">
     <meta name="author" content="schlagmichdoch">
+    <link rel="canonical" href="https://wispdrop.109601.xyz/" />
+    <meta property="og:type" content="website">
     <meta property="og:title" content="WispDrop">
-    <meta property="og:type" content="article">
+    <meta property="og:description" content="WispDrop transfers files and text between devices in the browser without signup: local network discovery, six-digit code pairing, temporary public rooms and direct WebRTC transfers.">
+    <meta property="og:url" content="https://wispdrop.109601.xyz/">
     <meta property="og:author" content="https://github.com/Vikrant-Aleph/WispDrop">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="WispDrop">
     <meta name="twitter:description" content="Use WispDrop to share files and links across devices. Open-source, peer-to-peer file sharing with no setup or signup.">
-    <meta property="og:description" content="Use WispDrop to share files and links across devices. Open-source, peer-to-peer file sharing with no setup or signup.">
+    <!-- Structured data: describes the application for crawlers; none of it is rendered. -->
+    <script type="application/ld+json">
+        {
+            "@context": "https://schema.org",
+            "@type": "WebApplication",
+            "name": "WispDrop",
+            "url": "https://wispdrop.109601.xyz/",
+            "applicationCategory": "UtilitiesApplication",
+            "description": "WispDrop is a signup-free, cross-platform browser tool for transferring files and text between devices. It discovers devices on the same local network, pairs them with a six-digit code, offers temporary public rooms and sends data directly between devices over WebRTC.",
+            "sameAs": ["https://github.com/Vikrant-Aleph/WispDrop"]
+        }
+    </script>
     <!-- Icons -->
     <link rel="icon" sizes="96x96" href="images/favicon-96x96.png">
     <link rel="shortcut icon" href="images/favicon-96x96.png">
@@ -47,9 +64,9 @@
     <meta name="twitter:image" content="images/android-chrome-512x512.png">
     <meta property="og:image" content="images/android-chrome-512x512.png">
     <!-- Resources -->
-    <link rel="preload" href="lang/en.json?g=1.12.4-wispdrop.3" as="fetch">
+    <link rel="preload" href="lang/en.json?g=1.12.4-wispdrop.4" as="fetch">
     <link rel="preload" href="images/wispdrop.svg" as="image" type="image/svg+xml">
-    <link rel="stylesheet" type="text/css" href="styles/styles-main.css?g=1.12.4-wispdrop.3">
+    <link rel="stylesheet" type="text/css" href="styles/styles-main.css?g=1.12.4-wispdrop.4">
     <link rel="manifest" href="manifest.json">
 </head>
 
@@ -940,11 +957,11 @@
         </symbol>
     </svg>
     <!-- Scripts -->
-    <script src="scripts/localization.js?g=1.12.4-wispdrop.3" defer></script>
-    <script src="scripts/persistent-storage.js?g=1.12.4-wispdrop.3" defer></script>
-    <script src="scripts/ui-main.js?g=1.12.4-wispdrop.3" defer></script>
-    <script src="scripts/vendor/sha256.js?g=1.12.4-wispdrop.3" defer></script>
-    <script src="scripts/main.js?g=1.12.4-wispdrop.3" defer></script>
+    <script src="scripts/localization.js?g=1.12.4-wispdrop.4" defer></script>
+    <script src="scripts/persistent-storage.js?g=1.12.4-wispdrop.4" defer></script>
+    <script src="scripts/ui-main.js?g=1.12.4-wispdrop.4" defer></script>
+    <script src="scripts/vendor/sha256.js?g=1.12.4-wispdrop.4" defer></script>
+    <script src="scripts/main.js?g=1.12.4-wispdrop.4" defer></script>
     <!-- Sounds -->
     <audio id="blop" autobuffer="true">
         <source src="sounds/blop.mp3" type="audio/mpeg">

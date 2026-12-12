@@ -955,7 +955,7 @@ class Dialog {
             // the dialog the user is actually working in.
             if (wasTop) Dialog._restoreFocus(opener);
         }
-        document.title = 'WispDrop | Transfer Files Cross-Platform. No Setup, No Signup.';
+        document.title = Localization.getPageTitle();
         changeFavicon("images/favicon-96x96.png");
         this.correspondingPeerId = undefined;
     }

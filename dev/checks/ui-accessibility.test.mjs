@@ -791,6 +791,8 @@ function modalHarness() {
         HTMLElement: FakeElement,
         document,
         changeFavicon() {},
+        // Dialogs restore the page title through Localization, which owns lang/title.
+        Localization: {getPageTitle: () => document.title},
     });
     runInContext(ui, context);
     const Dialog = runInContext('Dialog', context);

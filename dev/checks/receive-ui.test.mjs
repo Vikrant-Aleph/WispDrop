@@ -79,7 +79,7 @@ function fixtures({storage = {}, navigator = {}, window = {}, download} = {}) {
         document: {createElement: tag => new Element(tag), activeElement: {blur() {}}},
         window: {blur() {}, ...window}, navigator, Events, zip, WritableStream, AbortController, console,
         OpfsDownload: download,
-        changeFavicon() {}, Localization: {getTranslation: key => key},
+        changeFavicon() {}, Localization: {getTranslation: key => key, getPageTitle: () => 'WispDrop'},
         TransferStorage: {limit: 50 * 1024 * 1024, modeFor: request => request.mode, ...storage},
         URL: {
             createObjectURL(blob) { const url = `blob:fake-${urls.size + revoked.length}`; urls.set(url, blob); return url; },
