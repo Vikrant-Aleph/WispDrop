@@ -1,7 +1,7 @@
 # T-0020｜SEO 与多语言页面元数据补充
 
-- 类型/规模：SEO + i18n。以**轻量**启动（单文件记录），因第 2 轮涉及 HTTP 公共行为（`/` 的响应生成）且负责人要求交独立审查，**升级为标准**：交付独立审查前生成 [IMPLEMENTATION-001.md](IMPLEMENTATION-001.md)。未另写 `SPEC`/`PLAN`/`PROGRESS`（需求由负责人两轮直接指示，见下），缺口已在实施报告 §0 说明。
-- 状态：两轮实施与本地自检完成，**待独立审查**（未受理、未验收）；已按负责人指示逐轮推送 `origin/master`（第 1 轮 `f568459` + 记录 `41df7b3`，第 2 轮 `181a1d6` + 记录 `7044459`，实施报告记录 `7b10954`；产品代码 HEAD = `7044459`）。未打标签、未发布、未部署。
+- 类型/规模：SEO + i18n。以**轻量**启动（单文件记录），因第 2 轮涉及 HTTP 公共行为（`/` 的响应生成）且负责人要求交独立审查，**升级为标准**：交付独立审查前生成 [IMPLEMENTATION-001.md](IMPLEMENTATION-001.md)。审查指出记录缺口后，已按建议补**事后整理**的 [SPEC-001.md](SPEC-001.md)（明确标注非事前批准，批准依据为负责人两轮指示）与 [PROGRESS.md](PROGRESS.md)；未补 `PLAN`（工作已完结，事后编计划会伪造流程），取舍见 SPEC-001 头部与 [FIXES.md](FIXES.md)（R-002）。
+- 状态：两轮实施与自检完成；第 1 轮独立审查 [REVIEW-001.md](REVIEW-001.md) 结论**有条件通过**（无 P0/P1）；R-001～R-003 已处理并自检，**待独立复审**（[FIXES.md](FIXES.md)）。已按负责人指示逐轮推送 `origin/master`（第 1 轮 `f568459` + 记录 `41df7b3`，第 2 轮 `181a1d6` + 记录 `7044459`，实施报告 `7b10954`/`25defc1`，审查 `6b39d5c`，R-001 修复 `753f18a`）。未受理、未验收、未打标签、未发布、未部署。
 - 授权：负责人第 1 轮直接给出五条需求（严格视觉约束、动态 `lang`/标题/描述、canonical 与 Open Graph、JSON-LD、核对关于页与 sitemap），并随后指示「每做一步改动都 push」；第 2 轮追问「canonical 能否在容器部署时自动生成」并要求给 `zh-HK`/`zh-TW` 补页面元数据。未授权打标签、发布、部署、改依赖或合并上游。
 - 基准：第 1 轮 `origin/master` = `2bdbc30`；第 2 轮基准 = `41df7b3`（第 1 轮实现与记录均已推送）。
 
@@ -45,7 +45,7 @@
 | `node --test dev/checks/seo-metadata.test.mjs` | `7 pass / 0 fail` |
 | 变异 A：临时删除 canonical 与 `og:url` | 该文件 `1 fail`（`the served head carries the canonical URL and the basic Open Graph set`），恢复后备份 sha256 一致、`7 pass` |
 | 变异 B：把 `setDocumentMetadata(locale)` 换回只写 `lang` | `1 fail`（`the page language, title and description follow the bundle that is rendered`），恢复后哈希一致、`7 pass` |
-| `node --test dev/checks/receive-ui.test.mjs transfer-flow resume-manager resume-timeout opfs-download-worker opfs-download-page stream-writer` | 首次 `76 / 66 pass / 10 fail`，全部为 `TypeError: Localization.getPageTitle is not a function (ui.js:958)`；补测试替身后 `76 pass / 0 fail` |
+| `node --test dev/checks/receive-ui.test.mjs dev/checks/transfer-flow.test.mjs dev/checks/resume-manager.test.mjs dev/checks/resume-timeout.test.mjs dev/checks/opfs-download-worker.test.mjs dev/checks/opfs-download-page.test.mjs dev/checks/stream-writer.test.mjs` | 首次 `76 / 66 pass / 10 fail`，全部为 `TypeError: Localization.getPageTitle is not a function (ui.js:958)`；补测试替身后 `76 pass / 0 fail` |
 | `node dev/checks/pwa-shell-upgrade.mjs --static-only` | `PASS: static gate (old 32b14ba… = unversioned, new 1.12.4-wispdrop.4)` |
 | `node dev/checks/pwa-shell-upgrade.mjs --browser <Chrome 158>` | exit 0；六阶段 PASS + 1 条 INFO，359 次夹具请求，无外网；`1.11.5-wispdrop.23` 安装 → 等待升级 → `1.12.4-wispdrop.4` 预缓存 35 项、旧窗保留、关闭旧窗后删除旧缓存并重载、离线壳与私有查询回退、带门控回滚不混用资产 |
 | 本机 Node 实例（`--localhost-only`，`PORT=34211`，临时 `RTC_CONFIG={"iceServers":[]}`，`WS_FALLBACK/SIGNALING_SERVER/DEBUG_MODE=false`） | `GET /` → 200、66309 字节；`<html lang="en" data-shell-generation="1.12.4-wispdrop.4">`；head 含新描述、canonical、`og:type=website`、`og:url`；JSON-LD 解析为 `WebApplication`（名称/网址/`UtilitiesApplication`/功能/`sameAs`）；7 处 `?g=` 均为 `.4` |
@@ -88,10 +88,19 @@
 | headless Chrome（`--lang=zh-TW` 访问上述实例） | `<html lang="zh-TW">`、繁体标题与描述、canonical 仍为该实例来源（运行时只改 lang/标题/描述），无页面 JS 错误 |
 | `git diff --check` | 无输出（退出 0） |
 
+## 审查后修复（2026-12-13）
+
+- 原始审查 [REVIEW-001.md](REVIEW-001.md)（只读、有条件通过、无 P0/P1）逐字保留为提交 `6b39d5c`，结论与条件未改写。
+- **R-001（P2）**：报告与本文声称“静态 `<head>` 与 `en` 包互等由测试守护”实际不存在 → 在 [dev/checks/seo-metadata.test.mjs:74-83](../../../dev/checks/seo-metadata.test.mjs#L74-L83) 新增互等断言（`753f18a`）；双向漂移变异（只改 `en.json`、只改静态 `<title>`）各触发 `1 fail`，恢复后哈希一致、`11 pass`。
+- **R-002（P3，记录层）**：补 [SPEC-001.md](SPEC-001.md)（事后整理，含 `AC-001`～`AC-008`）与 [PROGRESS.md](PROGRESS.md)，本文同步指针；未补 `PLAN`，理由见 SPEC 头部。记录方式本身仍待负责人确认。
+- **R-003（P3）**：远端指针改为不随记录提交过期的表述与核对命令（见文末）。
+- 产品代码未变：`public/`、`server/`、`package.json` 与 `7044459` 逐字一致；壳世代仍 `1.12.4-wispdrop.5`。
+- 逐项证据、复验方法与状态（`FIXED_PENDING_REVIEW`）见 [FIXES.md](FIXES.md)；阶段状态见 [PROGRESS.md](PROGRESS.md)。主开发未将任何一项标为 `VERIFIED`。
+
 ## 未解决问题与风险
 
 - **未验证**：真实 Googlebot/Bingbot、Search Console 与社交卡片抓取器；真实部署（HTTPS 反向代理 + TLS）下的抓取与 canonical 选择；除 Chromium 158 外的浏览器。本记录只证明「服务端 HTML 正确、运行时一致、回环浏览器行为正确」。
 - **待确认（负责人）**：① 若希望部署站点默认中文，需要另行把静态 `lang`/标题/描述/JSON-LD 与 `en`/`zh-CN` 文案对调（D-001 的反向选择）。② `og:image` / `twitter:image` 仍是相对路径（`images/android-chrome-512x512.png`），部分社交爬虫要求绝对 URL；本轮未改（不在需求内），壳既已按来源生成，可另案改为绝对地址。③ 是否需要在来源与预期不符时给出运行时提示（目前只按请求来源生成，不告警）。
 - **剩余风险**：① canonical 与 sitemap/robots 同源：反向代理若不转发公开 `Host`（如部署文档里 Apache `ProxyPass` 默认行为），三者会一起写成 `host:port` 或 `http`，属部署配置问题，已在部署文档说明；② 按来源变化的响应声明 `max-age=0`，共享缓存仍须按主机分键；③ `/` 与 `/index.html` 不再由 `express.static` 提供，`Last-Modified`/`If-Modified-Since` 由 ETag + `Cache-Control` 取代（实测条件请求 304 正常），SW 仍按请求缓存；④ `og:title`/`og:description`、`twitter:*` 与 JSON-LD 不随运行时语言变化（D-002），分享抓取器看到英文默认值；⑤ 本地化标题依赖语言包加载完成，首帧仍是英文静态标题；⑥ 描述文本在 `index.html` 与 `en.json` 各存一份，由测试防漂移；⑦ 壳世代递增使已安装客户端下次访问重取壳（PWA 门禁覆盖，真实老 profile 仍以夹具模拟）。
 - **提交范围说明**：`f568459` 的同一次 push 带上了工作区既有的 `b2ed330`（T-0019 文档，非本任务产出）；第 2 轮为 `181a1d6`。未改动他人提交内容。
-- **工作区与可访问性**：`origin/master = 181a1d6`；本记录随后一次 `docs(T-0020)` 提交推送。跨分支/worktree 以远端提交为准。
+- **工作区与可访问性**：产品代码 HEAD = `7044459`；R-001 测试修复 `753f18a`；`FIXES.md`、`SPEC-001.md`、`PROGRESS.md` 与本文件随本轮记录提交推送。核对：`git diff 7044459..origin/master -- public server package.json` 应为空，`git log --oneline -5 origin/master` 可看到上述提交。跨分支/worktree 以远端提交为准，未提交记录不自动共享。

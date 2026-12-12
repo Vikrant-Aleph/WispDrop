@@ -1,15 +1,15 @@
 # 任务索引
 
 - 归档策略：稳定路径、原地归档。结束后在索引标为历史，不移动目录，不改变任务 ID。
-- 当前默认活动任务：T-0020（SEO 与多语言页面元数据补充；实施与本地自检完成，[实施报告](T-0020-seo-metadata/IMPLEMENTATION-001.md) 已生成，待独立审查）。T-0019 于 2026-12-12 发布 `v1.12.7` 并原地归档（见历史任务）。
+- 当前默认活动任务：T-0020（SEO 与多语言页面元数据补充；[REVIEW-001](T-0020-seo-metadata/REVIEW-001.md) 有条件通过，R-001～R-003 已修复自检，待独立复审；见 [FIXES](T-0020-seo-metadata/FIXES.md)）。T-0019 于 2026-12-12 发布 `v1.12.7` 并原地归档（见历史任务）。
 - 下一个待协调编号：T-0021。由项目负责人或指定索引维护者统一分配，合并前检查重复；不是各 worktree 可自行消耗的计数器。
-- 最近更新：2026-12-12（Asia/Singapore）。T-0020 已生成 [实施报告](T-0020-seo-metadata/IMPLEMENTATION-001.md) 并升级为标准任务，等待独立审查；报告含候选提交（`f568459`、`41df7b3`、`181a1d6`、`7044459`）、REQ/AC、逐文件变更、自检证据、未验证项与审查入口。第 2 轮按负责人追加要求把 canonical/`og:url`/JSON-LD `url` 改为按请求来源生成（与 sitemap/robots 同一解析器，容器部署无需构建或环境变量），并给 `zh-HK`/`zh-TW` 补页面元数据；壳世代 `.4` → `.5`。实现提交 `181a1d6` 已推送，`check`/`test:check`（161）、真实入口回环（3）、原始 socket 三组来源探针、headless Chrome 与 PWA 壳升级浏览器门禁（362 次夹具请求）均通过。第 1 轮补静态 canonical/Open Graph/JSON-LD 并让 `lang`、标题与描述随渲染语言变化（实现 `f568459`、记录 `41df7b3`）。T-0019 经两轮独立审查（`REVIEW-001` 有条件通过；`REVIEW-002` 复审 R-001～R-003 全部 `VERIFIED`、无新增发现），负责人指示推送并发布 `v1.12.7`（GitHub Release、CLI 资产溯源、GHCR 与 Actions 已回读），任务原地归档；随后负责人确认实例侧外部条件已满足，并说明 Search Console 症状另有原因、由后续开发计划继续优化，本任务只修复 sitemap 的发现通道；CI 接线与 Apache 文档观察 O-001/O-002 经负责人指示归档为 `DEFERRED`（不实施）。真实 Apache 示例与 Docker 运行时仍未验证。T-0018 于 2026-12-11 验收通过并原地归档，发布 `v1.12.6`。生命周期、集成和发布状态以各任务入口为准；历史候选哈希仅代表任务快照时点。
+- 最近更新：2026-12-13（Asia/Singapore）。T-0020 第 1 轮独立审查 [REVIEW-001](T-0020-seo-metadata/REVIEW-001.md) 结论**有条件通过**（无 P0/P1）：REQ-001～REQ-008 全部满足，`check`/`test:check`（161）/SEO 单测（10）/真实入口（3）/VM 组（76）/安全集成（10）/PWA 两道门禁均通过，真实 HTTP 与三种语言 Chrome 复核一致；发现 R-001（P2：实施报告声称的静态 head ↔ `en` 包互等守护不存在）、R-002（P3：标准任务缺 `SPEC`/`PLAN`/`PROGRESS` 与稳定 `AC`）、R-003（P3：`TASK.md` 远端指针过期）。主开发已逐项核实属实：R-001 新增 1 条互等断言（`753f18a`，双向漂移变异验证）、R-002 补事后标注的 [SPEC-001](T-0020-seo-metadata/SPEC-001.md) 与 [PROGRESS](T-0020-seo-metadata/PROGRESS.md)、R-003 改为不随记录过期的指针；全部 `FIXED_PENDING_REVIEW`，记录方式仍需负责人确认，主开发未标 `VERIFIED`。产品代码与 `7044459` 逐字一致（`git diff 7044459..origin/master -- public server package.json` 为空）；复审范围见 REVIEW-001 §9。T-0019 经两轮独立审查后由负责人指示发布 `v1.12.7`（GitHub Release、CLI 资产溯源、GHCR 与 Actions 已回读）并原地归档；CI 接线与 Apache 文档观察 O-001/O-002 归档为 `DEFERRED`。T-0018 于 2026-12-11 验收通过并原地归档，发布 `v1.12.6`。生命周期、集成和发布状态以各任务入口为准；历史候选哈希仅代表任务快照时点。
 
 ## 活动任务
 
 | 任务 ID | 名称 | 类型 | 生命周期 | 集成 / 发布 | 入口 | 负责角色 |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-0020 | SEO 与多语言页面元数据补充 | SEO / i18n（标准：多文件 + HTTP 公共行为，送独立审查） | IMPLEMENTED + 本地自检完成，**待独立审查**（2026-12-12，两轮；见 [IMPLEMENTATION-001](T-0020-seo-metadata/IMPLEMENTATION-001.md)；真实爬虫/GSC、真实反代+TLS、`og:image` 相对路径、默认语言选择未验证/待确认） | MERGED（`origin/master`，`f568459`、记录 `41df7b3`、第 2 轮 `181a1d6` + 记录 `7044459`、实施报告记录 `7b10954`；产品代码 HEAD = `7044459`）/ NOT_RELEASED | [任务入口](T-0020-seo-metadata/TASK.md)、[实施报告](T-0020-seo-metadata/IMPLEMENTATION-001.md) | 主开发 Agent；独立审查 Agent（待指派） |
+| T-0020 | SEO 与多语言页面元数据补充 | SEO / i18n（标准：多文件 + HTTP 公共行为，送独立审查） | REVIEW-001 有条件通过（无 P0/P1）；R-001～R-003 已修复自检，**待独立复审**（2026-12-13；见 [FIXES](T-0020-seo-metadata/FIXES.md)；真实爬虫/GSC、真实反代+TLS、`og:image` 相对路径、默认语言选择未验证/待确认） | MERGED（`origin/master`：`f568459`、`41df7b3`、`181a1d6`、`7044459`、`7b10954`、`25defc1`、审查 `6b39d5c`、R-001 修复 `753f18a`；产品代码 HEAD = `7044459`）/ NOT_RELEASED | [任务入口](T-0020-seo-metadata/TASK.md)、[规格](T-0020-seo-metadata/SPEC-001.md)、[实施报告](T-0020-seo-metadata/IMPLEMENTATION-001.md)、[审查](T-0020-seo-metadata/REVIEW-001.md)、[问题台账](T-0020-seo-metadata/FIXES.md) | 主开发 Agent；独立审查 Agent（待指派） |
 
 ## 历史任务（原地保留）
 
