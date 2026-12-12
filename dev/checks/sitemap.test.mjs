@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {buildSitemap, parseRequestHost, resolveSitemapOrigin} from '../../server/sitemap.js';
+import {buildRobotsTxt, buildSitemap, parseRequestHost, resolveSitemapOrigin} from '../../server/sitemap.js';
 
 const request = (headers = {}, protocol = 'http') => ({
     protocol,
@@ -81,4 +81,25 @@ test('the sitemap lists only the app root and an optional lastmod', () => {
 test('sitemap values are XML-escaped', () => {
     assert.match(buildSitemap('https://example.com/?a=1&b=<2>'),
         /<loc>https:\/\/example\.com\/\?a=1&amp;b=&lt;2&gt;\/<\/loc>/);
+});
+
+test('robots.txt advertises the sitemap to crawlers', () => {
+    const robots = buildRobotsTxt('https://wispdrop.example.com');
+    assert.equal(robots, [
+        'User-agent: *',
+        'Disallow:',
+        'Sitemap: https://wispdrop.example.com/sitemap.xml',
+        '',
+    ].join('\n'));
+    // A relative location is not a valid sitemap reference, so the advertised
+    // URL must be the absolute one from the same origin as the sitemap itself.
+    const origin = resolveSitemapOrigin(request({host: 'wispdrop.example.com'}, 'https'), 0);
+    assert.match(buildRobotsTxt(origin), /^Sitemap: https:\/\/wispdrop\.example\.com\/sitemap\.xml$/m);
+    assert.match(buildSitemap(origin), /<loc>https:\/\/wispdrop\.example\.com\/<\/loc>/);
+});
+
+test('robots.txt keeps the crawl policy when no origin is usable', () => {
+    // robots.txt decides whether the whole site may be crawled, so an unusable
+    // Host must not turn it into an error response or drop the policy lines.
+    assert.equal(buildRobotsTxt(null), 'User-agent: *\nDisallow:\n');
 });

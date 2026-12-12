@@ -6,7 +6,7 @@ import http from "http";
 import fs from "fs";
 
 import {getClientIp, getRateLimitKey} from "./client-ip.js";
-import {buildSitemap, resolveSitemapOrigin} from "./sitemap.js";
+import {buildRobotsTxt, buildSitemap, resolveSitemapOrigin} from "./sitemap.js";
 
 export default class PairDropServer {
 
@@ -39,6 +39,20 @@ export default class PairDropServer {
         const __dirname = dirname(__filename);
 
         const publicPathAbs = path.join(__dirname, '../public');
+
+        // Crawlers only learn about /sitemap.xml through this file, so it is
+        // generated from the same request origin rather than served as a static
+        // asset. Registering it before the static mount keeps a future asset of
+        // the same name from silently shadowing the generated one.
+        app.get('/robots.txt', (req, res) => {
+            const origin = resolveSitemapOrigin(req, conf.trustProxy);
+            res.type('text/plain');
+            // Keep the freshness the static asset had: crawlers revalidate and
+            // the response stays cacheable per host.
+            res.set('Cache-Control', 'public, max-age=0');
+            res.send(buildRobotsTxt(origin));
+        });
+
         app.use(express.static(publicPathAbs));
 
         // Read the shell once instead of on every sitemap request.

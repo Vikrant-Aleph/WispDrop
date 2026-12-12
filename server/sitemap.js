@@ -88,3 +88,20 @@ export function buildSitemap(origin, lastmod = null) {
         "",
     ].flat().join("\n");
 }
+
+// A crawler learns about the sitemap through Search Console, the Search Console
+// API, or a `Sitemap:` line in robots.txt; robots.txt is the only channel a
+// deployment controls on its own. It must name an absolute URL, so it is built
+// from the same origin as the sitemap. The crawl policy does not depend on the
+// origin: an unusable Host still gets the policy, because answering with an
+// error or an empty body would change how the whole site is crawled.
+//
+// `origin` is the value resolveSitemapOrigin returns (or null), so it cannot
+// carry whitespace or a newline into the file.
+export function buildRobotsTxt(origin) {
+    const lines = ["User-agent: *", "Disallow:"];
+    if (origin) {
+        lines.push(`Sitemap: ${origin}/sitemap.xml`);
+    }
+    return [...lines, ""].join("\n");
+}

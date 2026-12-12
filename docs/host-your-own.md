@@ -384,6 +384,15 @@ proxy_set_header X-Forwarded-Proto $scheme;
 The nginx examples below include both lines. Without them the sitemap names the
 upstream `host:port` with an `http` scheme.
 
+`GET /robots.txt` is generated the same way and advertises that sitemap with an
+absolute `Sitemap:` line, because a crawler only learns about a sitemap through
+Search Console, the Search Console API, or this line — robots.txt is the only
+one an instance controls by itself. So the same two proxy headers above are what
+makes the sitemap discoverable *and* crawlable; if the named origin is not the
+public one, crawlers will be sent to a URL they cannot reach. When the `Host`
+cannot be resolved the policy is still served with `200`, without the `Sitemap:`
+line, so the file never becomes a crawl error.
+
 To check if your setup is configured correctly [use the environment variable `DEBUG_MODE="true"`](#debug-mode).
 
 ### Using nginx
@@ -484,11 +493,24 @@ Create a new configuration file under `/etc/apache2/sites-available` (on Debian)
 ```apacheconf
 <VirtualHost *:80>
 	ProxyPass / http://127.0.0.1:3000/ upgrade=websocket
+	# Keep the public Host, or the sitemap names the upstream address.
+	ProxyPreserveHost On
 </VirtualHost>
 <VirtualHost *:443>
 	ProxyPass / https://127.0.0.1:3000/ upgrade=websocket
+	# Keep the public Host, or the sitemap names the upstream address.
+	ProxyPreserveHost On
+	# Requires mod_headers; the app reads it only while TRUST_PROXY is set.
+	RequestHeader set X-Forwarded-Proto "https"
 </VirtualHost>
 ```
+
+`ProxyPreserveHost` defaults to `Off`, so without it Apache forwards the host
+from the `ProxyPass` line. Combined with a missing `X-Forwarded-Proto`, that
+makes `GET /sitemap.xml` and `GET /robots.txt` name `http://127.0.0.1:3000/`
+instead of your public origin, and crawlers are sent to a URL they cannot
+reach. Enable `mod_headers` (`a2enmod headers`) and start the app with
+`TRUST_PROXY` set to the number of trusted proxies, as described above.
 
 #### Automatic HTTP to HTTPS redirect:
 
@@ -498,6 +520,10 @@ Create a new configuration file under `/etc/apache2/sites-available` (on Debian)
 </VirtualHost>
 <VirtualHost *:443>
 	ProxyPass / http://127.0.0.1:3000/ upgrade=websocket
+	# Keep the public Host, or the sitemap names the upstream address.
+	ProxyPreserveHost On
+	# Requires mod_headers; the app reads it only while TRUST_PROXY is set.
+	RequestHeader set X-Forwarded-Proto "https"
 </VirtualHost>
 ```
 

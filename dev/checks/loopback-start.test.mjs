@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {mkdtemp, readFile, writeFile, rm, rmdir} from 'node:fs/promises';
-import {createServer} from 'node:net';
+import {createConnection, createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -11,6 +11,19 @@ import test from 'node:test';
 import {WebSocket} from 'ws';
 
 const cwd = fileURLToPath(new URL('../../', import.meta.url));
+
+// A Host value that Node's HTTP client would refuse to send has to be written as
+// raw bytes, so the server-side handling of a malformed Host stays covered.
+function rawRequest(port, requestText) {
+    return new Promise((resolve, reject) => {
+        const socket = createConnection({host: '127.0.0.1', port}, () => socket.write(requestText));
+        let data = '';
+        const timer = setTimeout(() => { socket.destroy(); reject(new Error('raw HTTP probe timed out')); }, 2000);
+        socket.on('data', chunk => { data += chunk.toString('latin1'); });
+        socket.on('error', error => { clearTimeout(timer); reject(error); });
+        socket.on('close', () => { clearTimeout(timer); resolve(data); });
+    });
+}
 
 async function expectRtcConfig(t, path, rtcConfig) {
     // The synthetic WS client only inspects the payload; no ICE server is contacted.
@@ -59,6 +72,30 @@ async function expectRtcConfig(t, path, rtcConfig) {
     const sitemapXml = await sitemap.text();
     assert.match(sitemapXml, new RegExp(`<loc>http:\\/\\/127\\.0\\.0\\.1:${port}\\/<\\/loc>`));
     assert.match(sitemapXml, /<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
+    // Crawlers only learn about the sitemap through robots.txt here, so the
+    // advertised URL has to be reachable and absolute.
+    const robots = await fetch(`${base}/robots.txt`, {redirect: 'error', signal: AbortSignal.timeout(2000)});
+    assert.equal(robots.status, 200);
+    assert.match(robots.headers.get('content-type') ?? '', /^text\/plain; charset=utf-8$/i);
+    const robotsTxt = await robots.text();
+    assert.match(robotsTxt, /^User-agent: \*$/m);
+    assert.match(robotsTxt, /^Disallow:$/m);
+    assert.match(robotsTxt, new RegExp(`^Sitemap: http:\\/\\/127\\.0\\.0\\.1:${port}\\/sitemap\\.xml$`, 'm'));
+
+    // robots.txt decides whether the whole site may be crawled, so an unusable
+    // Host must still get 200 and the policy lines: a 4xx/5xx answer would
+    // change site-wide crawl semantics. Only the advertised sitemap is dropped.
+    const badHostRobots = await rawRequest(port,
+        'GET /robots.txt HTTP/1.1\r\nHost: bad host\r\nConnection: close\r\n\r\n');
+    assert.match(badHostRobots, /^HTTP\/1\.1 200 /);
+    const badHostBody = badHostRobots.split('\r\n\r\n').slice(1).join('\r\n\r\n');
+    assert.match(badHostBody, /^User-agent: \*$/m);
+    assert.match(badHostBody, /^Disallow:$/m);
+    assert.doesNotMatch(badHostBody, /^Sitemap:/m);
+    // The sitemap keeps its own stricter contract for the same request.
+    const badHostSitemap = await rawRequest(port,
+        'GET /sitemap.xml HTTP/1.1\r\nHost: bad host\r\nConnection: close\r\n\r\n');
+    assert.match(badHostSitemap, /^HTTP\/1\.1 400 /);
 
     await new Promise((resolve, reject) => {
         const socket = new WebSocket(`ws://127.0.0.1:${port}/server`);
