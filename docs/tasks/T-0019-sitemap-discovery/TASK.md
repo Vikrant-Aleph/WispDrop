@@ -1,8 +1,8 @@
 # T-0019｜生成的 sitemap.xml 无法被 Google 抓取
 
-- 2026-12-12（Asia/Singapore）｜类型：HTTP/SEO 缺陷修复（轻量）；负责人：主开发 Agent。状态：`IN_REVIEW`（实施与本地自检完成；[REVIEW-001](REVIEW-001.md) 有条件通过、无 P0/P1/P2，R-001～R-003 经 [REVIEW-002](REVIEW-002.md) 复审全部 `VERIFIED`、无新增发现；未提交、未推送、未发布、未验收；任务级验收待负责人确认 REVIEW-001 §10 的外部条件）。
+- 2026-12-12（Asia/Singapore）｜类型：HTTP/SEO 缺陷修复（轻量）；负责人：主开发 Agent。状态：`ACCEPTED / RELEASED`（负责人 2026-12-12 指示推送并发布新版；实施与本地自检完成；[REVIEW-001](REVIEW-001.md) 有条件通过，[REVIEW-002](REVIEW-002.md) 复审 R-001～R-003 全部 `VERIFIED`；修复提交 `b0f4615`、版本提交 `6c08357`、标签 `v1.12.7` 已推送；GitHub Release、CLI 资产与 GHCR 已回读；未部署、未合并上游；真实爬虫/GSC 与真实反代+TLS 仍为发布后确认边界）。
 - 依据：负责人本轮直接指示「自动生成的 sitemap.xml 似乎无法被 Google 抓取」，要求复现、验证根因、在现有授权内针对性修复并回归；随后负责人直接指示「核实独立审查发现的问题，修复真实且属于现有授权范围的缺陷，并保存验证证据」。本记录同时是本任务的持久化载体（沿用 T-0015 的轻量单文件格式），未另建 `SPEC`/`PLAN`/`IMPLEMENTATION`/`PROGRESS` 空壳；动态执行状态与问题生命周期分别由本文件和 [FIXES.md](FIXES.md) 维护。
-- 现场：`D:\project\WispDrop`，`master` 与 `origin/master` 同步，HEAD `e4c12e01bbc06a0d122747b18da1493236fb72a9`，开始时工作区干净；无其他 worktree。改动未提交，跨工作区不共享；未提交记录不跨分支/worktree 可见。编号取 [任务索引](../INDEX.md) 当时预分配的「下一个待协调编号」T-0019，已在索引登记，未另起并行编号。
+- 现场：`D:\project\WispDrop`，`master` 与 `origin/master` 同步，HEAD `e4c12e01bbc06a0d122747b18da1493236fb72a9`，开始时工作区干净；无其他 worktree。改动未提交，跨工作区不共享；未提交记录不跨分支/worktree 可见。编号取 [任务索引](../INDEX.md) 当时预分配的「下一个待协调编号」T-0019，已在索引登记，未另起并行编号。2026-12-12 负责人指示推送并发布新版后，候选已提交（`b0f4615`）、版本提交 `6c08357` 与标签 `v1.12.7` 已推送 `origin/master`，详见「发布记录」。
 - 候选标识（可重算，修复后）：跟踪差异 `git --no-pager diff --no-color` **24097 字节**，sha256 `d0139167130f3f45292bb341d14a0617877fc5952c2094b430afe1b158036cd1`，`git hash-object` blob `9e1e459cac69757e51cc4089d74731a3ddcf8311`；覆盖 9 个跟踪文件（8 改 1 删：`dev/checks/loopback-start.test.mjs`、`dev/checks/sitemap.test.mjs`、`docs/architecture.md`、`docs/development.md`、`docs/host-your-own.md`、`docs/tasks/INDEX.md`、`public/robots.txt`(D)、`server/server.js`、`server/sitemap.js`）。**排除**记录文件 `TASK.md`、`FIXES.md`、`REVIEW-001.md`、`REVIEW-002.md`（均未跟踪，不进入 `git diff`）。任何跟踪文件的后续改动都须重算并更新此标识；命令见 [FIXES.md](FIXES.md)（R-001 条）。
 - 关联：T-0015（新增 `GET /sitemap.xml`，`v1.12.4` 发布）在其记录「未解决问题与风险」中明确留下「`robots.txt` 仍为静态文件，未加 `Sitemap:` 行……是否需要另行决定」；本任务承接该未决项。
 
@@ -68,8 +68,21 @@ Node `24.18.0`、Windows 回环，按[开发说明](../../development.md)启动�
 - 门禁复跑：`npm run check` 0 问题；`npm run test:check` 151/151；`npm run test:security` 10/10；`node --test dev/checks/loopback-start.test.mjs` 3/3。R-002 另有独立变异实验：不可用 Host 改 400 → 0/3 失败；删除生成路由并保留静态文件 → 0/3 失败；对照 3/3 通过。
 - 仍待负责人：REVIEW-001 §10 的 GSC/真实代理确认、真实 Apache/Docker/反代验证、`loopback-start.test.mjs` 接入 CI 的授权、`docs/tasks/INDEX.md` 状态同步；详见 [REVIEW-002](REVIEW-002.md) §6–§8。
 
+## 发布记录（v1.12.7）
+
+- 授权：负责人 2026-12-12 直接指示「先推送并发一个新版」；此前记录中的未提交候选、审查条件与发布边界据此处理。该授权只覆盖本次提交、推送与发布，不等同于真实 Googlebot/GSC、真实反代+TLS、真实 Apache 或 Docker 运行时已验证。
+- 提交：修复提交 `b0f4615`（`fix(T-0019): advertise the generated sitemap through robots.txt`）、版本提交 `6c08357`（`chore(release): 1.12.7`，仅 `package.json` / `package-lock.json` 3 行）。推送后 `master` 与 `origin/master` 均为 `6c08357`。
+- 标签：annotated `v1.12.7`（标签对象 `368966b99f1ade6df22b5fec18285f587233e752`，指向 `6c08357`），已推送。
+- 发布前门禁（在发布候选上复跑）：`npm run check` → 0 problem；`npm run test:check` → `151 pass / 0 fail`；`npm run test:security` → `10 pass / 0 fail`；`node --test dev/checks/loopback-start.test.mjs` → `3 pass / 0 fail`。
+- GitHub Release：<https://github.com/Vikrant-Aleph/WispDrop/releases/tag/v1.12.7>，非草稿、非预发布；资产 `wispdrop-cli.zip`（26,444 B）。
+- 产物溯源：下载资产读取 `SOURCE`：`Release tag: v1.12.7`、`Commit: 6c0835748ecd2f6f0397f68fa3a413fef310be28`，与发布提交一致。
+- GHCR：`v1.12.7` 与 `latest` 匿名 manifest 均 HTTP 200，digest `sha256:6eb352587684d7d1f77d8879a99d4e09520e2977229a357da4cdcbe2243ca110`（OCI index，linux/amd64、linux/arm64）。
+- 工作流回读：Engineering checks（master push）、Security integration checks（master push）、Docker Image CI（master push）、Zip Release（tag）、GHCR Image CI（tag）均 `completed / success`。
+- 未部署公网服务；未合并上游；未改动或复用旧标签。
+- 发布后确认边界：真实 Googlebot/GSC 的抓取与收录、真实反向代理 + TLS 与 `TRUST_PROXY`、真实 Apache 示例、Docker 运行时与容器启动。本发布只证明「sitemap 现在可被发现」，不证明 Google 已抓取或收录。
+
 ## 未验证事项与剩余风险
 
-- **未验证**：没有真实 Googlebot、Google Search Console 或第三方 sitemap 校验器的抓取结果；没有在真实反向代理 + TLS 下端到端验证；未构建或运行 Docker 镜像；未在真实 Apache 环境验证示例；未访问外网；未提交、未推送、未打标签、未发布。因此本修复只能证明「sitemap 现在可被爬虫发现」，不能证明「Google 已抓取或已收录」。
+- **未验证**：没有真实 Googlebot、Google Search Console 或第三方 sitemap 校验器的抓取结果；没有在真实反向代理 + TLS 下端到端验证；未在本机构建或运行 Docker 镜像（仅回读 CI 镜像 manifest）；未在真实 Apache 环境验证示例；未访问外网；未部署公网服务。发布状态见「发布记录」。因此本修复只能证明「sitemap 现在可被爬虫发现」，不能证明「Google 已抓取或已收录」。
 - **待确认（负责人）**：① 该实例是否已在 Search Console 提交过 sitemap，以及当时 GSC 报出的具体错误文案——这决定用户遇到的到底是「未发现」还是「已发现但 `<loc>` 不可达」；② 实际反代是否转交了公开 `Host` 与 `X-Forwarded-Proto`，是否设置了与跳数一致的 `TRUST_PROXY`。若为后者，本修复只解决发现，还需按[部署文档](../../host-your-own.md)修正代理头，否则爬虫会被引向 `http://` 或内部 `host:port`。③ 是否授权把 `dev/checks/loopback-start.test.mjs` 接入 CI（目前不在任何 npm 脚本或工作流中，属「对外验证单列授权」范围，本轮未改 `.github/workflows`）。④ 是否处理 [FIXES.md](FIXES.md) 记录的审查范围外文档观察 O-001（Apache 示例 `ProxyPass ... https://127.0.0.1:3000/` 与纯 HTTP 上游不符）与 O-002（`Redirect permanent` 指向回环上游）。
 - **剩余风险**：① `robots.txt` 由静态文件改为按请求生成，若有人把 `public/` 单独托管在静态空间而不跑 Node 服务，该目录下将不再有 robots.txt（本仓库未记录这种部署方式，Docker/Node/nginx 反代均经过服务端）；② 该端点按 `Host` 变化，经共享缓存时必须按主机分键，现已显式声明 `max-age=0` 以降低风险；③ 「来源不符」的部署仍会写出错误来源，代码侧只做校验与回退，不猜测公网域名；④ 抓取与收录仍有外部延迟，且 sitemap 只声明站点根；⑤ 「同名静态资源遮蔽」只在一次性变异实验中验证，未常驻测试（向被跟踪的 `public/` 写入文件会污染工作区，见 [FIXES.md](FIXES.md)（R-002 条））。
