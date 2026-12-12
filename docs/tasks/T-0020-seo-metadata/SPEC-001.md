@@ -30,10 +30,10 @@
 
 | 需求 | 内容 | 验收标准（AC） | 判定方式 |
 | --- | --- | --- | --- |
-| REQ-001 | 不改视觉/交互；不新增可见文字/页脚/UI；不用 `display:none`/`sr-only` 隐藏 body 文本 | AC-001：相对基线 `2bdbc30`，`public/index.html` 的 `<body>` 无元素或文本增删；新增标签全部在 `<head>` 且不参与渲染；仓库无新增隐藏文本规则 | diff 审阅 + `seo-metadata` 第 3 条（body 无 JSON-LD/canonical/og） |
+| REQ-001 | 不改视觉/交互；不新增可见文字/页脚/UI；不用 `display:none`/`sr-only` 隐藏 body 文本 | AC-001：相对基线 `2bdbc30`，`public/index.html` 的 `<body>` 无元素或文本增删；新增标签全部在 `<head>` 且不参与渲染；仓库无新增隐藏文本规则 | diff 审阅 + `seo-metadata` 第 4 条（`the structured data describes the application without adding anything to the page` 的 body 断言） |
 | REQ-002 | 静态 `lang` 与静态标题、描述同语言；初始化与切换语言时更新 `document.documentElement.lang`、`document.title`、描述 | AC-002：静态三者同为英文；运行时三者等于当前语言包值；缺项回退默认值且不产生缺键警告；不残留上一语言 | `seo-metadata` 第 1/6/7 条；真实 Chrome 三种语言 |
-| REQ-003 | 添加 canonical `https://wispdrop.109601.xyz/` | AC-003：静态文件存在 canonical；来源可解析时输出该部署来源的根 URL；不可解析时保留文件默认值且仍 200 | `seo-metadata` 第 2/8 条；`loopback-start` 第 1 条 |
-| REQ-004 | 基础 Open Graph：`og:type`、`og:title`、`og:description`、`og:url` | AC-004：四项均存在；`og:type=website`；`og:description` 与页面描述一致；`og:url` 随部署来源 | `seo-metadata` 第 2/8 条 |
+| REQ-003 | 添加 canonical `https://wispdrop.109601.xyz/` | AC-003：静态文件存在 canonical；来源可解析时输出该部署来源的根 URL；不可解析时保留文件默认值且仍 200 | `seo-metadata` 第 3 条（静态 canonical）、第 8 条（按来源替换）、第 9 条（不可解析回退）；`loopback-start` 第 1 条 |
+| REQ-004 | 基础 Open Graph：`og:type`、`og:title`、`og:description`、`og:url` | AC-004：四项均存在；`og:type=website`；`og:description` 与页面描述一致；`og:url` 随部署来源 | `seo-metadata` 第 3 条（静态 OG）、第 8 条（`og:url` 随部署来源） |
 | REQ-005 | `WebApplication` JSON-LD：名称、网址、`UtilitiesApplication`、五项功能、GitHub 仓库 | AC-005：JSON-LD 可解析，字段齐全且功能描述覆盖免注册、跨平台文件与文字、局域网发现、六位码配对、公共房间、WebRTC 直传；`sameAs` 指向仓库；JSON-LD 不出现在 `<body>` | `seo-metadata` 第 4 条 |
 | REQ-006 | 「关于」独立路由则入 sitemap；组件则简介在初始 HTML | AC-006：`<x-about>` 内 `about.summary` 带非空默认文本；sitemap 仍只含站点根一条 | `seo-metadata` 第 5 条 |
 | REQ-007 | canonical 在容器部署时自动生成，不硬编码单一域名 | AC-007：只替换三处绝对 URL，其余字节不变；三处与 sitemap/robots 同源；非法/不可解析 Host 保留默认并 200；替换值受字符白名单约束、不可注入可执行 HTML | `seo-metadata` 第 8/9 条；`loopback-start` 三种 Host；原始 socket 探针 |
