@@ -96,6 +96,7 @@
 - **复验方法**：列出 `^test\(` 顺序并与 SPEC §4「判定方式」逐行对照；无需重跑代码门禁。
 - **验证证据**：`seo-metadata.test.mjs` 的实际 11 条顺序为 1 静态 head、2 `en` 包互等、3 canonical/OG、4 JSON-LD、5 关于页、6 运行时、7 缺项回退、8 部署来源替换、9 不可解析回退、10 中文语言包、11 弹窗标题；SPEC 三行与之逐条对得上（第 4 / 3+8+9 / 3+8 条）。`git show 9dc111d --stat` 显示仅 `SPEC-001.md` 3 行改动，`git diff 6d0fe1c..9dc111d -- dev public server package.json` 为空。
 - **当前状态**：`FIXED_PENDING_REVIEW`——记录修正已完成并自检；REVIEW-002 §9 已声明 R-004 修正后无需另开 `REVIEW-003`，最终由负责人在验收时确认，主开发不自行标 `VERIFIED`。
+- **验收结论（REPORT-001，2026-12-13）**：负责人指示「验收+归档+push」，[REPORT-001](REPORT-001.md) §3 确认 SPEC §4 三行与测试顺序逐行一致，R-004 记录修正由验收接受并随任务归档；状态保持 `FIXED_PENDING_REVIEW`（不经独立复审，不外标 `VERIFIED`）。
 
 ## 其他观察（审查未计入 R 编号，本轮处理）
 
