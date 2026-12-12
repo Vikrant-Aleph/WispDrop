@@ -1,9 +1,9 @@
 # T-0020｜SEO 与多语言页面元数据补充
 
 - 类型/规模：SEO + i18n，**轻量**（局部、可逆、单一事实来源内改动；沿用 T-0015/T-0019 的单文件记录格式，不预建 `SPEC`/`PLAN`/`IMPLEMENTATION` 空壳）。
-- 状态：实施与本地自检完成，**未走独立审查与正式验收**；已按负责人指示推送 `origin/master`（实现提交 `f568459`）。未打标签、未发布、未部署。
-- 授权：负责人本轮直接给出五条需求（严格视觉约束、动态 `lang`/标题/描述、canonical 与 Open Graph、JSON-LD、核对关于页与 sitemap），并随后指示「每做一步改动都 push」。未授权打标签、发布、部署、改依赖或合并上游。
-- 基准：`origin/master` = `2bdbc30`（`docs(T-0019): accept, archive and record the v1.12.7 release`）；实现前工作区干净。
+- 状态：两轮实施与本地自检完成，**未走独立审查与正式验收**；已按负责人指示逐轮推送 `origin/master`（第 1 轮 `f568459` + 记录 `41df7b3`，第 2 轮 `181a1d6`）。未打标签、未发布、未部署。
+- 授权：负责人第 1 轮直接给出五条需求（严格视觉约束、动态 `lang`/标题/描述、canonical 与 Open Graph、JSON-LD、核对关于页与 sitemap），并随后指示「每做一步改动都 push」；第 2 轮追问「canonical 能否在容器部署时自动生成」并要求给 `zh-HK`/`zh-TW` 补页面元数据。未授权打标签、发布、部署、改依赖或合并上游。
+- 基准：第 1 轮 `origin/master` = `2bdbc30`；第 2 轮基准 = `41df7b3`（第 1 轮实现与记录均已推送）。
 
 ## 需求（负责人口述，按原文拆分）
 
@@ -52,10 +52,46 @@
 | 隔离临时 profile 的 headless Chrome（`--dump-dom`，`--virtual-time-budget=9000`） | 系统默认中文：`<html lang="zh-CN">`、中文标题与中文描述；`--lang=en-US`：`<html lang="en">`、英文标题与英文描述；Chrome stderr 无页面 JS 错误（仅无关的扩展注册表警告） |
 | `git diff --check` | 无输出（退出 0） |
 
+## 第 2 轮（2026-12-12，负责人追加要求）
+
+负责人追问「canonical 可以在容器部署的时候自动生成吗？需要给 zh-HK/zh-TW 补页面元数据」。
+
+- **D-007 canonical 按请求来源生成，不靠构建步骤或环境变量。** 复用 `resolveSitemapOrigin(req, conf.trustProxy)`——sitemap 与 robots 已有的唯一来源推导：容器、反向代理或任一自建实例只要把公开 `Host` 转发给应用（部署文档已要求），`GET /`、`GET /index.html` 返回的 canonical、`og:url`、JSON-LD `url` 就是该实例自己的地址，无需构建、域名配置或新环境变量。来源无法解析时保留文件默认值并仍返回 200；只静态托管 `public/` 时默认值仍是合法绝对 URL。
+- **D-008 只整体替换「文件里的默认来源」。** [server/shell.js](../../../server/shell.js) 从文件的 canonical 取默认 URL，仅在来源可解析且不同时替换文档内该来源的全部出现位置（三处绝对 URL 指向同一来源）；canonical 缺失或相对时不做替换，避免把相对路径拆坏。请求来源经 `parseRequestHost` 白名单校验，只含 `[A-Za-z0-9._~:\[\]_]`，不会向 HTML 注入引号或标签。
+- **D-009 `zh-HK` / `zh-TW` 补页面元数据。** 文案沿用各自语言包既有用词（HK：檔案／區域網絡／配對碼／毋須登記；TW：檔案／區域網路／配對碼／無須註冊），此前两者回退英文默认值。
+- **D-010 壳世代 `1.12.4-wispdrop.4` → `.5`。** 语言包与 `index.html` 按世代缓存：只改内容不换令牌时，已安装客户端仍命中 `.4` 的缓存条目而看不到新文案；`.4` 是否已被部署无法从仓库判定，故取新令牌保证送达。
+
+### 第 2 轮改动
+
+| 文件 | 内容 |
+| --- | --- |
+| [server/shell.js](../../../server/shell.js) | 新增 `injectDeploymentOrigin(html, origin)`：取出文件 canonical 的默认来源，在来源可解析且不同时替换文档内全部该来源；无 canonical、相对 canonical 或来源不可用时原样返回。 |
+| [server/server.js](../../../server/server.js) | 在 `express.static` 之前注册 `GET ['/', '/index.html']`：异步读壳、`res.type('html')`、`Cache-Control: public, max-age=0`、注入来源后 `res.send`；读失败转交静态挂载，保留原行为。 |
+| [public/index.html](../../../public/index.html) | 注释补充「公开来源是静态托管的默认值，应用会按部署替换」；世代令牌 8 处改为 `.5`。 |
+| [public/lang/zh-HK.json](../../../public/lang/zh-HK.json)、[zh-TW.json](../../../public/lang/zh-TW.json) | 新增 `document-titles.page-title` / `page-description`。 |
+| [public/service-worker.js](../../../public/service-worker.js) | `cacheVersion = 'v1.12.4-wispdrop.5'`。 |
+| [dev/checks/seo-metadata.test.mjs](../../../dev/checks/seo-metadata.test.mjs) | 新增 3 条：三处绝对 URL 同步替换且其余字节不变、来源不可用/相对 canonical 保留默认、三个中文语言包各用自己的标题与描述。 |
+| [dev/checks/loopback-start.test.mjs](../../../dev/checks/loopback-start.test.mjs) | 真实入口断言：回环来源写入 canonical/`og:url` 且页面不含公开来源；`Host: files.example.com` 得到该来源；`Host: bad host` 仍 200 并保留默认。 |
+| 世代令牌同步 | [icon-assets.test.mjs](../../../dev/checks/icon-assets.test.mjs)、[opfs-download-worker.test.mjs](../../../dev/checks/opfs-download-worker.test.mjs)、[browser-loopback.mjs](../../../dev/checks/browser-loopback.mjs) 的期望改为 `.5`。 |
+| [docs/architecture.md](../../architecture.md)、[docs/host-your-own.md](../../host-your-own.md) | 记录壳按请求来源替换；部署文档说明同两条代理头同时决定 sitemap、robots 与 canonical。 |
+
+### 第 2 轮验证（本机、无外网）
+
+| 命令/探针 | 结果 |
+| --- | --- |
+| `npm run check` | `Checked 32 JS files, 56 JSON files, 170 asset references and 114 i18n bindings; 0 problem(s).` |
+| `npm run test:check` | `tests 161 / pass 161 / fail 0`（第 1 轮 158，+3） |
+| `node --test dev/checks/loopback-start.test.mjs` | `tests 3 / pass 3 / fail 0`（含新增 HTTP 断言） |
+| `node dev/checks/pwa-shell-upgrade.mjs --static-only` | `PASS: … new 1.12.4-wispdrop.5` |
+| `node dev/checks/pwa-shell-upgrade.mjs --browser <Chrome 158>` | exit 0，六阶段 PASS + 1 INFO，362 次夹具请求、无外网；`1.11.5-wispdrop.23` → `1.12.4-wispdrop.5` 预缓存 35 项、旧缓存清除、离线壳、回退门控 |
+| 本机实例（`TRUST_PROXY=1`、`PORT=34212`、临时 RTC 配置）原始 socket | 默认 `Host`：canonical/`og:url`/JSON-LD 均为 `http://127.0.0.1:34212/`；`Host: wispdrop.example.com` + `X-Forwarded-Proto: https`：三者均为 `https://wispdrop.example.com/`；`Host: bad host`：200 且三者均为文件默认 `https://wispdrop.109601.xyz/`；`/index.html` 同样注入；`HEAD /` 200 `text/html; charset=utf-8`；ETag 条件请求 304 空 body；静态资源 200；未知路径 301 → `/`；`Cache-Control: public, max-age=0` |
+| headless Chrome（`--lang=zh-TW` 访问上述实例） | `<html lang="zh-TW">`、繁体标题与描述、canonical 仍为该实例来源（运行时只改 lang/标题/描述），无页面 JS 错误 |
+| `git diff --check` | 无输出（退出 0） |
+
 ## 未解决问题与风险
 
-- **未验证**：真实 Googlebot/Bingbot、Search Console、社交卡片抓取器；真实部署（HTTPS/反向代理）下的抓取；除 Chromium 158 外的浏览器。本记录只证明「服务端 HTML 正确、运行时一致、回环浏览器行为正确」。
-- **待确认（负责人）**：① canonical、`og:url` 与 JSON-LD `url` 按需求写死为 `https://wispdrop.109601.xyz/`，自建实例也会声明该规范地址，可能把自建站点的收录归并到公开实例；是否要保持写死、或改为按请求来源生成，需要负责人决定（本轮按需求原样实现）。② 是否要给其余中文语言包（`zh-HK`、`zh-TW`）补 `document-titles.page-*`；目前它们回退到英文默认值。③ 若希望部署站点默认中文，需要另行把静态 `lang`/标题/描述/JSON-LD 与 `en`/`zh-CN` 文案对调（D-001 的反向选择）。
-- **剩余风险**：`og:title`/`og:description`、`twitter:*` 与 JSON-LD 不随运行时语言变化（D-002），分享抓取器始终看到英文默认值；本地化标题依赖语言包加载完成，首帧仍是英文静态标题（与改动前一致）；描述文本在 `index.html` 与 `en.json` 各存一份，由新测试防止漂移；壳世代递增会让已安装客户端下次访问重取壳（已由 PWA 门禁覆盖，但真实老 profile 仅用夹具验证）。
-- **提交范围说明**：推送 `f568459` 时本地 `master` 另有前序未推送提交 `b2ed330`（`docs(T-0019): …`，非本任务产出，工作区在我开始前已存在），随同一次 `git push` 进入 `origin/master`。未改动其内容。
-- **工作区与可访问性**：实现已推送（`origin/master = f568459`）；本 `TASK.md` 与索引更新随其后一次 `docs(T-0020)` 提交推送。跨分支/worktree 以远端提交为准。
+- **未验证**：真实 Googlebot/Bingbot、Search Console 与社交卡片抓取器；真实部署（HTTPS 反向代理 + TLS）下的抓取与 canonical 选择；除 Chromium 158 外的浏览器。本记录只证明「服务端 HTML 正确、运行时一致、回环浏览器行为正确」。
+- **待确认（负责人）**：① 若希望部署站点默认中文，需要另行把静态 `lang`/标题/描述/JSON-LD 与 `en`/`zh-CN` 文案对调（D-001 的反向选择）。② `og:image` / `twitter:image` 仍是相对路径（`images/android-chrome-512x512.png`），部分社交爬虫要求绝对 URL；本轮未改（不在需求内），壳既已按来源生成，可另案改为绝对地址。③ 是否需要在来源与预期不符时给出运行时提示（目前只按请求来源生成，不告警）。
+- **剩余风险**：① canonical 与 sitemap/robots 同源：反向代理若不转发公开 `Host`（如部署文档里 Apache `ProxyPass` 默认行为），三者会一起写成 `host:port` 或 `http`，属部署配置问题，已在部署文档说明；② 按来源变化的响应声明 `max-age=0`，共享缓存仍须按主机分键；③ `/` 与 `/index.html` 不再由 `express.static` 提供，`Last-Modified`/`If-Modified-Since` 由 ETag + `Cache-Control` 取代（实测条件请求 304 正常），SW 仍按请求缓存；④ `og:title`/`og:description`、`twitter:*` 与 JSON-LD 不随运行时语言变化（D-002），分享抓取器看到英文默认值；⑤ 本地化标题依赖语言包加载完成，首帧仍是英文静态标题；⑥ 描述文本在 `index.html` 与 `en.json` 各存一份，由测试防漂移；⑦ 壳世代递增使已安装客户端下次访问重取壳（PWA 门禁覆盖，真实老 profile 仍以夹具模拟）。
+- **提交范围说明**：`f568459` 的同一次 push 带上了工作区既有的 `b2ed330`（T-0019 文档，非本任务产出）；第 2 轮为 `181a1d6`。未改动他人提交内容。
+- **工作区与可访问性**：`origin/master = 181a1d6`；本记录随后一次 `docs(T-0020)` 提交推送。跨分支/worktree 以远端提交为准。
