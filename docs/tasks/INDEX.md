@@ -9,7 +9,7 @@
 
 | 任务 ID | 名称 | 类型 | 生命周期 | 集成 / 发布 | 入口 | 负责角色 |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-0020 | SEO 与多语言页面元数据补充 | SEO / i18n（标准：多文件 + HTTP 公共行为，送独立审查） | IMPLEMENTED + 本地自检完成，**待独立审查**（2026-12-12，两轮；见 [IMPLEMENTATION-001](T-0020-seo-metadata/IMPLEMENTATION-001.md)；真实爬虫/GSC、真实反代+TLS、`og:image` 相对路径、默认语言选择未验证/待确认） | MERGED（`origin/master`，`f568459`、记录 `41df7b3`、第 2 轮 `181a1d6` + 记录 `7044459`）/ NOT_RELEASED | [任务入口](T-0020-seo-metadata/TASK.md)、[实施报告](T-0020-seo-metadata/IMPLEMENTATION-001.md) | 主开发 Agent；独立审查 Agent（待指派） |
+| T-0020 | SEO 与多语言页面元数据补充 | SEO / i18n（标准：多文件 + HTTP 公共行为，送独立审查） | IMPLEMENTED + 本地自检完成，**待独立审查**（2026-12-12，两轮；见 [IMPLEMENTATION-001](T-0020-seo-metadata/IMPLEMENTATION-001.md)；真实爬虫/GSC、真实反代+TLS、`og:image` 相对路径、默认语言选择未验证/待确认） | MERGED（`origin/master`，`f568459`、记录 `41df7b3`、第 2 轮 `181a1d6` + 记录 `7044459`、实施报告记录 `7b10954`；产品代码 HEAD = `7044459`）/ NOT_RELEASED | [任务入口](T-0020-seo-metadata/TASK.md)、[实施报告](T-0020-seo-metadata/IMPLEMENTATION-001.md) | 主开发 Agent；独立审查 Agent（待指派） |
 
 ## 历史任务（原地保留）
 
