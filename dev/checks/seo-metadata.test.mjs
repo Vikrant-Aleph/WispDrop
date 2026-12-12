@@ -71,6 +71,17 @@ test('the static head declares one default language for lang, title and descript
     assert.ok(description.length <= 300, 'the default description stays a meta description');
 });
 
+test('the English bundle repeats the served title and description verbatim', () => {
+    // These two strings exist twice: in the served head for crawlers, and in the English
+    // bundle for the runtime. Without this guard either copy can be edited alone, and a
+    // visitor would see one title/description in the tab and another after the bundle
+    // loads (or crawlers and readers would see different values).
+    const english = publicJson('lang/en.json')['document-titles'];
+
+    assert.equal(/<title>([^<]*)<\/title>/.exec(page)?.[1], english['page-title']);
+    assert.equal(metaContent('description'), english['page-description']);
+});
+
 test('the served head carries the canonical URL and the basic Open Graph set', () => {
     assert.match(head, /<link rel="canonical" href="https:\/\/wispdrop\.109601\.xyz\/" \/>/);
     assert.equal(metaContent('og:type'), 'website');
