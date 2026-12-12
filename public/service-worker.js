@@ -1,6 +1,6 @@
 importScripts('scripts/worker/opfs-download.js');
 
-const cacheVersion = 'v1.12.4-wispdrop.4';
+const cacheVersion = 'v1.12.4-wispdrop.5';
 const cacheTitle = `pairdrop-cache-${cacheVersion}`;
 // The shell generation makes each UI asset URL unique per release. A document that was
 // fetched from the network (private app queries bypass the cache) therefore cannot be

@@ -7,6 +7,7 @@ import fs from "fs";
 
 import {getClientIp, getRateLimitKey} from "./client-ip.js";
 import {buildRobotsTxt, buildSitemap, resolveSitemapOrigin} from "./sitemap.js";
+import {injectDeploymentOrigin} from "./shell.js";
 
 export default class PairDropServer {
 
@@ -51,6 +52,28 @@ export default class PairDropServer {
             // the response stays cacheable per host.
             res.set('Cache-Control', 'public, max-age=0');
             res.send(buildRobotsTxt(origin));
+        });
+
+        // The shell carries absolute URLs that name the deployment (canonical, og:url,
+        // JSON-LD url). Serve them from the request origin, like the sitemap and
+        // robots.txt above, so a container publishes its own address instead of the
+        // public default held by the file. Registered before the static mount: a shell
+        // served by express.static would keep the default origin.
+        app.get(['/', '/index.html'], (req, res, next) => {
+            fs.readFile(path.join(publicPathAbs, 'index.html'), 'utf8', (error, html) => {
+                if (error) {
+                    // The static mount already handles a missing shell; keep its behavior.
+                    console.warn(`Serving the shell without a deployment origin: ${error.message}`);
+                    next();
+                    return;
+                }
+
+                res.type('html');
+                // Keep the freshness the static shell had: cacheable per host, but the
+                // browser has to revalidate.
+                res.set('Cache-Control', 'public, max-age=0');
+                res.send(injectDeploymentOrigin(html, resolveSitemapOrigin(req, conf.trustProxy)));
+            });
         });
 
         app.use(express.static(publicPathAbs));

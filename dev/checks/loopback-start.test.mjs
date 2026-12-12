@@ -62,7 +62,13 @@ async function expectRtcConfig(t, path, rtcConfig) {
     assert.equal((await config.json()).signalingServer, false);
     const page = await fetch(base, {signal: AbortSignal.timeout(2000)});
     assert.equal(page.status, 200);
-    assert.match(await page.text(), /<title>WispDrop/);
+    const pageHtml = await page.text();
+    assert.match(pageHtml, /<title>WispDrop/);
+    // The shell names this deployment, not the public default: canonical, og:url and the
+    // JSON-LD url come from the same origin as the sitemap and robots.txt.
+    assert.match(pageHtml, new RegExp(`<link rel="canonical" href="http:\\/\\/127\\.0\\.0\\.1:${port}\\/" \\/>`));
+    assert.match(pageHtml, new RegExp(`<meta property="og:url" content="http:\\/\\/127\\.0\\.0\\.1:${port}\\/">`));
+    assert.doesNotMatch(pageHtml, /wispdrop\.109601\.xyz/);
     const diagnostic = await fetch(`${base}/ice-probe.html`, {redirect: 'error', signal: AbortSignal.timeout(2000)});
     assert.equal(diagnostic.status, 200);
     assert.match(await diagnostic.text(), /<script src="scripts\/ice-probe\.js" defer><\/script>/);
@@ -96,6 +102,18 @@ async function expectRtcConfig(t, path, rtcConfig) {
     const badHostSitemap = await rawRequest(port,
         'GET /sitemap.xml HTTP/1.1\r\nHost: bad host\r\nConnection: close\r\n\r\n');
     assert.match(badHostSitemap, /^HTTP\/1\.1 400 /);
+
+    // A named deployment gets its own canonical, while an unusable Host still gets the
+    // page with the file's default origin instead of an error.
+    const namedHostPage = await rawRequest(port,
+        'GET / HTTP/1.1\r\nHost: files.example.com\r\nConnection: close\r\n\r\n');
+    assert.match(namedHostPage, /^HTTP\/1\.1 200 /);
+    assert.match(namedHostPage, /<link rel="canonical" href="http:\/\/files\.example\.com\/" \/>/);
+    assert.doesNotMatch(namedHostPage, /wispdrop\.109601\.xyz/);
+    const badHostPage = await rawRequest(port,
+        'GET / HTTP/1.1\r\nHost: bad host\r\nConnection: close\r\n\r\n');
+    assert.match(badHostPage, /^HTTP\/1\.1 200 /);
+    assert.match(badHostPage, /<link rel="canonical" href="https:\/\/wispdrop\.109601\.xyz\/" \/>/);
 
     await new Promise((resolve, reject) => {
         const socket = new WebSocket(`ws://127.0.0.1:${port}/server`);

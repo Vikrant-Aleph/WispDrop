@@ -393,6 +393,14 @@ public one, crawlers will be sent to a URL they cannot reach. When the `Host`
 cannot be resolved the policy is still served with `200`, without the `Sitemap:`
 line, so the file never becomes a crawl error.
 
+The app shell follows the same origin. `GET /` and `GET /index.html` rewrite the
+canonical link, `og:url` and the JSON-LD `url` in `public/index.html` to the
+origin from the request, so a container or another host publishes its own URL
+instead of the public default kept in the file. The two proxy headers above
+therefore also decide which URL search engines treat as canonical; if the
+request origin cannot be resolved, the shell is still served and keeps that
+default.
+
 To check if your setup is configured correctly [use the environment variable `DEBUG_MODE="true"`](#debug-mode).
 
 ### Using nginx

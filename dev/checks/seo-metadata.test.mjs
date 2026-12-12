@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {createContext, runInContext} from 'node:vm';
 import {buildSitemap} from '../../server/sitemap.js';
+import {injectDeploymentOrigin} from '../../server/shell.js';
 
 const publicFile = path => readFileSync(new URL(`../../public/${path}`, import.meta.url), 'utf8');
 const publicJson = path => JSON.parse(publicFile(path));
@@ -147,6 +148,40 @@ test('a bundle without its own page metadata falls back to the served default an
     assert.equal(document.title, packs.en['document-titles']['page-title'], 'the default title is used');
     assert.equal(meta.content, packs.en['document-titles']['page-description'], 'the default description is used');
     assert.deepEqual(warnings, [], 'page metadata misses are not reported as missing UI translations');
+});
+
+test('a served deployment rewrites the absolute URLs that name it', () => {
+    const served = injectDeploymentOrigin(page, 'https://files.example.com');
+
+    assert.match(served, /<link rel="canonical" href="https:\/\/files\.example\.com\/" \/>/);
+    assert.match(served, /<meta property="og:url" content="https:\/\/files\.example\.com\/">/);
+    assert.equal([...served.matchAll(/"url": "https:\/\/files\.example\.com\/"/g)].length, 1);
+    assert.doesNotMatch(served, /wispdrop\.109601\.xyz/, 'another deployment must not publish the public origin');
+    // Only the deployment origin changes; the rest of the shell is served verbatim.
+    assert.equal(served.split('https://files.example.com/').join('https://wispdrop.109601.xyz/'), page);
+});
+
+test('an unresolved origin or a non-absolute canonical keeps the served default', () => {
+    assert.equal(injectDeploymentOrigin(page, null), page);
+    assert.equal(injectDeploymentOrigin(page, ''), page);
+    assert.equal(injectDeploymentOrigin(page, 'https://wispdrop.109601.xyz'), page,
+        'the default deployment needs no rewrite');
+    assert.equal(injectDeploymentOrigin('<link rel="canonical" href="/">', 'https://files.example.com'),
+        '<link rel="canonical" href="/">');
+    assert.equal(injectDeploymentOrigin('<p>no canonical</p>', 'https://files.example.com'), '<p>no canonical</p>');
+});
+
+test('each Chinese bundle names its own page title and description', async () => {
+    const en = publicJson('lang/en.json');
+    for (const locale of ['zh-CN', 'zh-HK', 'zh-TW']) {
+        const pack = publicJson(`lang/${locale}.json`);
+        const {root, meta, document} = await startLocalization({languages: [locale], packs: {en, [locale]: pack}});
+
+        assert.equal(root.get('lang'), locale);
+        assert.equal(document.title, pack['document-titles']['page-title'], locale);
+        assert.equal(meta.content, pack['document-titles']['page-description'], locale);
+        assert.doesNotMatch(document.title, /Transfer Files Cross-Platform/, `${locale} must not fall back`);
+    }
 });
 
 test('closing a dialog restores the localized page title, not a fixed English string', () => {

@@ -201,7 +201,9 @@
         "file-transfer-requested": "檔案傳輸請求",
         "image-transfer-requested": "圖片傳輸請求",
         "message-received": "收到訊息",
-        "message-received-plural": "收到 {{count}} 則訊息"
+        "message-received-plural": "收到 {{count}} 則訊息",
+        "page-description": "WispDrop 係毋須登記嘅瀏覽器檔案同文字分享工具：自動發現同一區域網絡嘅裝置，用六位數字配對碼配對，可以加入臨時公開房間，並透過 WebRTC 喺裝置之間直接傳送。",
+        "page-title": "WispDrop | 跨平台傳輸檔案，毋須安裝、毋須登記"
     },
     "peer-ui": {
         "click-to-send-share-mode": "點擊傳送 {{descriptor}}",

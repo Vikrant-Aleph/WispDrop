@@ -2,7 +2,7 @@
 <!-- data-shell-generation must equal the service worker's cacheVersion without its leading
      "v" (see public/service-worker.js), and every UI stylesheet/script/language URL below
      must carry the same value as ?g=. dev/checks/pwa-shell-upgrade.mjs enforces both. -->
-<html lang="en" data-shell-generation="1.12.4-wispdrop.4">
+<html lang="en" data-shell-generation="1.12.4-wispdrop.5">
 
 <head>
     <meta charset="utf-8">
@@ -29,7 +29,9 @@
     <!-- Descriptions -->
     <!-- The served markup is the default-language copy a crawler reads before any script
          runs, so lang, title and description are all in English here. Once the bundle for
-         the rendered locale is known, scripts/localization.js rewrites all three. -->
+         the rendered locale is known, scripts/localization.js rewrites all three. The
+         public origin below is the default a static host serves; the app replaces it with
+         the origin each deployment is reached on (see server/shell.js). -->
     <meta name="description" content="WispDrop transfers files and text between devices in the browser without signup: local network discovery, six-digit code pairing, temporary public rooms and direct WebRTC transfers.">
     <meta name="keywords" content="文件传输,跨设备分享,局域网传文件,WebRTC,File Transfer,Peer-to-peer">
     <meta name="author" content="schlagmichdoch">
@@ -64,9 +66,9 @@
     <meta name="twitter:image" content="images/android-chrome-512x512.png">
     <meta property="og:image" content="images/android-chrome-512x512.png">
     <!-- Resources -->
-    <link rel="preload" href="lang/en.json?g=1.12.4-wispdrop.4" as="fetch">
+    <link rel="preload" href="lang/en.json?g=1.12.4-wispdrop.5" as="fetch">
     <link rel="preload" href="images/wispdrop.svg" as="image" type="image/svg+xml">
-    <link rel="stylesheet" type="text/css" href="styles/styles-main.css?g=1.12.4-wispdrop.4">
+    <link rel="stylesheet" type="text/css" href="styles/styles-main.css?g=1.12.4-wispdrop.5">
     <link rel="manifest" href="manifest.json">
 </head>
 
@@ -957,11 +959,11 @@
         </symbol>
     </svg>
     <!-- Scripts -->
-    <script src="scripts/localization.js?g=1.12.4-wispdrop.4" defer></script>
-    <script src="scripts/persistent-storage.js?g=1.12.4-wispdrop.4" defer></script>
-    <script src="scripts/ui-main.js?g=1.12.4-wispdrop.4" defer></script>
-    <script src="scripts/vendor/sha256.js?g=1.12.4-wispdrop.4" defer></script>
-    <script src="scripts/main.js?g=1.12.4-wispdrop.4" defer></script>
+    <script src="scripts/localization.js?g=1.12.4-wispdrop.5" defer></script>
+    <script src="scripts/persistent-storage.js?g=1.12.4-wispdrop.5" defer></script>
+    <script src="scripts/ui-main.js?g=1.12.4-wispdrop.5" defer></script>
+    <script src="scripts/vendor/sha256.js?g=1.12.4-wispdrop.5" defer></script>
+    <script src="scripts/main.js?g=1.12.4-wispdrop.5" defer></script>
     <!-- Sounds -->
     <audio id="blop" autobuffer="true">
         <source src="sounds/blop.mp3" type="audio/mpeg">
